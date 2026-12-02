@@ -11,10 +11,7 @@
   ],
   "seatIllustrations": {
     "front": "assets/characters/bear-04-seat-front.webp",
-    "frontLeft": "assets/characters/bear-04-seat-beach.webp"
-  },
-  "seatScale": {
-    "frontLeft": 1.11
+    "frontLeft": "assets/characters/bear-04-seat-beach-v2.webp"
   },
   "idle": {
     "down": 0,
