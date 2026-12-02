@@ -1,0 +1,110 @@
+[
+  {
+    "id": "bear-02",
+    "name": "胖胖",
+    "personality": "喜歡在海邊歇腳",
+    "home": "home",
+    "activity": [
+      [
+        476,
+        359
+      ],
+      [
+        482,
+        373
+      ],
+      [
+        473,
+        382
+      ]
+    ],
+    "dialogue": [
+      "你也在島上散步嗎？走累了，我們可以坐在廣場旁的長椅。",
+      "傍晚的海風很舒服。我想沿著海邊慢慢走一圈。"
+    ],
+    "playable": true,
+    "sprite": "assets/characters/bear-02.json",
+    "portrait": "assets/characters/bear-02-portrait.webp"
+  },
+  {
+    "id": "bear-01",
+    "name": "小濤",
+    "personality": "喜歡到處走走",
+    "home": "home-2",
+    "activity": [
+      [
+        487,
+        354
+      ],
+      [
+        504,
+        365
+      ],
+      [
+        485,
+        382
+      ]
+    ],
+    "dialogue": [
+      "嗨！我剛才經過麵包店，門口聞起來好香。你今天想去哪裡？",
+      "有空可以一起去沙灘。退潮時，濕沙上常有小貝殼。"
+    ],
+    "playable": true,
+    "sprite": "assets/characters/bear-01.json",
+    "portrait": "assets/characters/bear-01-portrait.webp"
+  },
+  {
+    "id": "bear-03",
+    "name": "紅毛熊美美",
+    "personality": "喜歡在島上找花",
+    "home": "home-3",
+    "activity": [
+      [
+        383,
+        359
+      ],
+      [
+        389,
+        379
+      ],
+      [
+        376,
+        391
+      ]
+    ],
+    "dialogue": [
+      "嗨！我剛才看到步道旁開了幾朵小花。你想一起去看看嗎？",
+      "晚一點往西走，操場旁的花圃會被夕陽照得暖暖的。"
+    ],
+    "playable": true,
+    "sprite": "assets/characters/bear-03.json",
+    "portrait": "assets/characters/bear-03-portrait.webp"
+  },
+  {
+    "id": "bear-04",
+    "name": "哈瑞寶小熊",
+    "personality": "喜歡安靜走走",
+    "home": "home-4",
+    "activity": [
+      [
+        525,
+        359
+      ],
+      [
+        537,
+        381
+      ],
+      [
+        528,
+        398
+      ]
+    ],
+    "dialogue": [
+      "嗨。這裡聽得到海聲，也聽得到廣場的腳步聲。你今天去哪裡散步了？",
+      "如果想歇一下，我知道咖啡廳窗邊有個能看見海的位置。"
+    ],
+    "playable": true,
+    "sprite": "assets/characters/bear-04.json",
+    "portrait": "assets/characters/bear-04-portrait.webp"
+  }
+]

@@ -1,0 +1,37 @@
+{
+  "image": "assets/characters/traveler-slot-5.png",
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "bodyHeight": 47,
+  "displayWidth": 35,
+  "displayHeight": 35,
+  "origin": [
+    0.5,
+    0.85
+  ],
+  "idle": {
+    "down": 0,
+    "left": 0,
+    "right": 0,
+    "up": 0
+  },
+  "walk": {
+    "down": [
+      0,
+      1
+    ],
+    "left": [
+      0,
+      1
+    ],
+    "right": [
+      0,
+      1
+    ],
+    "up": [
+      0,
+      1
+    ]
+  },
+  "fps": 7
+}

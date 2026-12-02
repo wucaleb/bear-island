@@ -1,0 +1,129 @@
+export function bindInterface(state, bears, places, actions) {
+  const by = id => document.getElementById(id);
+  const details = by('details');
+  const panel = by('notebook');
+  const toast = by('toast');
+  const interact = by('interact');
+  const picker = by('character-picker');
+  const closePicker = by('picker-close');
+  const bearChoices = by('bear-choices');
+  let timer;
+  let action;
+  let notebookReturn;
+  const notify = message => {
+    clearTimeout(timer);
+    toast.textContent = message;
+    toast.hidden = false;
+    timer = setTimeout(() => { toast.hidden = true; },3200);
+  };
+  const close = () => {
+    details.hidden = true;
+    action = null;
+    actions.clearSelection();
+  };
+  const show = (area, title, message, button, handler) => {
+    by('district').textContent = area;
+    by('place').textContent = title;
+    by('purpose').textContent = message;
+    by('detail-action').textContent = button ?? '';
+    by('detail-action').hidden = !handler;
+    action = handler;
+    details.hidden = false;
+  };
+  const hideNotebook = () => {
+    panel.hidden = true;
+    notebookReturn?.focus();
+  };
+  const showRoles = () => {
+    const player = bears.find(bear => bear.id === state.player);
+    const residents = bears.filter(bear => bear.id !== state.player).map(bear => bear.name);
+    by('journal-roles').textContent = player ? '主角 ' + player.name + '　·　島上小熊 ' + residents.join('、') : '';
+  };
+  const openNotebook = () => {
+    notebookReturn = document.activeElement;
+    by('discovery-count').textContent = '已發現 ' + places.filter(p => state.discovered.includes(p.id)).length + '／' + places.length;
+    const list = by('discoveries');
+    list.replaceChildren(...places.map(p => {
+      const li = document.createElement('li');
+      li.textContent = state.discovered.includes(p.id) ? p.name : '未探訪 · ' + p.area;
+      li.dataset.visited = String(state.discovered.includes(p.id));
+      return li;
+    }));
+    showRoles();
+    panel.hidden = false;
+    by('journal-close').focus();
+  };
+  const openPicker = () => {
+    if (picker.open) return;
+    closePicker.hidden = !state.player;
+    bearChoices.replaceChildren(...bears.map(bear => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.character = bear.id;
+      button.setAttribute('aria-label','選擇' + bear.name);
+      button.setAttribute('aria-pressed',String(bear.id === state.player));
+      const portrait = document.createElement('img');
+      portrait.src = bear.portrait;
+      portrait.alt = '';
+      const name = document.createElement('strong');
+      name.textContent = bear.name;
+      const label = document.createElement('span');
+      label.textContent = bear.id === state.player ? '目前主角' : '選為主角';
+      button.append(portrait,name,label);
+      button.onclick = () => {
+        actions.choose(bear.id);
+        showRoles();
+        picker.close();
+        notify('現在由你操控' + bear.name + '。');
+      };
+      return button;
+    }));
+    picker.showModal();
+    (bearChoices.querySelector('[aria-pressed=true]') ?? bearChoices.firstElementChild).focus();
+  };
+  by('choose-character').onclick = openPicker;
+  closePicker.onclick = () => picker.close();
+  picker.addEventListener('cancel', e => { if (!state.player) e.preventDefault(); });
+  by('detail-action').onclick = () => action?.();
+  by('close').onclick = close;
+  by('journal').onclick = openNotebook;
+  by('journal-close').onclick = hideNotebook;
+  by('help').onclick = () => {
+    state.guide = !state.guide;
+    by('guide').hidden = !state.guide;
+    actions.save();
+  };
+  by('guide-close').onclick = () => {
+    by('guide').hidden = true;
+    state.guide = false;
+    actions.save();
+  };
+  by('guide').hidden = !state.guide;
+  by('route-toggle').onclick = e => {
+    const visible = actions.toggleRoute();
+    e.currentTarget.setAttribute('aria-pressed',String(visible));
+    notify(visible ? '已開啟島圖的環島路線' : '已收起環島路線');
+  };
+  interact.onclick = () => actions.interact();
+  window.addEventListener('keydown', e => {
+    if (picker.open) return;
+    if (e.key === 'Escape') {
+      if (!panel.hidden) hideNotebook();
+      else close();
+    }
+    if (e.key.toLowerCase() === 'e' && !e.repeat && panel.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      actions.interact();
+    }
+  });
+  by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
+  return {
+    notify, close, show, openNotebook, openPicker,
+    prompt(label) { if (interact.textContent !== label) interact.textContent = label; },
+    get paused() { return !panel.hidden || picker.open; },
+    perform() { if (action) { action(); return true; } return false; },
+    location(label, scene) {
+      by('scene-label').textContent = label;
+      document.body.dataset.scene = scene;
+    }
+  };
+}

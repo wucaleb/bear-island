@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#192d2b"><title>小熊島 Bear Island · V0.2</title><link rel="stylesheet" href="style.css?v=028"></head>
+<body><main id="island" aria-label="小熊島遊戲地圖"></main>
+<header class="identity"><div class="kicker"><span class="seal">✿</span> 島嶼生活手札</div><h1>小熊島 <small>BEAR ISLAND</small></h1><div id="scene-label">中央廣場</div></header>
+<div class="clock"><span id="sun" aria-hidden="true">☀</span><div><strong id="period">清晨</strong><span id="time">08:15</span></div><button id="advance" aria-label="切換晝夜" title="切換晝夜">↻</button></div>
+<nav class="field-tools" aria-label="島嶼生活"><button id="weather" aria-label="切換天氣">晴天</button><button id="audio" aria-pressed="false">環境音</button><button id="journal">手札</button><button id="choose-character">選角</button></nav>
+<div class="map-tools" aria-label="地圖工具"><button id="plus" aria-label="放大">+</button><button id="minus" aria-label="縮小">−</button><button id="follow" aria-label="跟隨角色" title="跟隨角色" aria-pressed="false">◎</button></div>
+<aside id="details" hidden aria-live="polite"><button id="close" aria-label="關閉地點資訊">×</button><div id="district" class="kicker"></div><h2 id="place"></h2><p id="purpose"></p><button id="detail-action" hidden></button></aside>
+<div id="directions" aria-label="移動方向"><button data-dir="up" aria-label="向上">▲</button><button data-dir="left" aria-label="向左">◀</button><button data-dir="down" aria-label="向下">▼</button><button data-dir="right" aria-label="向右">▶</button></div>
+<section id="notebook" hidden role="region" aria-label="島嶼手札"><button id="journal-close" class="dismiss" aria-label="關閉手札">×</button><h2>島嶼手札</h2><p id="discovery-count"></p><ul id="discoveries"></ul><p id="journal-roles"></p><button id="route-toggle" aria-pressed="false">環島路線</button> <button id="save">儲存進度</button></section>
+<dialog id="character-picker" aria-labelledby="character-picker-title" aria-describedby="character-picker-description">
+<button id="picker-close" class="dismiss" aria-label="關閉選角" hidden>×</button>
+<h2 id="character-picker-title">選擇你的主角</h2>
+<p id="character-picker-description">其他小熊會在中央廣場附近散步，可以和牠們聊天。</p>
+<div id="bear-choices"></div>
+</dialog>
+<section id="guide" hidden aria-label="新手引導"><button id="guide-close" class="dismiss" aria-label="關閉引導">×</button><strong>在島上走走吧</strong><p>用 WASD、方向鍵或畫面方向鈕移動。點地標查看資訊，走近金色地標的入口，按 E 或「互動」就能進入。</p></section>
+<div id="toast" hidden role="status"></div><div class="actions"><button id="interact">互動</button><button id="help" aria-label="操作提示">?</button></div>
+<footer><strong>✦　自由探索</strong><span class="keyboard">WASD / 方向鍵移動</span><span>拖曳地圖 · 點選地標</span></footer>
+<div id="loading" role="status">正在展開島嶼地圖…</div>
+<script src="vendor/phaser.min.js"></script><script type="module" src="src/main.js?v=035"></script></body></html>

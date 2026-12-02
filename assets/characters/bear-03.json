@@ -1,0 +1,73 @@
+{
+  "image": "assets/characters/bear-03-stance-hd-v2.webp",
+  "frameWidth": 320,
+  "frameHeight": 320,
+  "bodyHeight": 272,
+  "displayWidth": 46,
+  "displayHeight": 46,
+  "origin": [
+    0.5,
+    0.928125
+  ],
+  "seatIllustrations": {
+    "front": "assets/characters/bear-03-seat-front.webp",
+    "frontLeft": "assets/characters/bear-03-seat-beach.webp"
+  },
+  "idle": {
+    "down": 0,
+    "left": 5,
+    "right": 10,
+    "up": 15
+  },
+  "walk": {
+    "down": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "left": [
+      6,
+      7,
+      8,
+      9
+    ],
+    "right": [
+      11,
+      12,
+      13,
+      14
+    ],
+    "up": [
+      16,
+      17,
+      18,
+      19
+    ]
+  },
+  "fps": 7,
+  "stride": 34,
+  "proceduralSteps": true,
+  "stepLegs": [
+    [
+      93,
+      222,
+      264
+    ],
+    [
+      119,
+      202,
+      270
+    ],
+    [
+      118,
+      201,
+      270
+    ],
+    [
+      93,
+      223,
+      270
+    ]
+  ]
+}
