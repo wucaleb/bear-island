@@ -137,7 +137,7 @@ export function paintSeatPose(ctx,frame,joints,bend) {
 }
 
 // Both drawings share the same pelvis marker and pixel scale.
-export function blendSeatIllustration(ctx,image,mix,mirror,keepOriginalAbove = 0) {
+export function blendSeatIllustration(ctx,image,mix,mirror,keepOriginalAbove = 0,scale = 1,anchorY = image.height/2) {
   ctx.save();
   ctx.fillStyle = '#000';
   if (mirror) {
@@ -145,12 +145,24 @@ export function blendSeatIllustration(ctx,image,mix,mirror,keepOriginalAbove = 0
     ctx.scale(-1,1);
   }
   const {width,height} = image;
+  let source = image;
+  if (scale !== 1) {
+    const scaled = document.createElement('canvas');
+    scaled.width = width;
+    scaled.height = height;
+    const sctx = scaled.getContext('2d');
+    sctx.imageSmoothingQuality = 'high';
+    const dw = width*scale;
+    const dh = height*scale;
+    sctx.drawImage(image,(width-dw)/2,anchorY-anchorY*scale,dw,dh);
+    source = scaled;
+  }
   const band = (y,h,opacity) => {
     ctx.globalAlpha = opacity*mix;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillRect(0,y,width,h);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(image,0,y,width,h,0,y,width,h);
+    ctx.drawImage(source,0,y,width,h,0,y,width,h);
   };
   let y = keepOriginalAbove;
   if (y) {

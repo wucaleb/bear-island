@@ -13,6 +13,9 @@
     "front": "assets/characters/bear-03-seat-front.webp",
     "frontLeft": "assets/characters/bear-03-seat-beach.webp"
   },
+  "seatScale": {
+    "frontLeft": 1.14
+  },
   "idle": {
     "down": 0,
     "left": 5,

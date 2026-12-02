@@ -1,6 +1,6 @@
 import { walkable } from './collision.mjs';
 import { moveOnFoot, faceAlong, gaitFrame, seatMotion } from './movement.mjs?v=032';
-import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=035';
+import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=02';
 import { environment } from './environment.js?v=025';
 import { scenery, floorDetails } from './scenery.js';
@@ -559,11 +559,15 @@ async function start() {
       const joints = seatJoints(this.profile,seatFacing);
       const bend = Math.round(flex*10)/10;
       const mix = illustration ? Math.round(Phaser.Math.SmoothStep(progress,.88,1)*6)/6 : 0;
-      const drawn = seatFacing+':'+seatView+':'+mirror+':'+bend+':'+mix;
+      const seatScale = illustration ? this.profile.seatScale?.[seatView] ?? 1 : 1;
+      const keepOriginalAbove = this.profile.seatOriginalAbove ?? 0;
+      const bodyScale = keepOriginalAbove ? seatScale : 1;
+      const spriteScale = keepOriginalAbove ? 1 : Phaser.Math.Linear(1,seatScale,mix);
+      const drawn = seatFacing+':'+seatView+':'+mirror+':'+bend+':'+mix+':'+bodyScale;
       if (drawn !== this.seatDrawn?.key) {
         const ctx = this.seatCanvas.context;
         const sole = paintSeatPose(ctx,seatedFrame,joints,bend);
-        if (mix) blendSeatIllustration(ctx,illustration,mix,mirror,this.profile.seatOriginalAbove);
+        if (mix) blendSeatIllustration(ctx,illustration,mix,mirror,keepOriginalAbove,bodyScale,joints.hip);
         this.seatCanvas.refresh();
         this.seatDrawn = {key:drawn,sole};
       }
@@ -578,7 +582,8 @@ async function start() {
           .setAngle(seatAngle).setDepth(y-.05).setAlpha(support);
       }
       this.seatedPlayer.setOrigin(this.profile.origin[0],joints.hip/this.profile.frameHeight)
-        .setPosition(poseX,poseY).setDepth(y+.01).setScale(...this.standingScale);
+        .setPosition(poseX,poseY).setDepth(y+.01)
+        .setScale(this.standingScale[0]*spriteScale,this.standingScale[1]*spriteScale);
     }
 
     update(time,delta) {
