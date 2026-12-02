@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 node_modules/
 *.log
+bear-island-offline.html
+bear-island-dev-offline.html

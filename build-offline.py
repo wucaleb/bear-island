@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-destination = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "bear-island-offline.html"
+destination = Path(sys.argv[1]) if len(sys.argv) > 1 else root / "bear-island-dev-offline.html"
 
 
 def read(relative):

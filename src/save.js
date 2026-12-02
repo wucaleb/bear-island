@@ -1,4 +1,4 @@
-const key = 'bear-island.v02';
+const key = 'bear-island.dev.v02';
 const climates = ['sunny', 'cloudy', 'rain'];
 export const freshSave = () => ({
   version: 1, room: 'island', x: null, y: null, player: null,

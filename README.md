@@ -3,10 +3,10 @@
 單人 2D 島嶼生活原型，使用 Phaser 3.90.0。最簡單的方式是下載同包的 `bear-island-v0.2.html`，用桌面瀏覽器開啟。開發時，解壓縮並在含有 `index.html` 的資料夾啟動本機伺服器：
 
 ```bash
-python3 -m http.server 8000 --bind 127.0.0.1
+python3 -m http.server 8080 --bind 127.0.0.1
 ```
 
-用瀏覽器開啟 [本機遊戲](http://127.0.0.1:8000)。Phaser 與素材已包含在專案內。模組化原始碼透過本機伺服器載入。單檔版內嵌引擎及素材，也可用 `python3 build-offline.py` 重新打包。
+用瀏覽器開啟 [本機遊戲](http://127.0.0.1:8080)。Phaser 與素材已包含在專案內。模組化原始碼透過本機伺服器載入。單檔版內嵌引擎及素材，也可用 `python3 build-offline.py` 重新打包為 `bear-island-dev-offline.html`。
 
 ## 操作
 
