@@ -4,7 +4,7 @@ import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration }
 import { controls } from './controls.js?v=02';
 import { environment } from './environment.js?v=025';
 import { scenery, floorDetails } from './scenery.js';
-import { bindInterface } from './interface.js?v=037';
+import { bindInterface } from './interface.js?v=038';
 import { readSave, writeSave } from './save.js?v=037';
 import { islandSound } from './audio.js?v=022';
 
@@ -36,7 +36,8 @@ async function start() {
   const state = readSave();
   const sound = islandSound();
   const roomInitial = roomById.get(state.room);
-  const exitById = new Map(rooms.map(room => [room.id,{name:'出入口',label:'回到島上',point:room.exit,kind:'exit'}]));
+  const exitById = new Map(rooms.filter(room => room.exit)
+    .map(room => [room.id,{name:'出入口',label:'回到島上',point:room.exit,kind:'exit'}]));
   if (!bears.some(bear => bear.id === state.player)) state.player = null;
   map.id = 'island';
   const outdoorItems = decoration.props.filter(([type]) => type === 'bench' || type === 'post' || type === 'sign')
@@ -279,7 +280,7 @@ async function start() {
         this.interactions = outdoorItems;
       } else {
         this.world.push(this.add.image(0,0,'room-' + destination.id).setOrigin(0).setDisplaySize(width,this.sceneHeight));
-        this.interactions = [exitById.get(destination.id),...destination.interactions];
+        this.interactions = [...(exitById.has(destination.id) ? [exitById.get(destination.id)] : []),...destination.interactions];
         this.drawRoomPins();
       }
       this.ui.location(separateArea ? destination.name : '環島散步',outdoors ? 'outdoor' : separateArea ? 'room' : 'island');
@@ -306,7 +307,10 @@ async function start() {
       if (this.current === map) return;
       this.marker.clear();
       for (const item of this.interactions) {
-        if (item !== this.seat?.item) this.pin(item.point,item.kind === 'exit' ? 0x648960 : 0xaf754c,6);
+        if (item !== this.seat?.item) {
+          const color = item.kind === 'exit' ? 0x648960 : (item.kind === 'portal' || item.kind === 'elevator') ? 0xc9933b : 0xaf754c;
+          this.pin(item.point,color,6);
+        }
       }
     }
 
@@ -349,6 +353,20 @@ async function start() {
       }
       if (item.kind === 'exit') {
         this.openWorld(map,state.outdoor ?? this.current.outdoor);
+      } else if (item.kind === 'portal') {
+        const target = roomById.get(item.target);
+        if (target) {
+          this.cameras.main.fadeIn(200,24,34,30);
+          this.openWorld(target,item.spawn ?? target.spawn);
+        }
+      } else if (item.kind === 'elevator') {
+        this.ui.openElevator(item.name,item.floors ?? [],this.current.id,floor => {
+          const target = roomById.get(floor.target);
+          if (target) {
+            this.cameras.main.fadeIn(220,24,34,30);
+            this.openWorld(target,floor.spawn ?? target.spawn);
+          }
+        });
       } else if (item.kind === 'journal') {
         this.ui.openNotebook();
       } else if (item.kind === 'rest') {
@@ -481,6 +499,7 @@ async function start() {
         if (item.kind === 'rest') closest = Math.min(closest,distance(x,y,item.point));
       }
       for (const room of rooms) {
+        if (!room.outdoor) continue;
         const range = distance(x,y,room.outdoor);
         if (range >= closest) continue;
         closest = range;

@@ -34,9 +34,11 @@ const flood = (world,spawn) => {
   return point => points.some(([x,y]) => Math.hypot(x-point[0],y-point[1]) < 12);
 };
 const enterablePlaces = locations.filter(place => place.room);
-assert.equal(rooms.filter(room => room.kind !== 'outdoor').length,11);
+const roomById = new Map(rooms.map(room => [room.id,room]));
+const topLevelRooms = rooms.filter(room => !room.parent);
+assert.equal(rooms.filter(room => room.kind !== 'outdoor').length,13);
 assert.deepEqual(rooms.filter(room => room.kind === 'outdoor').map(room => room.id).sort(),['beach','park']);
-assert.deepEqual(rooms.map(room => room.id).sort(),enterablePlaces.map(place => place.room).sort());
+assert.deepEqual(topLevelRooms.map(room => room.id).sort(),enterablePlaces.map(place => place.room).sort());
 assert.deepEqual(residents.map(r => r.id).sort(),['bear-01','bear-02','bear-03','bear-04']);
 assert.ok(residents.every(r => r.playable));
 assert.equal(new Set(residents.map(r => r.id)).size,residents.length);
@@ -51,15 +53,34 @@ for (const [,x,y] of benches) {
   assert.ok(walkable(map,...approach) && reachable(approach),'island bench approach '+approach);
 }
 for (const room of rooms) {
-  const nearbyRooms = rooms.filter(other => Math.hypot(other.outdoor[0]-room.outdoor[0],other.outdoor[1]-room.outdoor[1]) < 1);
-  assert.equal(nearbyRooms.length,1,room.id + ' unique entrance');
-  assert.ok(walkable(map,...room.outdoor) && reachable(room.outdoor),room.id + ' exterior door');
+  if (room.parent) {
+    assert.ok(roomById.has(room.parent),room.id + ' parent room exists');
+    assert.ok(!room.outdoor && !room.exit,room.id + ' upper floor uses internal portals/elevators');
+  } else {
+    const nearbyRooms = topLevelRooms.filter(other => Math.hypot(other.outdoor[0]-room.outdoor[0],other.outdoor[1]-room.outdoor[1]) < 1);
+    assert.equal(nearbyRooms.length,1,room.id + ' unique entrance');
+    assert.ok(walkable(map,...room.outdoor) && reachable(room.outdoor),room.id + ' exterior door');
+    assert.ok(locations.some(place => place.room === room.id));
+  }
   assert.ok(walkable(room,...room.spawn),room.id + ' interior spawn');
-  assert.ok(locations.some(place => place.room === room.id));
   assert.ok(fs.existsSync(new URL('../'+room.image,import.meta.url)));
   const roomReachable = flood(room,room.spawn);
-  for (const point of [room.exit,...room.interactions.map(item => item.point)]) {
+  const checkPoints = [...(room.exit ? [room.exit] : []),...room.interactions.map(item => item.point)];
+  for (const point of checkPoints) {
     assert.ok(roomReachable(point),room.id + ' interaction ' + point);
+  }
+  for (const item of room.interactions.filter(i => i.kind === 'portal')) {
+    const target = roomById.get(item.target);
+    assert.ok(target,room.id + ' portal target ' + item.target);
+    assert.ok(walkable(target,...(item.spawn ?? target.spawn)),room.id + ' portal spawn walkable in ' + item.target);
+  }
+  for (const item of room.interactions.filter(i => i.kind === 'elevator')) {
+    assert.ok(Array.isArray(item.floors) && item.floors.length >= 2,room.id + ' elevator has floors');
+    for (const floor of item.floors) {
+      const target = roomById.get(floor.target);
+      assert.ok(target,room.id + ' elevator target ' + floor.target);
+      assert.ok(walkable(target,...(floor.spawn ?? target.spawn)),room.id + ' elevator spawn walkable in ' + floor.target);
+    }
   }
   for (const {point,seat,seatFacing,seatAngle,seatView} of room.interactions.filter(item => item.kind === 'rest')) {
     assert.ok(walkable(room,...point),room.id + ' usable approach '+point);

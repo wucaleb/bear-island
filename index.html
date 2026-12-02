@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#192d2b"><title>小熊島 Bear Island · V0.2 (Dev)</title><link rel="stylesheet" href="style.css?v=037"></head>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#192d2b"><title>小熊島 Bear Island · V0.2 (Dev)</title><link rel="stylesheet" href="style.css?v=038"></head>
 <body><main id="island" aria-label="小熊島遊戲地圖"></main>
 <header class="identity"><span class="seal" aria-hidden="true">✿</span><span id="scene-label">中央廣場</span></header>
 <div class="top-controls">
@@ -24,7 +24,13 @@
 <div id="bear-choices"></div>
 </dialog>
 <section id="guide" hidden aria-label="操作說明"><button id="guide-close" class="dismiss" aria-label="關閉說明">×</button><strong>操作方式</strong><p>WASD 或方向鍵移動（窄螢幕可用左下方向鈕）；拖曳可平移地圖、滾輪可縮放。走近入口、座位或小熊按 E 或點右下互動鈕即可互動。</p></section>
+<dialog id="elevator-panel" aria-labelledby="elevator-title">
+<button id="elevator-close" class="dismiss" aria-label="關閉電梯面板">×</button>
+<h2 id="elevator-title">市政廳電梯</h2>
+<p class="elevator-sub">請選擇要前往的樓層</p>
+<div id="elevator-floors"></div>
+</dialog>
 <div id="toast" hidden role="status"></div>
 <div class="actions"><button id="interact" hidden>互動</button></div>
 <div id="loading" role="status">正在展開島嶼地圖…</div>
-<script src="vendor/phaser.min.js"></script><script type="module" src="src/main.js?v=037"></script></body></html>
+<script src="vendor/phaser.min.js"></script><script type="module" src="src/main.js?v=038"></script></body></html>

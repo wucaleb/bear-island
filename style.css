@@ -161,6 +161,27 @@ body[data-scene=outdoor]{background:radial-gradient(ellipse at 50% 46%,#667f68,#
 #bear-choices strong{font:700 1.15rem/1.4 Georgia,"Noto Serif CJK TC",serif}
 #bear-choices span{font-size:.78rem;color:#4c604e}
 
+/* Vintage brass elevator floor selector */
+#elevator-panel{
+  width:min(320px,calc(100% - 28px));padding:20px 20px 18px;
+  border:1px solid #e7d19b;border-radius:18px;
+  background:#faf0dcf8;color:#354941;
+  box-shadow:0 18px 54px #162f3295;
+}
+#elevator-panel::backdrop{background:#1836368c}
+#elevator-panel h2{margin:0 28px 4px 0;font:700 1.2rem/1.3 Georgia,"Noto Serif CJK TC",serif}
+.elevator-sub{margin:0 0 12px;font-size:.82rem;color:#5a6b5f}
+#elevator-floors{display:grid;gap:8px}
+#elevator-floors button{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 14px;border-radius:12px;
+  background:#efe0c2;border:1px solid #d5bd8c;
+  font-size:.9rem;font-weight:700;color:#354941;text-align:left;
+}
+#elevator-floors button:hover:not(:disabled){background:#e2ce9f}
+#elevator-floors button[aria-current="true"]{background:#385c4e;border-color:#385c4e;color:#fff4dc;cursor:default}
+#elevator-floors button span{font-size:.76rem;font-weight:600;opacity:.82}
+
 @media(pointer:coarse),(max-width:700px){
   #directions{display:grid}
   .identity{top:10px;left:10px;padding:5px 10px}

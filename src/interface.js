@@ -10,6 +10,10 @@ export function bindInterface(state, bears, places, actions) {
   const menuToggle = by('menu-toggle');
   const fieldTools = by('field-tools');
   const guide = by('guide');
+  const elevator = by('elevator-panel');
+  const elevatorTitle = by('elevator-title');
+  const elevatorFloors = by('elevator-floors');
+  const elevatorClose = by('elevator-close');
   let timer;
   let action;
   let notebookReturn;
@@ -99,6 +103,37 @@ export function bindInterface(state, bears, places, actions) {
       if (!fieldTools.hidden && !e.target.closest('.top-controls')) setMenu(false);
     });
   }
+  const openElevator = (title, floors, currentId, onPick) => {
+    if (!elevator || elevator.open) return;
+    setMenu(false);
+    close();
+    elevatorTitle.textContent = title ?? '電梯';
+    elevatorFloors.replaceChildren(...floors.map(floor => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const isCurrent = floor.target === currentId;
+      if (isCurrent) {
+        button.setAttribute('aria-current','true');
+        button.disabled = true;
+      }
+      const label = document.createElement('strong');
+      label.textContent = floor.label;
+      const badge = document.createElement('span');
+      badge.textContent = isCurrent ? '目前樓層' : '前往 →';
+      button.append(label,badge);
+      button.onclick = () => {
+        elevator.close();
+        if (!isCurrent) onPick(floor);
+      };
+      return button;
+    }));
+    elevator.showModal();
+    (elevatorFloors.querySelector('button:not(:disabled)') ?? elevatorClose).focus();
+  };
+  if (elevatorClose && elevator) {
+    elevatorClose.onclick = () => elevator.close();
+    elevator.addEventListener('click', e => { if (e.target === elevator) elevator.close(); });
+  }
   by('choose-character').onclick = () => { setMenu(false); openPicker(); };
   closePicker.onclick = () => picker.close();
   picker.addEventListener('cancel', e => { if (!state.player) e.preventDefault(); });
@@ -120,7 +155,7 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open) return;
+    if (picker.open || elevator?.open) return;
     if (e.key === 'Escape') {
       if (fieldTools && !fieldTools.hidden) setMenu(false);
       else if (!guide.hidden) guide.hidden = true;
@@ -133,12 +168,12 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker,
+    notify, close, show, openNotebook, openPicker, openElevator,
     prompt(label) {
       if (interact.textContent !== label) interact.textContent = label;
       interact.hidden = label === '互動' && !action;
     },
-    get paused() { return !panel.hidden || picker.open; },
+    get paused() { return !panel.hidden || picker.open || Boolean(elevator?.open); },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
       by('scene-label').textContent = label;
