@@ -4,8 +4,8 @@ import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration }
 import { controls } from './controls.js?v=02';
 import { environment } from './environment.js?v=025';
 import { scenery, floorDetails } from './scenery.js';
-import { bindInterface } from './interface.js?v=030';
-import { readSave, writeSave } from './save.js?v=026';
+import { bindInterface } from './interface.js?v=037';
+import { readSave, writeSave } from './save.js?v=037';
 import { islandSound } from './audio.js?v=022';
 
 const asset = path => path;

@@ -7,14 +7,22 @@ export function bindInterface(state, bears, places, actions) {
   const picker = by('character-picker');
   const closePicker = by('picker-close');
   const bearChoices = by('bear-choices');
+  const menuToggle = by('menu-toggle');
+  const fieldTools = by('field-tools');
+  const guide = by('guide');
   let timer;
   let action;
   let notebookReturn;
+  const setMenu = open => {
+    if (!fieldTools || !menuToggle) return;
+    fieldTools.hidden = !open;
+    menuToggle.setAttribute('aria-expanded',String(open));
+  };
   const notify = message => {
     clearTimeout(timer);
     toast.textContent = message;
     toast.hidden = false;
-    timer = setTimeout(() => { toast.hidden = true; },3200);
+    timer = setTimeout(() => { toast.hidden = true; },2600);
   };
   const close = () => {
     details.hidden = true;
@@ -22,6 +30,7 @@ export function bindInterface(state, bears, places, actions) {
     actions.clearSelection();
   };
   const show = (area, title, message, button, handler) => {
+    setMenu(false);
     by('district').textContent = area;
     by('place').textContent = title;
     by('purpose').textContent = message;
@@ -81,24 +90,29 @@ export function bindInterface(state, bears, places, actions) {
     picker.showModal();
     (bearChoices.querySelector('[aria-pressed=true]') ?? bearChoices.firstElementChild).focus();
   };
-  by('choose-character').onclick = openPicker;
+  if (menuToggle && fieldTools) {
+    menuToggle.onclick = e => {
+      e.stopPropagation();
+      setMenu(fieldTools.hidden);
+    };
+    window.addEventListener('pointerdown', e => {
+      if (!fieldTools.hidden && !e.target.closest('.top-controls')) setMenu(false);
+    });
+  }
+  by('choose-character').onclick = () => { setMenu(false); openPicker(); };
   closePicker.onclick = () => picker.close();
   picker.addEventListener('cancel', e => { if (!state.player) e.preventDefault(); });
   by('detail-action').onclick = () => action?.();
   by('close').onclick = close;
-  by('journal').onclick = openNotebook;
+  by('journal').onclick = () => { setMenu(false); guide.hidden = true; openNotebook(); };
   by('journal-close').onclick = hideNotebook;
   by('help').onclick = () => {
-    state.guide = !state.guide;
-    by('guide').hidden = !state.guide;
-    actions.save();
+    setMenu(false);
+    panel.hidden = true;
+    guide.hidden = !guide.hidden;
   };
-  by('guide-close').onclick = () => {
-    by('guide').hidden = true;
-    state.guide = false;
-    actions.save();
-  };
-  by('guide').hidden = !state.guide;
+  by('guide-close').onclick = () => { guide.hidden = true; };
+  guide.hidden = true;
   by('route-toggle').onclick = e => {
     const visible = actions.toggleRoute();
     e.currentTarget.setAttribute('aria-pressed',String(visible));
@@ -108,7 +122,9 @@ export function bindInterface(state, bears, places, actions) {
   window.addEventListener('keydown', e => {
     if (picker.open) return;
     if (e.key === 'Escape') {
-      if (!panel.hidden) hideNotebook();
+      if (fieldTools && !fieldTools.hidden) setMenu(false);
+      else if (!guide.hidden) guide.hidden = true;
+      else if (!panel.hidden) hideNotebook();
       else close();
     }
     if (e.key.toLowerCase() === 'e' && !e.repeat && panel.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -118,7 +134,10 @@ export function bindInterface(state, bears, places, actions) {
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
     notify, close, show, openNotebook, openPicker,
-    prompt(label) { if (interact.textContent !== label) interact.textContent = label; },
+    prompt(label) {
+      if (interact.textContent !== label) interact.textContent = label;
+      interact.hidden = label === '互動' && !action;
+    },
     get paused() { return !panel.hidden || picker.open; },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {

@@ -2,7 +2,7 @@ const key = 'bear-island.dev.v02';
 const climates = ['sunny', 'cloudy', 'rain'];
 export const freshSave = () => ({
   version: 1, room: 'island', x: null, y: null, player: null,
-  discovered: [], minutes: 495, weather: 'sunny', sound: false, guide: true,
+  discovered: [], minutes: 495, weather: 'sunny', sound: false, guide: false,
   outdoor: null
 });
 
