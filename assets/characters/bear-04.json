@@ -14,9 +14,8 @@
     "frontLeft": "assets/characters/bear-04-seat-beach.webp"
   },
   "seatScale": {
-    "frontLeft": 1.13
+    "frontLeft": 1.11
   },
-  "seatOriginalAbove": 174,
   "idle": {
     "down": 0,
     "left": 5,
