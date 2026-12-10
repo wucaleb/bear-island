@@ -41,6 +41,9 @@ jobs:
       - name: Run election test suite
         run: node tests/election.mjs
 
+      - name: Run dialogue test suite
+        run: node tests/dialogue.mjs
+
       - name: Build offline bundle and verify inline JS
         run: |
           python3 build-offline.py
