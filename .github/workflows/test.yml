@@ -1,0 +1,55 @@
+name: Bear Island CI Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Syntax, World, Movement, Multiplayer & Election Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: JavaScript syntax checks
+        run: |
+          for f in server.mjs src/*.js src/*.mjs tests/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: Run world test suite
+        run: node tests/world.mjs
+
+      - name: Run movement test suite
+        run: node tests/movement.mjs
+
+      - name: Run multiplayer test suite
+        run: node tests/multiplayer.mjs
+
+      - name: Run election test suite
+        run: node tests/election.mjs
+
+      - name: Build offline bundle and verify inline JS
+        run: |
+          python3 build-offline.py
+          python3 - <<'EOF'
+          import re
+          from pathlib import Path
+          html = Path("bear-island-dev-offline.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, flags=re.S)
+          assert len(scripts) >= 1, "No inline scripts found in offline HTML"
+          Path("/tmp/check_offline_inline.mjs").write_text("\n".join(scripts), encoding="utf-8")
+          EOF
+          node --check /tmp/check_offline_inline.mjs
