@@ -1,33 +1,249 @@
 const key = 'bear-island.dev.v02';
+const albumKey = 'bear-island.album.v1';
 const climates = ['sunny', 'cloudy', 'rain'];
+const musicModes = ['off', 'auto', 'canon', 'ghibli', 'lullaby', 'cafe', 'waltz'];
+const validBearIds = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
+const validPolicies = ['park', 'library', 'transit', 'festival', 'cafe', 'eco'];
+export const DEFAULT_MAYOR_POLICIES = {
+  'bear-01': ['festival', 'cafe', 'transit'],
+  'bear-02': [],
+  'bear-03': ['park', 'eco', 'library'],
+  'bear-04': ['library', 'cafe', 'transit'],
+  'bear-05': ['park', 'cafe']
+};
+
+export function sanitizeElectionSave(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!validBearIds.includes(raw.mayorId) || typeof raw.mayorName !== 'string' || !raw.mayorName) return null;
+  const term = Number.isInteger(raw.term) && raw.term >= 2 ? raw.term : 2;
+  const electedDay = Number.isInteger(raw.electedDay) && raw.electedDay >= 1 ? raw.electedDay : 1;
+  const winnerVotes = Number.isInteger(raw.winnerVotes) && raw.winnerVotes >= 0 ? raw.winnerVotes : 0;
+  const winnerRate = Number.isFinite(raw.winnerRate) ? Math.max(0, Math.min(100, Math.round(raw.winnerRate))) : 0;
+  const avgSupport = Number.isFinite(raw.avgSupport) ? Math.max(0, Math.min(100, Math.round(raw.avgSupport))) : 0;
+  const playerId = validBearIds.includes(raw.playerId) ? raw.playerId : null;
+  const mayorPolicies = Array.isArray(raw.mayorPolicies)
+    ? [...new Set(raw.mayorPolicies.filter(p => validPolicies.includes(p)))]
+    : (DEFAULT_MAYOR_POLICIES[raw.mayorId] ?? []);
+  const activeEffects = Array.isArray(raw.activeEffects)
+    ? raw.activeEffects.filter(x => typeof x === 'string').slice(0, 6)
+    : [];
+  const standings = Array.isArray(raw.standings)
+    ? raw.standings
+        .filter(s => s && validBearIds.includes(s.id) && typeof s.name === 'string')
+        .map(s => ({
+          id: s.id,
+          name: s.name,
+          votes: Number.isInteger(s.votes) ? s.votes : 0,
+          rate: Number.isFinite(s.rate) ? Math.round(s.rate) : 0,
+          avgSupport: Number.isFinite(s.avgSupport) ? Math.round(s.avgSupport) : 0
+        }))
+    : [];
+  return {
+    term,
+    electedDay,
+    mayorId: raw.mayorId,
+    mayorName: raw.mayorName,
+    mayorPolicies,
+    activeEffects,
+    winnerVotes,
+    winnerRate,
+    avgSupport,
+    playerId,
+    playerWon: Boolean(raw.playerWon),
+    standings
+  };
+}
+
+export function sanitizeRunRecords(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const clean = [];
+  for (const r of rawList) {
+    if (!r || typeof r !== 'object' || !Number.isFinite(r.time) || r.time <= 0) continue;
+    clean.push({
+      bearId: validBearIds.includes(r.bearId) ? r.bearId : 'bear-01',
+      name: typeof r.name === 'string' && r.name ? r.name : '小熊選手',
+      time: Math.round(r.time * 10) / 10,
+      rivalName: typeof r.rivalName === 'string' ? r.rivalName : '',
+      won: Boolean(r.won),
+      day: Number.isInteger(r.day) && r.day >= 1 ? r.day : 1
+    });
+  }
+  return clean.sort((a, b) => a.time - b.time).slice(0, 5);
+}
+
+export function sanitizeElectionHistory(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const clean = [];
+  for (const item of rawList) {
+    const parsed = sanitizeElectionSave(item);
+    if (parsed) clean.push(parsed);
+  }
+  return clean;
+}
+
+export function buildElectionSaveRecord(results, playerId = null, prevElection = null, campaign = null, islandDay = 1) {
+  if (!results?.winner?.id) return null;
+  const top = results.standings?.[0] ?? {};
+  const winnerPolicies = Array.isArray(results.winner.policies)
+    ? results.winner.policies
+    : (DEFAULT_MAYOR_POLICIES[results.winner.id] ?? []);
+  const effectMap = campaign?.policyEffects ?? {};
+  const activeEffects = winnerPolicies.map(pid => effectMap[pid]).filter(Boolean);
+  return sanitizeElectionSave({
+    term: (prevElection?.term ?? 1) + 1,
+    electedDay: Number.isInteger(islandDay) && islandDay >= 1 ? islandDay : 1,
+    mayorId: results.winner.id,
+    mayorName: results.winner.name,
+    mayorPolicies: winnerPolicies,
+    activeEffects,
+    winnerVotes: top.votes ?? 0,
+    winnerRate: top.rate ?? 0,
+    avgSupport: top.avgSupport ?? 0,
+    playerId,
+    playerWon: Boolean(results.playerWon),
+    standings: (results.standings ?? []).map(s => ({
+      id: s.candidate?.id,
+      name: s.candidate?.name,
+      votes: s.votes,
+      rate: s.rate,
+      avgSupport: s.avgSupport
+    }))
+  });
+}
+
+export function recordElectionOutcome(state, results, playerId = null, campaign = null) {
+  const prevHistory = sanitizeElectionHistory(state.electionHistory);
+  const maxTerm = Math.max(1, ...prevHistory.map(h => h.term), state.election?.term ?? 1);
+  const record = buildElectionSaveRecord(results, playerId, { term: maxTerm }, campaign, state.day ?? 1);
+  if (!record) return null;
+  state.election = record;
+  state.electionHistory = [...prevHistory, record];
+  state.ongoingElectionDay = 0;
+  return record;
+}
+
 export const freshSave = () => ({
   version: 1, room: 'island', x: null, y: null, player: null,
-  discovered: [], minutes: 495, weather: 'sunny', sound: false, guide: false,
-  outdoor: null
+  discovered: [], minutes: 495, timeScale: 1, weather: 'sunny', tomorrowWeather: 'cloudy',
+  sound: false, music: 'canon', guide: false, fireplaceWarm: true,
+  outdoor: null, day: 1, treasures: [], foundToday: [], bestRun: null, bestTrackRun: null,
+  trackRuns: [], marathonRuns: [],
+  bestBeachScore: 0, fishCaught: [], badges: 0,
+  dailyGoals: { day: 1, done: [], bonusClaimed: false },
+  bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], keepsakes: [],
+  lettersRead: [], trackWinToday: false,
+  wishDay: 0, wishText: '', wishLuck: '',
+  libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
+  election: null, electionHistory: []
 });
 
-export function readSave() {
+export function readSave(storage = globalThis.localStorage) {
   const state = freshSave();
   try {
-    const raw = JSON.parse(localStorage.getItem(key));
+    const raw = JSON.parse(storage.getItem(key));
     if (raw?.version !== 1) return state;
     for (const k of ['room','player']) if (typeof raw[k] === 'string') state[k] = raw[k];
     for (const k of ['x','y','minutes']) if (Number.isFinite(raw[k])) state[k] = raw[k];
-    for (const k of ['sound','guide']) if (typeof raw[k] === 'boolean') state[k] = raw[k];
+    if ([0, 0.45, 1].includes(raw.timeScale)) state.timeScale = raw.timeScale;
+    for (const k of ['sound','guide','fireplaceWarm','trackWinToday']) if (typeof raw[k] === 'boolean') state[k] = raw[k];
     if (climates.includes(raw.weather)) state.weather = raw.weather;
+    if (climates.includes(raw.tomorrowWeather)) state.tomorrowWeather = raw.tomorrowWeather;
+    if (musicModes.includes(raw.music)) state.music = raw.music;
     if (Array.isArray(raw.discovered)) state.discovered = [...new Set(raw.discovered.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.outdoor) && raw.outdoor.length === 2 && raw.outdoor.every(Number.isFinite)) state.outdoor = raw.outdoor;
+    if (Number.isInteger(raw.day) && raw.day >= 1) state.day = raw.day;
+    if (Array.isArray(raw.treasures)) state.treasures = [...new Set(raw.treasures.filter(x => typeof x === 'string'))];
+    if (Array.isArray(raw.foundToday)) state.foundToday = [...new Set(raw.foundToday.filter(x => typeof x === 'string'))];
+    if (Number.isFinite(raw.bestRun) && raw.bestRun > 0) state.bestRun = raw.bestRun;
+    if (Number.isFinite(raw.bestTrackRun) && raw.bestTrackRun > 0) state.bestTrackRun = raw.bestTrackRun;
+    state.trackRuns = sanitizeRunRecords(raw.trackRuns);
+    state.marathonRuns = sanitizeRunRecords(raw.marathonRuns);
+    if (!state.trackRuns.length && state.bestTrackRun) {
+      state.trackRuns = sanitizeRunRecords([{ bearId: state.player ?? 'bear-01', name: '玩家最佳紀錄', time: state.bestTrackRun, day: state.day, won: true }]);
+    }
+    if (!state.marathonRuns.length && state.bestRun) {
+      state.marathonRuns = sanitizeRunRecords([{ bearId: state.player ?? 'bear-01', name: '玩家最佳紀錄', time: state.bestRun, day: state.day }]);
+    }
+    if (Number.isInteger(raw.bestBeachScore) && raw.bestBeachScore > 0) state.bestBeachScore = raw.bestBeachScore;
+    if (Number.isInteger(raw.badges) && raw.badges >= 0) state.badges = raw.badges;
+    if (raw.dailyGoals && typeof raw.dailyGoals === 'object') {
+      state.dailyGoals = {
+        day: Number.isInteger(raw.dailyGoals.day) ? raw.dailyGoals.day : state.day,
+        done: Array.isArray(raw.dailyGoals.done) ? [...new Set(raw.dailyGoals.done.filter(x => typeof x === 'string'))] : [],
+        bonusClaimed: Boolean(raw.dailyGoals.bonusClaimed)
+      };
+    }
+    if (Array.isArray(raw.fishCaught)) state.fishCaught = [...new Set(raw.fishCaught.filter(x => typeof x === 'string'))];
+    if (Array.isArray(raw.bag)) state.bag = raw.bag.filter(x => typeof x === 'string').slice(0, 6);
+    if (Array.isArray(raw.shopClaimedToday)) state.shopClaimedToday = raw.shopClaimedToday.filter(x => typeof x === 'string').slice(0, 12);
+    if (raw.friendship && typeof raw.friendship === 'object') {
+      for (const [k, v] of Object.entries(raw.friendship)) {
+        if (Number.isFinite(v) && v >= 0) state.friendship[k] = Math.min(5, Math.floor(v));
+      }
+    }
+    if (Array.isArray(raw.giftedToday)) state.giftedToday = [...new Set(raw.giftedToday.filter(x => typeof x === 'string'))];
+    if (Array.isArray(raw.keepsakes)) state.keepsakes = [...new Set(raw.keepsakes.filter(x => typeof x === 'string'))];
+    if (Array.isArray(raw.lettersRead)) state.lettersRead = [...new Set(raw.lettersRead.filter(x => typeof x === 'string'))];
+    if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;
+    if (typeof raw.wishText === 'string') state.wishText = raw.wishText;
+    if (typeof raw.wishLuck === 'string') state.wishLuck = raw.wishLuck;
+    if (Number.isInteger(raw.libraryReadDay) && raw.libraryReadDay >= 0) state.libraryReadDay = raw.libraryReadDay;
+    if (Number.isInteger(raw.dailyEventDay) && raw.dailyEventDay >= 0) state.dailyEventDay = raw.dailyEventDay;
+    if (Number.isInteger(raw.ongoingElectionDay) && raw.ongoingElectionDay >= 0 && raw.ongoingElectionDay <= 3) state.ongoingElectionDay = raw.ongoingElectionDay;
+    state.election = sanitizeElectionSave(raw.election);
+    state.electionHistory = sanitizeElectionHistory(raw.electionHistory);
+    if (!state.electionHistory.length && state.election) {
+      state.electionHistory = [state.election];
+    } else if (state.electionHistory.length && !state.election) {
+      state.election = state.electionHistory[state.electionHistory.length - 1];
+    }
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.
   }
   return state;
 }
 
-export function writeSave(state) {
+export function writeSave(state, storage = globalThis.localStorage) {
   try {
-    localStorage.setItem(key, JSON.stringify(state));
+    storage.setItem(key, JSON.stringify(state));
     return true;
   } catch {
     return false;
   }
+}
+
+export function readAlbum() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(albumKey));
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(item => item && typeof item.id === 'string' && typeof item.dataUrl === 'string').slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
+export function saveAlbumPhoto(entry) {
+  const list = readAlbum().filter(item => item.id !== entry.id);
+  list.unshift(entry);
+  while (list.length > 6) list.pop();
+  try {
+    localStorage.setItem(albumKey, JSON.stringify(list));
+    return list;
+  } catch {
+    // Trim oldest entries if localStorage quota is tight
+    while (list.length > 1) {
+      list.pop();
+      try {
+        localStorage.setItem(albumKey, JSON.stringify(list));
+        return list;
+      } catch {}
+    }
+    return null;
+  }
+}
+
+export function deleteAlbumPhoto(id) {
+  const list = readAlbum().filter(item => item.id !== id);
+  try { localStorage.setItem(albumKey, JSON.stringify(list)); } catch {}
+  return list;
 }

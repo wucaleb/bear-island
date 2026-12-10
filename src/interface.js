@@ -1,3 +1,5 @@
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard } from './activities.js?v=85';
+
 export function bindInterface(state, bears, places, actions) {
   const by = id => document.getElementById(id);
   const details = by('details');
@@ -14,9 +16,91 @@ export function bindInterface(state, bears, places, actions) {
   const elevatorTitle = by('elevator-title');
   const elevatorFloors = by('elevator-floors');
   const elevatorClose = by('elevator-close');
+  const purpose = by('purpose');
+  const pageBadge = by('dialogue-page');
+  const nextLabel = by('rpg-next-label');
+  const runHud = by('run-hud');
+  const runStep = by('run-step');
+  const runTime = by('run-time');
+  const runCancel = by('run-cancel');
+  const runStartBtn = by('run-start');
+  const mpToggle = by('mp-toggle');
+  const mpCount = by('mp-count');
+  const mpPanel = by('mp-panel');
+  const mpClose = by('mp-close');
+  const mpStatus = by('mp-status');
+  const mpName = by('mp-name');
+  const mpIsland = by('mp-island');
+  const mpJoin = by('mp-join');
+  const mpCopy = by('mp-copy');
+  const mpPeers = by('mp-peers');
+  const pickerNote = by('picker-lock-note');
+  const chatToggle = by('chat-toggle');
+  const chatUnread = by('chat-unread');
+  const chatPanel = by('chat-panel');
+  const chatClose = by('chat-close');
+  const chatRoomMeta = by('chat-room-meta');
+  const chatLog = by('chat-log');
+  const chatEmpty = by('chat-empty');
+  const chatQuick = by('chat-quick');
+  const chatForm = by('chat-form');
+  const chatInput = by('chat-input');
+  const chatPeek = by('chat-peek');
+  const photoBtn = by('photo-btn');
+  const photoModal = by('photo-modal');
+  const photoPreview = by('photo-preview');
+  const photoDownload = by('photo-download');
+  const photoClose = by('photo-close');
+  const photoStamps = by('photo-stamps');
+  const photoNote = by('photo-note');
+  const photoAlbum = by('photo-album');
+  const electionBtn = by('election-btn');
+  const electionModal = by('election-modal');
+  const leaderboardModal = by('leaderboard-modal');
+  const leaderboardOpenBtn = by('leaderboard-open');
+  const bagPills = by('bag-pills');
+  const albumGrid = by('album-grid');
+  const albumEmpty = by('album-empty');
+  const ovenHud = by('oven-hud');
+  const ovenNeedle = by('oven-needle');
+  const ovenBake = by('oven-bake');
+  const ovenClose = by('oven-close');
+  let photoUrl = '';
+  let photoFilename = 'bear-island-postcard.png';
+  let photoComposer = null;
+  let currentPhotoEntry = null;
+
+  const isTyping = () => Boolean(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+  const syncViewport = () => {
+    const h = window.visualViewport?.height || window.innerHeight;
+    document.documentElement.style.setProperty('--vvh', Math.round(h) + 'px');
+  };
+  syncViewport();
+  window.visualViewport?.addEventListener('resize', syncViewport);
+  window.addEventListener('resize', syncViewport);
+
+  let latestTaken = {};
+  let pickerNotice = '';
+  let unreadCount = 0;
+  let imeComposing = false;
+
   let timer;
+  let typingTimer;
+  let pages = [];
+  let pageIndex = 0;
+  let fullMessage = '';
   let action;
+  let extraAction;
+  let closeCallback;
   let notebookReturn;
+
+  const finishTyping = () => {
+    if (!typingTimer) return false;
+    clearInterval(typingTimer);
+    typingTimer = null;
+    purpose.textContent = fullMessage;
+    return true;
+  };
   const setMenu = open => {
     if (!fieldTools || !menuToggle) return;
     fieldTools.hidden = !open;
@@ -28,21 +112,90 @@ export function bindInterface(state, bears, places, actions) {
     toast.hidden = false;
     timer = setTimeout(() => { toast.hidden = true; },2600);
   };
+  const renderPage = () => {
+    finishTyping();
+    fullMessage = String(pages[pageIndex] ?? '');
+    const isLast = pageIndex >= pages.length - 1;
+    if (pageBadge) {
+      pageBadge.hidden = pages.length <= 1;
+      pageBadge.textContent = (pageIndex + 1) + ' / ' + pages.length;
+    }
+    if (nextLabel) {
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      nextLabel.textContent = isLast
+        ? (coarse ? '點擊關閉' : (action ? '確認' : '關閉'))
+        : (coarse ? '點擊繼續' : '下一句');
+    }
+    by('detail-action').hidden = !action || !isLast;
+    const extraBtn = by('detail-extra');
+    if (extraBtn) extraBtn.hidden = !extraAction || !isLast;
+    const chars = [...fullMessage];
+    if (chars.length <= 1) {
+      purpose.textContent = fullMessage;
+      return;
+    }
+    let idx = 0;
+    purpose.textContent = '';
+    typingTimer = setInterval(() => {
+      idx += 1;
+      purpose.textContent = chars.slice(0,idx).join('');
+      if (idx % 2 === 1) actions.onType?.();
+      if (idx >= chars.length) finishTyping();
+    },22);
+  };
   const close = () => {
+    finishTyping();
+    const wasOpen = !details.hidden;
     details.hidden = true;
     action = null;
+    extraAction = null;
+    pages = [];
+    pageIndex = 0;
+    const cb = closeCallback;
+    closeCallback = null;
     actions.clearSelection();
+    if (wasOpen) {
+      cb?.();
+      actions.onCloseDetails?.();
+    }
   };
-  const show = (area, title, message, button, handler) => {
+  const show = (area, title, message, button, handler, onClose, extra = null) => {
     setMenu(false);
+    finishTyping();
     by('district').textContent = area;
     by('place').textContent = title;
-    by('purpose').textContent = message;
+    pages = Array.isArray(message) ? message.filter(Boolean) : [String(message ?? '')];
+    if (!pages.length) pages = [''];
+    pageIndex = 0;
     by('detail-action').textContent = button ?? '';
-    by('detail-action').hidden = !handler;
-    action = handler;
+    action = handler ?? null;
+    const extraBtn = by('detail-extra');
+    if (extraBtn) extraBtn.textContent = extra?.label ?? '';
+    extraAction = extra?.handler ?? null;
+    closeCallback = onClose ?? null;
     details.hidden = false;
+    interact.hidden = true;
+    renderPage();
   };
+  const advanceDialogue = (triggerAction = false) => {
+    if (details.hidden) return;
+    if (finishTyping()) return;
+    if (pageIndex < pages.length - 1) {
+      pageIndex += 1;
+      actions.onPage?.();
+      renderPage();
+      return;
+    }
+    if (triggerAction && action) {
+      action();
+      return;
+    }
+    close();
+  };
+  details.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    advanceDialogue(false);
+  });
   const hideNotebook = () => {
     panel.hidden = true;
     notebookReturn?.focus();
@@ -50,49 +203,264 @@ export function bindInterface(state, bears, places, actions) {
   const showRoles = () => {
     const player = bears.find(bear => bear.id === state.player);
     const residents = bears.filter(bear => bear.id !== state.player).map(bear => bear.name);
-    by('journal-roles').textContent = player ? '主角 ' + player.name + '　·　島上小熊 ' + residents.join('、') : '';
+    const dayText = '第 ' + (state.day ?? 1) + ' 天';
+    by('journal-roles').textContent = player
+      ? dayText + '　·　主角 ' + player.name + '　·　島上小熊 ' + residents.join('、')
+      : dayText;
   };
   const openNotebook = () => {
     notebookReturn = document.activeElement;
+    actions.onPage?.();
+    const goalsList = by('daily-goals');
+    const badgeEl = by('badge-summary');
+    if (badgeEl) badgeEl.textContent = '✿ ' + (state.badges ?? 0) + ' 徽章';
+    if (goalsList && actions.getDailyGoals) {
+      goalsList.replaceChildren(...actions.getDailyGoals().map(g => {
+        const li = document.createElement('li');
+        li.dataset.done = String(g.done);
+        li.textContent = (g.done ? '✓ ' : '○ ') + g.icon + ' ' + g.label;
+        return li;
+      }));
+    }
+    const evNoteEl = by('daily-event-note');
+    if (evNoteEl) {
+      const ev = dailyEventForDay(state.day ?? 1, state);
+      evNoteEl.textContent = ev.resolved
+        ? '✓ 今日島嶼日常小插曲「' + ev.title + '」已完成（可隨時自由探索其他角落）'
+        : '✨ 今日可選小插曲 · ' + ev.title + '：' + ev.hint;
+    }
     by('discovery-count').textContent = '已發現 ' + places.filter(p => state.discovered.includes(p.id)).length + '／' + places.length;
     const list = by('discoveries');
     list.replaceChildren(...places.map(p => {
+      const visited = state.discovered.includes(p.id);
       const li = document.createElement('li');
-      li.textContent = state.discovered.includes(p.id) ? p.name : '未探訪 · ' + p.area;
-      li.dataset.visited = String(state.discovered.includes(p.id));
+      const label = document.createElement('span');
+      label.textContent = visited ? p.name : '未探訪 · ' + p.area;
+      li.appendChild(label);
+      li.dataset.visited = String(visited);
+      if (visited && actions.walkToPlace) {
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'go-btn';
+        go.textContent = '前往';
+        go.onclick = () => {
+          panel.hidden = true;
+          actions.walkToPlace(p);
+        };
+        li.appendChild(go);
+      }
       return li;
     }));
+    const catalog = actions.getTreasures?.() ?? [];
+    const foundSet = new Set(state.treasures ?? []);
+    const bagSummary = by('bag-summary');
+    const friendshipList = by('friendships');
+    const keepsakeList = by('keepsakes');
+    const renderBag = () => {
+      if (bagSummary && actions.getBagSummary) {
+        bagSummary.textContent = actions.getBagSummary();
+      }
+      if (bagPills && actions.getBagItems) {
+        const bagItems = actions.getBagItems();
+        bagPills.hidden = bagItems.length === 0;
+        bagPills.replaceChildren(...bagItems.map((t, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bag-pill';
+          btn.textContent = t.icon + ' ' + t.name + ' · 品嚐';
+          btn.onclick = () => {
+            if (actions.consumeTreat?.(idx)) renderBag();
+          };
+          return btn;
+        }));
+      }
+    };
+    const renderAlbum = () => {
+      if (!albumGrid || !actions.getAlbumEntries) return;
+      const entries = actions.getAlbumEntries();
+      if (albumEmpty) albumEmpty.hidden = entries.length > 0;
+      albumGrid.replaceChildren(...entries.map(entry => {
+        const card = document.createElement('div');
+        card.className = 'album-card';
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'album-open';
+        const img = document.createElement('img');
+        img.src = entry.dataUrl;
+        img.alt = entry.title || '小熊島明信片';
+        const meta = document.createElement('div');
+        meta.className = 'album-meta';
+        meta.textContent = entry.title || '小熊島回憶';
+        openBtn.append(img, meta);
+        openBtn.onclick = () => {
+          hideNotebook();
+          openPhotoModal({ dataUrl: entry.dataUrl, filename: entry.filename, archived: true });
+        };
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'album-del';
+        delBtn.setAttribute('aria-label', '刪除這張明信片');
+        delBtn.textContent = '×';
+        delBtn.onclick = e => {
+          e.stopPropagation();
+          actions.deleteAlbumEntry?.(entry.id);
+          renderAlbum();
+          notify('已從相簿移除這張明信片');
+        };
+        card.append(openBtn, delBtn);
+        return card;
+      }));
+    };
+    renderBag();
+    renderAlbum();
+    if (friendshipList && actions.getFriendshipRows) {
+      friendshipList.replaceChildren(...actions.getFriendshipRows().map(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+      }));
+    }
+    if (keepsakeList && actions.getKeepsakes) {
+      const items = actions.getKeepsakes();
+      keepsakeList.hidden = items.length === 0;
+      keepsakeList.replaceChildren(...items.map(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+      }));
+    }
+    const treasureCount = by('treasure-count');
+    const treasureList = by('treasures');
+    if (treasureCount && treasureList) {
+      treasureCount.textContent = '已收藏 ' + catalog.filter(t => foundSet.has(t.id)).length + '／' + catalog.length + '（每天睡到清晨會更新島上小發現）';
+      treasureList.replaceChildren(...catalog.map(t => {
+        const li = document.createElement('li');
+        const found = foundSet.has(t.id);
+        li.textContent = found ? t.icon + ' ' + t.name : '✦ ？？？ · ' + t.hint;
+        li.dataset.found = String(found);
+        return li;
+      }));
+    }
+    const fishCatalog = actions.getFishCatalog?.() ?? [];
+    const caughtSet = new Set(state.fishCaught ?? []);
+    const fishCount = by('fish-count');
+    const fishList = by('fishes');
+    if (fishCount && fishList) {
+      fishCount.textContent = '已釣獲 ' + fishCatalog.filter(f => caughtSet.has(f.id)).length + '／' + fishCatalog.length + '（走上南岸碼頭木棧道即可拋竿）';
+      fishList.replaceChildren(...fishCatalog.map(f => {
+        const li = document.createElement('li');
+        const found = caughtSet.has(f.id);
+        li.textContent = found ? f.icon + ' ' + f.name : '🎣 ？？？ · 碼頭海域';
+        li.dataset.found = String(found);
+        return li;
+      }));
+    }
+    const polCurrent = by('political-current');
+    const polHistEl = by('election-history');
+    if (polCurrent && polHistEl) {
+      const el = state.election;
+      const effLabels = activeMayorPolicies(state)
+        .map(pid => POLICY_EFFECT_LABELS[pid])
+        .filter(Boolean);
+      const ongoing = ongoingCampaignNotice(state);
+      polCurrent.textContent = (el
+        ? '👑 現任島長：第 ' + el.term + ' 屆「' + el.mayorName + '」（得票率 ' + el.winnerRate + '%、平均支持度 ' + el.avgSupport + '%）'
+        : '👑 現任島長：第一屆「胖胖」（尚未完成選戰，歡迎到市政廳前公告板參加選舉）')
+        + (ongoing ? ' · ' + ongoing : '')
+        + (effLabels.length ? ' ｜ 生效政見：' + effLabels.join('、') : '');
+      const hist = Array.isArray(state.electionHistory) ? state.electionHistory : [];
+      if (!hist.length) {
+        const li = document.createElement('li');
+        li.textContent = '尚無已完成之選舉紀錄，到市政廳前「島嶼地圖公告板」參加選戰後就會保留在這裡！';
+        polHistEl.replaceChildren(li);
+      } else {
+        polHistEl.replaceChildren(...hist.slice().reverse().map(rec => {
+          const li = document.createElement('li');
+          const pols = (rec.mayorPolicies ?? []).map(pid => POLICY_SHORT_LABELS[pid] ?? pid).join('、');
+          const eff = (rec.activeEffects ?? []).join('；');
+          li.textContent = '🗳️ 第 ' + rec.term + ' 屆（第 ' + (rec.electedDay ?? 1) + ' 天）：'
+            + rec.mayorName + '（' + rec.winnerVotes + ' 票 / ' + rec.winnerRate + '%）'
+            + (pols ? ' · 政見：' + pols : '')
+            + (eff ? ' · 島嶼變化：' + eff : '');
+          return li;
+        }));
+      }
+    }
+    const runRecord = by('run-record');
+    if (runRecord) {
+      const trackText = state.bestTrackRun
+        ? '🏅 操場雙圈最佳：' + state.bestTrackRun.toFixed(1) + ' 秒'
+        : '🏅 操場雙圈：尚未挑戰';
+      const beachText = state.bestBeachScore
+        ? '🐚 沙灘尋寶最高：' + state.bestBeachScore + ' 顆'
+        : '🐚 沙灘尋寶：尚未挑戰';
+      const marathonText = state.bestRun
+        ? '🏃 環島慢跑最佳：' + state.bestRun.toFixed(1) + ' 秒'
+        : '🏃 環島慢跑：尚未完賽';
+      runRecord.textContent = trackText + ' · ' + beachText + ' · ' + marathonText;
+    }
+    if (runStartBtn) {
+      const running = Boolean(actions.isRunning?.());
+      runStartBtn.textContent = running ? '結束慢跑' : '開始環島慢跑';
+      runStartBtn.setAttribute('aria-pressed',String(running));
+    }
     showRoles();
     panel.hidden = false;
     by('journal-close').focus();
   };
-  const openPicker = () => {
-    if (picker.open) return;
+  const renderBearChoices = (notice = pickerNotice) => {
+    pickerNotice = notice ?? '';
     closePicker.hidden = !state.player;
+    let freeCount = 0;
     bearChoices.replaceChildren(...bears.map(bear => {
+      const locker = latestTaken[bear.id];
+      const isCurrent = bear.id === state.player;
+      const isLocked = Boolean(locker && !isCurrent);
+      if (!isLocked) freeCount += 1;
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.character = bear.id;
-      button.setAttribute('aria-label','選擇' + bear.name);
-      button.setAttribute('aria-pressed',String(bear.id === state.player));
+      button.dataset.locked = String(isLocked);
+      button.disabled = isLocked;
+      button.setAttribute('aria-label', isLocked ? bear.name + '（使用中）' : '選擇' + bear.name);
+      button.setAttribute('aria-pressed', String(isCurrent));
       const portrait = document.createElement('img');
       portrait.src = bear.portrait;
       portrait.alt = '';
       const name = document.createElement('strong');
       name.textContent = bear.name;
       const label = document.createElement('span');
-      label.textContent = bear.id === state.player ? '目前主角' : '選為主角';
-      button.append(portrait,name,label);
+      label.textContent = isCurrent ? '目前主角' : isLocked ? '🔒 ' + locker.name + ' 使用中' : '選為主角';
+      button.append(portrait, name, label);
       button.onclick = () => {
+        if (isLocked) return;
         actions.choose(bear.id);
-        showRoles();
-        picker.close();
-        notify('現在由你操控' + bear.name + '。');
       };
       return button;
     }));
-    picker.showModal();
-    (bearChoices.querySelector('[aria-pressed=true]') ?? bearChoices.firstElementChild).focus();
+    if (pickerNote) {
+      if (pickerNotice) {
+        pickerNote.textContent = pickerNotice;
+        pickerNote.hidden = false;
+      } else if (freeCount === 0) {
+        pickerNote.textContent = '目前這個房號的 ' + bears.length + ' 隻小熊都有人選了，可以稍候或點右上人數徽章切換到新房號！';
+        pickerNote.hidden = false;
+      } else {
+        pickerNote.hidden = true;
+      }
+    }
+  };
+  const openPicker = (notice = '') => {
+    renderBearChoices(notice);
+    if (!picker.open) picker.showModal();
+    (bearChoices.querySelector('[aria-pressed=true]:not(:disabled)')
+      ?? bearChoices.querySelector('button:not(:disabled)')
+      ?? closePicker)?.focus();
+  };
+  const closePickerModal = () => {
+    pickerNotice = '';
+    showRoles();
+    if (picker.open) picker.close();
   };
   if (menuToggle && fieldTools) {
     menuToggle.onclick = e => {
@@ -134,11 +502,481 @@ export function bindInterface(state, bears, places, actions) {
     elevatorClose.onclick = () => elevator.close();
     elevator.addEventListener('click', e => { if (e.target === elevator) elevator.close(); });
   }
+  const wireDialogKeys = (dialog, container) => {
+    if (!dialog || !container) return;
+    dialog.addEventListener('keydown', e => {
+      if (!dialog.open || isTyping()) return;
+      const buttons = [...container.querySelectorAll('button:not(:disabled)')];
+      if (!buttons.length) return;
+      const key = e.key.toLowerCase();
+      if (key === 'arrowdown' || key === 'arrowright' || key === 's' || key === 'd') {
+        e.preventDefault();
+        const idx = buttons.indexOf(document.activeElement);
+        buttons[(idx + 1 + buttons.length) % buttons.length].focus();
+      } else if (key === 'arrowup' || key === 'arrowleft' || key === 'w' || key === 'a') {
+        e.preventDefault();
+        const idx = buttons.indexOf(document.activeElement);
+        buttons[(idx <= 0 ? buttons.length : idx) - 1].focus();
+      } else if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (!e.repeat) {
+          const target = buttons.includes(document.activeElement) ? document.activeElement : buttons[0];
+          target?.click();
+        }
+      }
+    });
+  };
+  wireDialogKeys(elevator, elevatorFloors);
+  wireDialogKeys(picker, bearChoices);
+  const updateUnreadBadge = () => {
+    if (!chatUnread) return;
+    chatUnread.hidden = unreadCount <= 0;
+    chatUnread.textContent = unreadCount > 9 ? '9+' : String(unreadCount);
+  };
+  const openChat = (autoFocus = true) => {
+    if (!chatPanel) return;
+    setMenu(false);
+    panel.hidden = true;
+    guide.hidden = true;
+    chatPanel.hidden = false;
+    chatToggle?.setAttribute('aria-expanded', 'true');
+    unreadCount = 0;
+    updateUnreadBadge();
+    chatPeek?.replaceChildren();
+    if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
+    if (autoFocus && chatInput && !window.matchMedia('(pointer: coarse)').matches) {
+      chatInput.focus();
+    }
+  };
+  const closeChat = () => {
+    if (!chatPanel) return;
+    chatPanel.hidden = true;
+    chatToggle?.setAttribute('aria-expanded', 'false');
+    chatInput?.blur();
+  };
+  if (chatToggle && chatPanel) {
+    chatToggle.onclick = () => {
+      if (chatPanel.hidden) openChat(true);
+      else closeChat();
+    };
+  }
+  if (chatClose) chatClose.onclick = closeChat;
+  if (chatInput) {
+    chatInput.addEventListener('compositionstart', () => { imeComposing = true; });
+    chatInput.addEventListener('compositionend', () => { imeComposing = false; });
+  }
+  if (chatForm && chatInput) {
+    chatForm.addEventListener('submit', e => {
+      e.preventDefault();
+      if (imeComposing) return;
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = '';
+      actions.sendChat?.(text);
+    });
+  }
+  if (chatQuick) {
+    for (const btn of chatQuick.querySelectorAll('button[data-quick]')) {
+      btn.onclick = () => {
+        const text = btn.dataset.quick;
+        if (text) actions.sendChat?.(text);
+      };
+    }
+    for (const btn of chatQuick.querySelectorAll('button[data-emote]')) {
+      btn.onclick = () => {
+        const em = btn.dataset.emote;
+        if (em) actions.sendEmote?.(em);
+      };
+    }
+  }
+  const refreshComposedPhoto = noteText => {
+    if (!photoComposer || !photoPreview) return;
+    const composed = photoComposer(noteText);
+    photoUrl = composed.dataUrl;
+    photoFilename = composed.filename || 'bear-island-postcard.png';
+    currentPhotoEntry = composed.entry;
+    photoPreview.src = photoUrl;
+    if (photoAlbum) {
+      photoAlbum.disabled = false;
+      photoAlbum.textContent = '收藏到相簿';
+    }
+  };
+  const openPhotoModal = (dataOrPayload, maybeFilename) => {
+    if (!photoModal || !photoPreview) return;
+    const payload = typeof dataOrPayload === 'string'
+      ? { dataUrl: dataOrPayload, filename: maybeFilename, archived: true }
+      : (dataOrPayload || {});
+    photoComposer = typeof payload.render === 'function' ? payload.render : null;
+    const captionBar = photoStamps?.parentElement;
+    if (captionBar) captionBar.hidden = !photoComposer;
+    if (photoAlbum) photoAlbum.hidden = !photoComposer;
+    if (photoComposer) {
+      const stamps = actions.getPhotoStamps?.() ?? [];
+      if (photoNote) photoNote.value = '';
+      if (photoStamps) {
+        photoStamps.replaceChildren(...stamps.map((s, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = s.label;
+          btn.setAttribute('aria-pressed', String(idx === 0));
+          btn.onclick = () => {
+            for (const b of photoStamps.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+            btn.setAttribute('aria-pressed', 'true');
+            if (photoNote) photoNote.value = s.stamp;
+            refreshComposedPhoto(s.stamp);
+          };
+          return btn;
+        }));
+      }
+      refreshComposedPhoto('');
+    } else {
+      photoUrl = payload.dataUrl || '';
+      photoFilename = payload.filename || 'bear-island-postcard.png';
+      currentPhotoEntry = null;
+      photoPreview.src = photoUrl;
+    }
+    if (!photoModal.open) photoModal.showModal();
+  };
+  if (photoNote) {
+    photoNote.addEventListener('input', () => {
+      if (photoStamps) {
+        for (const b of photoStamps.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+      }
+      refreshComposedPhoto(photoNote.value);
+    });
+  }
+  if (photoAlbum) {
+    photoAlbum.onclick = () => {
+      if (!currentPhotoEntry || !actions.saveAlbumEntry) return;
+      const saved = actions.saveAlbumEntry(currentPhotoEntry);
+      if (saved) {
+        photoAlbum.textContent = '✓ 已收藏';
+        photoAlbum.disabled = true;
+        notify('已收藏進手札「我的明信片相簿」！');
+      } else {
+        notify('瀏覽器儲存空間已滿，請先刪除舊明信片再試。');
+      }
+    };
+  }
+  if (photoBtn) {
+    photoBtn.onclick = () => {
+      setMenu(false);
+      actions.takePhoto?.();
+    };
+  }
+  if (photoClose && photoModal) {
+    photoClose.onclick = () => photoModal.close();
+    photoModal.addEventListener('click', e => { if (e.target === photoModal) photoModal.close(); });
+  }
+  if (photoDownload) {
+    photoDownload.onclick = () => {
+      if (!photoUrl) return;
+      const a = document.createElement('a');
+      a.href = photoUrl;
+      a.download = photoFilename;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      notify('明信片已下載！');
+    };
+  }
+  if (mpToggle && mpPanel) {
+    mpToggle.onclick = () => {
+      setMenu(false);
+      closeChat();
+      actions.onOpenMp?.();
+      if (!mpPanel.open) mpPanel.showModal();
+    };
+  }
+  if (mpClose && mpPanel) {
+    mpClose.onclick = () => mpPanel.close();
+    mpPanel.addEventListener('click', e => { if (e.target === mpPanel) mpPanel.close(); });
+  }
+  if (mpName) {
+    mpName.addEventListener('change', () => actions.setMpName?.(mpName.value));
+    mpName.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        actions.setMpName?.(mpName.value);
+        notify('已更新顯示暱稱');
+      }
+    });
+  }
+  const switchIsland = () => {
+    if (mpName) actions.setMpName?.(mpName.value);
+    if (mpIsland) actions.setMpIsland?.(mpIsland.value);
+    const label = (mpIsland?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'main';
+    notify('已切換到島嶼房號：' + label);
+  };
+  if (mpJoin) mpJoin.onclick = switchIsland;
+  if (mpIsland) {
+    mpIsland.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        switchIsland();
+      }
+    });
+  }
+  if (mpCopy) {
+    mpCopy.onclick = async () => {
+      const url = actions.getInviteUrl?.() || location.href;
+      try {
+        await navigator.clipboard.writeText(url);
+        notify('已複製邀請連結！傳給朋友就能一起登島。');
+      } catch {
+        window.prompt('請複製這段連結傳給朋友：', url);
+      }
+    };
+  }
+  const updateMultiplayer = (status, roomNameById, selfInfo) => {
+    const online = Boolean(status?.connected);
+    latestTaken = status?.taken || {};
+    if (mpToggle) mpToggle.dataset.online = String(online);
+    if (mpCount) mpCount.textContent = String(online ? status.count : 1);
+    if (chatRoomMeta) {
+      chatRoomMeta.textContent = online
+        ? '#' + status.island + ' · ' + status.count + ' 人在線'
+        : '單人模式';
+    }
+    if (mpStatus) {
+      if (online) {
+        mpStatus.textContent = '已連線 · 房號「' + status.island + '」· 目前 ' + status.count + ' 位島民在線';
+      } else if (location.protocol === 'file:') {
+        mpStatus.textContent = '單機檔案模式（透過伺服器網址開啟即可多人連線）';
+      } else {
+        mpStatus.textContent = '連線中 / 單人模式（等待多人伺服器連線）';
+      }
+    }
+    if (mpName && document.activeElement !== mpName) mpName.value = status?.name ?? '';
+    if (mpIsland && document.activeElement !== mpIsland) mpIsland.value = status?.island ?? 'main';
+    if (mpPeers) {
+      const items = [];
+      const selfLi = document.createElement('li');
+      const selfRoom = roomNameById?.get(selfInfo?.room) ?? '小熊島';
+      selfLi.textContent = (selfInfo?.name || '我') + '（我 · ' + (selfInfo?.bearName || '選角中') + '）· ' + selfRoom;
+      items.push(selfLi);
+      for (const peer of status?.peers ?? []) {
+        const li = document.createElement('li');
+        const bearName = peer.bear ? (bears.find(b => b.id === peer.bear)?.name ?? '小熊') : '選角中';
+        const roomName = roomNameById?.get(peer.room) ?? '小熊島';
+        const infoSpan = document.createElement('span');
+        infoSpan.style.opacity = '1';
+        infoSpan.style.fontSize = '.82rem';
+        infoSpan.textContent = (peer.name || '島上旅人') + '（' + bearName + '）· ' + roomName;
+        li.append(infoSpan);
+        if (peer.bear && actions.warpToPeer) {
+          const warp = document.createElement('button');
+          warp.type = 'button';
+          warp.className = 'mp-warp';
+          warp.textContent = '去找他';
+          warp.onclick = () => {
+            mpPanel?.close();
+            actions.warpToPeer(peer);
+          };
+          li.append(warp);
+        }
+        items.push(li);
+      }
+      mpPeers.replaceChildren(...items);
+    }
+    if (picker.open) renderBearChoices();
+  };
+  const formatChatTime = ts => {
+    const d = ts ? new Date(ts) : new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  };
+  const pushChatLine = (name, text, isSystem = false, opts = {}) => {
+    if (!text) return;
+    const isSelf = Boolean(opts.isSelf);
+    if (chatLog) {
+      if (chatEmpty) chatEmpty.hidden = true;
+      const msgEl = document.createElement('div');
+      msgEl.className = 'chat-msg';
+      if (isSystem) {
+        msgEl.dataset.system = 'true';
+        const pill = document.createElement('span');
+        pill.className = 'chat-sys';
+        pill.textContent = '✿ ' + text;
+        msgEl.append(pill);
+      } else {
+        msgEl.dataset.self = String(isSelf);
+        const bear = bears.find(b => b.id === opts.bear) ?? bears[0];
+        const avatar = document.createElement('img');
+        avatar.className = 'chat-avatar';
+        avatar.src = bear.portrait;
+        avatar.alt = '';
+        const body = document.createElement('div');
+        body.className = 'chat-body';
+        const meta = document.createElement('div');
+        meta.className = 'chat-meta';
+        const who = document.createElement('strong');
+        who.textContent = isSelf ? name + '（我）' : name;
+        const time = document.createElement('span');
+        time.textContent = formatChatTime(opts.ts);
+        meta.append(who, time);
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble';
+        bubble.textContent = text;
+        body.append(meta, bubble);
+        msgEl.append(avatar, body);
+      }
+      chatLog.append(msgEl);
+      while (chatLog.children.length > 82) {
+        const first = chatLog.firstElementChild;
+        if (first === chatEmpty) chatLog.children[1]?.remove();
+        else first?.remove();
+      }
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+    if (chatPanel?.hidden) {
+      if (!isSelf && !isSystem) {
+        unreadCount += 1;
+        updateUnreadBadge();
+      }
+      if (chatPeek && details.hidden) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chat-peek-item';
+        if (isSystem) {
+          btn.textContent = '✿ ' + text;
+        } else {
+          const strong = document.createElement('strong');
+          strong.textContent = name + '：';
+          btn.append(strong, document.createTextNode(text));
+        }
+        btn.onclick = () => openChat(false);
+        chatPeek.append(btn);
+        while (chatPeek.children.length > 2) chatPeek.firstElementChild?.remove();
+        setTimeout(() => { btn.remove(); }, 5500);
+      }
+    }
+  };
+  if (ovenBake) ovenBake.onclick = () => actions.triggerOvenBake?.();
+  if (ovenClose) ovenClose.onclick = () => actions.closeOvenGame?.();
+  if (runCancel) runCancel.onclick = () => actions.toggleMarathon?.(false);
+  if (runStartBtn) runStartBtn.onclick = () => {
+    hideNotebook();
+    actions.toggleMarathon?.();
+  };
   by('choose-character').onclick = () => { setMenu(false); openPicker(); };
   closePicker.onclick = () => picker.close();
   picker.addEventListener('cancel', e => { if (!state.player) e.preventDefault(); });
   by('detail-action').onclick = () => action?.();
+  const detailExtraBtn = by('detail-extra');
+  if (detailExtraBtn) detailExtraBtn.onclick = () => extraAction?.();
   by('close').onclick = close;
+  let lbMode = 'track';
+  const renderLeaderboard = () => {
+    if (!leaderboardModal) return;
+    const wrap = document.createElement('div');
+    const title = document.createElement('h2');
+    title.id = 'leaderboard-title';
+    title.textContent = '🏁 小熊賽跑排行榜';
+    const sub = document.createElement('p');
+    sub.className = 'lb-sub';
+    sub.textContent = '收錄我的前 5 佳競速紀錄與島上四隻小熊的標竿成績，快來挑戰第一名！';
+
+    const tabs = document.createElement('div');
+    tabs.className = 'lb-tabs';
+    for (const [id, label] of [['track', '🏁 操場雙圈賽'], ['marathon', '🏃 環島慢跑賽']]) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'lb-tab' + (lbMode === id ? ' active' : '');
+      tab.dataset.mode = id;
+      tab.textContent = label;
+      tab.onclick = () => { lbMode = id; renderLeaderboard(); };
+      tabs.appendChild(tab);
+    }
+
+    const pbBox = document.createElement('div');
+    pbBox.className = 'lb-pb';
+    const pbVal = lbMode === 'marathon' ? state.bestRun : state.bestTrackRun;
+    const pbCount = lbMode === 'marathon' ? (state.marathonRuns?.length ?? 0) : (state.trackRuns?.length ?? 0);
+    pbBox.textContent = pbVal
+      ? '🏅 我的最快個人紀錄：' + pbVal.toFixed(1) + ' 秒（已留存前 ' + pbCount + ' 筆成績）'
+      : '🏅 目前尚未留下個人完賽紀錄，點下方按鈕就能開跑上榜！';
+
+    const rows = buildRaceLeaderboard(lbMode, state, bears);
+    const listEl = document.createElement('ol');
+    listEl.className = 'lb-list';
+    for (const r of rows) {
+      const li = document.createElement('li');
+      li.className = 'lb-row' + (r.isPlayer ? ' is-player' : '');
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : String(r.rank);
+
+      const img = document.createElement('img');
+      img.className = 'lb-avatar';
+      img.src = r.portrait;
+      img.alt = r.name;
+
+      const info = document.createElement('div');
+      info.className = 'lb-info';
+      const strong = document.createElement('strong');
+      strong.textContent = r.name;
+      if (r.isPlayer) {
+        const badge = document.createElement('span');
+        badge.className = 'lb-badge';
+        badge.textContent = '★ 我的成績';
+        strong.appendChild(badge);
+      }
+      const meta = document.createElement('span');
+      meta.textContent = r.meta;
+      info.append(strong, meta);
+
+      const tm = document.createElement('strong');
+      tm.className = 'lb-time';
+      tm.textContent = r.time.toFixed(1) + ' 秒';
+
+      li.append(rank, img, info, tm);
+      listEl.appendChild(li);
+    }
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'lb-actions';
+    const startBtn = document.createElement('button');
+    startBtn.type = 'button';
+    startBtn.className = 'lb-go';
+    if (lbMode === 'track') {
+      startBtn.textContent = actions.inPark?.() ? '🏁 立即挑戰雙圈競速' : '前往公園後可挑戰雙圈';
+      startBtn.disabled = !actions.inPark?.();
+      startBtn.onclick = () => {
+        leaderboardModal.close();
+        actions.startTrackFromBoard?.();
+      };
+    } else {
+      startBtn.textContent = '🏃 立即出發環島慢跑';
+      startBtn.onclick = () => {
+        leaderboardModal.close();
+        actions.toggleMarathon?.(true);
+      };
+    }
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lb-close-btn';
+    closeBtn.textContent = '關閉';
+    closeBtn.onclick = () => leaderboardModal.close();
+    actionsRow.append(startBtn, closeBtn);
+
+    wrap.append(title, sub, tabs, pbBox, listEl, actionsRow);
+    leaderboardModal.replaceChildren(wrap);
+  };
+  const openLeaderboard = (mode = 'track') => {
+    if (!leaderboardModal) return;
+    lbMode = mode === 'marathon' ? 'marathon' : 'track';
+    renderLeaderboard();
+    if (!leaderboardModal.open) leaderboardModal.showModal();
+  };
+  leaderboardModal?.addEventListener('click', e => {
+    if (e.target === leaderboardModal) leaderboardModal.close();
+  });
+  if (leaderboardOpenBtn) leaderboardOpenBtn.onclick = () => {
+    hideNotebook();
+    openLeaderboard('track');
+  };
+
+  if (electionBtn) electionBtn.onclick = () => { setMenu(false); actions.openElection?.(); };
   by('journal').onclick = () => { setMenu(false); guide.hidden = true; openNotebook(); };
   by('journal-close').onclick = hideNotebook;
   by('help').onclick = () => {
@@ -155,25 +993,80 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open || elevator?.open) return;
+    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open) return;
     if (e.key === 'Escape') {
+      if (ovenHud && !ovenHud.hidden) { e.preventDefault(); actions.closeOvenGame?.(); return; }
+      if (chatPanel && !chatPanel.hidden) { e.preventDefault(); closeChat(); return; }
       if (fieldTools && !fieldTools.hidden) setMenu(false);
       else if (!guide.hidden) guide.hidden = true;
       else if (!panel.hidden) hideNotebook();
       else close();
+      return;
     }
-    if (e.key.toLowerCase() === 'e' && !e.repeat && panel.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    if (isTyping() || e.isComposing) return;
+    if (e.key === 'Enter' && !e.repeat && panel.hidden && guide.hidden && details.hidden && chatPanel) {
+      e.preventDefault();
+      if (chatPanel.hidden) openChat(true);
+      else chatInput?.focus();
+      return;
+    }
+    if (!e.repeat && panel.hidden && guide.hidden && chatPanel?.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      const emoteKeys = { '1': 'wave', '2': 'heart', '3': 'music', '4': 'sleepy', '5': 'sparkle' };
+      if (emoteKeys[e.key]) {
+        actions.sendEmote?.(emoteKeys[e.key]);
+        return;
+      }
+      if (e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        actions.takePhoto?.();
+        return;
+      }
+    }
+    if (e.code === 'Space' || e.key === ' ') {
+      if (!panel.hidden || (chatPanel && !chatPanel.hidden)) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      if (!guide.hidden) { guide.hidden = true; return; }
+      if (ovenHud && !ovenHud.hidden) { actions.triggerOvenBake?.(); return; }
+      if (!details.hidden) { advanceDialogue(true); return; }
+      actions.interact();
+      return;
+    }
+    if (e.key.toLowerCase() === 'e' && !e.repeat && panel.hidden && chatPanel?.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
       actions.interact();
     }
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, openElevator,
+    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, updateMultiplayer, pushChatLine,
     prompt(label) {
-      if (interact.textContent !== label) interact.textContent = label;
-      interact.hidden = label === '互動' && !action;
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const display = coarse ? label : label + '  [Space]';
+      if (interact.textContent !== display) interact.textContent = display;
+      interact.hidden = !details.hidden || (label === '互動' && !action);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open);
+      if (document.body.dataset.overlay !== String(overlay)) {
+        document.body.dataset.overlay = String(overlay);
+      }
     },
-    get paused() { return !panel.hidden || picker.open || Boolean(elevator?.open); },
+    setOvenHud(active, pct = 0) {
+      if (!ovenHud) return;
+      ovenHud.hidden = !active;
+      if (ovenNeedle) ovenNeedle.style.left = Math.max(0, Math.min(100, pct)) + '%';
+    },
+    get detailsOpen() { return !details.hidden; },
+    setRunHud(active, stepText = '', timeText = '') {
+      if (!runHud) return;
+      runHud.hidden = !active;
+      document.body.dataset.racing = String(Boolean(active));
+      if (active) {
+        if (runStep) runStep.textContent = stepText;
+        if (runTime) runTime.textContent = timeText;
+      }
+    },
+    get paused() {
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+    },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
       by('scene-label').textContent = label;

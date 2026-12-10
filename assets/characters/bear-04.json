@@ -5,10 +5,12 @@
   "bodyHeight": 272,
   "displayWidth": 46,
   "displayHeight": 46,
+  "sizeScale": 0.9,
   "origin": [
     0.5,
     0.928125
   ],
+  "sleepIllustration": "assets/characters/bear-04-sleep-coastal-fur.webp",
   "seatIllustrations": {
     "front": "assets/characters/bear-04-seat-front.webp",
     "frontLeft": "assets/characters/bear-04-seat-beach-v2.webp"

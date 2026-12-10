@@ -9,6 +9,12 @@
     0.5,
     0.928125
   ],
+  "sleepIllustration": "assets/characters/bear-01-sleep-coastal-fur.webp",
+  "sleepBody": {
+    "image": "assets/characters/bear-01-sleep-body-v3.webp",
+    "pillowOrigin": [0.77, 0.978],
+    "headWidth": 380
+  },
   "seatIllustrations": {
     "front": "assets/characters/bear-01-seat-front.webp",
     "frontLeft": "assets/characters/bear-01-seat-beach.webp"

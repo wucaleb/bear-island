@@ -1,0 +1,340 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
+import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
+import { walkable } from '../src/collision.mjs';
+
+const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
+const campaign = JSON.parse(fs.readFileSync(new URL('../assets/election/campaign.json', import.meta.url), 'utf8'));
+
+// 1. Validate data-driven assets & counts
+assert.equal(campaign.candidates.length, 3, 'Must have 3 candidates');
+assert.equal(campaign.villagers.length, 6, 'Must have 6 villagers');
+assert.ok(campaign.policies.length >= 5, 'Must have >= 5 policies');
+assert.ok(campaign.activities.length >= 5, 'Must have >= 5 campaign activities');
+assert.equal(campaign.totalDays, 3, 'Campaign lasts 3 days');
+
+for (const c of campaign.candidates) {
+  assert.equal(c.policies.length, 3, c.id + ' must have 3 policies');
+  assert.ok(fs.existsSync(new URL('../' + c.portrait, import.meta.url)), c.portrait + ' exists');
+}
+for (const v of campaign.villagers) {
+  assert.ok(fs.existsSync(new URL('../' + v.portrait, import.meta.url)), v.portrait + ' exists');
+  assert.ok(v.likes.length >= 1 && v.dislikes.length >= 1, v.id + ' has likes and dislikes');
+}
+
+// 2. Full 3-day smart strategy run for bear-01 (小濤)
+const smartState = createElectionState(campaign, 'bear-01');
+assert.equal(smartState.day, 1);
+assert.equal(smartState.phase, 'campaign');
+
+const r1 = runCampaignActivity(smartState, campaign, 'speech', 'cafe');
+assert.equal(smartState.day, 2);
+assert.ok(r1.deltas.some(d => d.delta > 0), 'Speech boosts aligned villagers');
+assert.ok(r1.deltas.some(d => d.delta < 0), 'Speech upsets villagers disliking cafe');
+
+runCampaignActivity(smartState, campaign, 'visit', 'grandma');
+assert.equal(smartState.day, 3);
+
+runCampaignActivity(smartState, campaign, 'market');
+assert.equal(smartState.phase, 'voting');
+assert.ok(smartState.results);
+assert.equal(smartState.results.ballots.length, 6);
+assert.equal(smartState.results.standings.reduce((s, x) => s + x.votes, 0), 6);
+assert.equal(smartState.results.standings.reduce((s, x) => s + x.rate, 0) <= 102, true);
+assert.equal(smartState.results.playerWon, true, 'Thoughtful mixed campaign should let player win! Standings: ' + JSON.stringify(smartState.results.standings.map(s => [s.candidate.name, s.votes, s.avgSupport])));
+
+// 3. Bounds check [0, 100] & spam diminishing returns (cannot automatically win just repeating 'cleanup' x3 as bear-01)
+const spamState = createElectionState(campaign, 'bear-01');
+const s1 = runCampaignActivity(spamState, campaign, 'cleanup');
+const s2 = runCampaignActivity(spamState, campaign, 'cleanup');
+const s3 = runCampaignActivity(spamState, campaign, 'cleanup');
+const totalGain1 = s1.deltas.reduce((a, b) => a + b.delta, 0);
+const totalGain2 = s2.deltas.reduce((a, b) => a + b.delta, 0);
+const totalGain3 = s3.deltas.reduce((a, b) => a + b.delta, 0);
+assert.ok(totalGain2 < totalGain1, 'Repeated activity must yield diminishing gains');
+assert.ok(totalGain3 < totalGain2, '3rd repeat must yield even lower gains');
+assert.equal(spamState.results.playerWon, false, 'Spamming mismatched single activity 3x must NOT win! Standings: ' + JSON.stringify(spamState.results.standings.map(s => [s.candidate.name, s.votes, s.avgSupport])));
+
+for (const v of spamState.villagers) {
+  for (const c of campaign.candidates) {
+    assert.ok(v.supports[c.id] >= 0 && v.supports[c.id] <= 100, 'Support within 0..100');
+  }
+}
+
+// 4. Full reset verification
+const fresh = createElectionState(campaign, null);
+assert.equal(fresh.phase, 'title');
+assert.equal(fresh.day, 1);
+assert.equal(fresh.history.length, 0);
+assert.equal(fresh.results, null);
+
+// Check poll summary helper works across all candidates
+for (const c of campaign.candidates) {
+  const st = createElectionState(campaign, c.id);
+  const poll = playerPollSummary(st, campaign);
+  assert.ok(Number.isFinite(poll.avg[c.id]));
+}
+
+// 5. Persistence & main-island mayor/hall integration tests (with in-memory storage mock)
+const memStore = () => {
+  const map = new Map();
+  return {
+    getItem: k => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, String(v))
+  };
+};
+
+// 5a. Backward compatibility with legacy v1 save without `election`
+const legacyStore = memStore();
+legacyStore.setItem('bear-island.dev.v02', JSON.stringify({ version: 1, room: 'hall', day: 4, player: 'bear-04', badges: 3 }));
+const loadedLegacy = readSave(legacyStore);
+assert.equal(loadedLegacy.day, 4);
+assert.equal(loadedLegacy.election, null, 'Legacy save keeps election null');
+assert.equal(currentMayorId(loadedLegacy), 'bear-02', 'Default mayor remains bear-02 (Pangpang)');
+assert.equal(residentLocationFor('bear-02', loadedLegacy), 'hall-3f');
+assert.deepEqual(indoorVisitForBear('bear-02', loadedLegacy), MAYOR_SEAT);
+assert.match(hallNoticeLines('公告', loadedLegacy)[1], /胖胖/);
+
+// 5b. Corrupt election field safely falls back to default Pangpang
+const corruptStore = memStore();
+corruptStore.setItem('bear-island.dev.v02', JSON.stringify({ version: 1, election: { mayorId: 'invalid-bear' } }));
+const loadedCorrupt = readSave(corruptStore);
+assert.equal(loadedCorrupt.election, null);
+assert.equal(currentMayorId(loadedCorrupt), 'bear-02');
+
+// 5c. Save election winner (bear-01 小濤), reload save, verify hall-3f mayor & announcement update
+const winStore = memStore();
+const savedState = freshSave();
+savedState.player = 'bear-04';
+const firstRec = buildElectionSaveRecord(smartState.results, 'bear-01', savedState.election);
+assert.equal(firstRec.term, 2);
+assert.equal(firstRec.mayorId, 'bear-01');
+savedState.election = firstRec;
+assert.equal(writeSave(savedState, winStore), true);
+
+const reloaded = readSave(winStore);
+assert.equal(reloaded.election.mayorId, 'bear-01');
+assert.equal(reloaded.election.mayorName, '小濤');
+assert.equal(currentMayorId(reloaded), 'bear-01');
+assert.equal(residentLocationFor('bear-01', reloaded), 'hall-3f');
+assert.deepEqual(indoorVisitForBear('bear-01', reloaded), MAYOR_SEAT);
+assert.notEqual(residentLocationFor('bear-02', reloaded), 'hall-3f', 'Retired Pangpang steps down from hall-3f seat');
+assert.equal(indoorVisitForBear('bear-02', reloaded).room, 'bakery');
+const hallNotes = hallNoticeLines('基礎公告', reloaded);
+assert.match(hallNotes[1], /第 2 屆/);
+assert.match(hallNotes[1], /小濤/);
+assert.match(hallNotes[1], new RegExp(firstRec.winnerRate + '%'));
+const xiaotao = residents.find(r => r.id === 'bear-01');
+assert.match(residentDialogue(xiaotao, reloaded)[0], /第 2 屆小熊島長 小濤/);
+
+// 5d. Completing another election overwrites incumbent mayor & increments term (bear-03 美美 wins term 3)
+const meimeiRun = createElectionState(campaign, 'bear-03');
+runCampaignActivity(meimeiRun, campaign, 'speech', 'park');
+runCampaignActivity(meimeiRun, campaign, 'cleanup');
+runCampaignActivity(meimeiRun, campaign, 'visit', 'keeper');
+assert.equal(meimeiRun.results.winner.id, 'bear-03');
+const secondRec = buildElectionSaveRecord(meimeiRun.results, 'bear-03', reloaded.election);
+assert.equal(secondRec.term, 3);
+assert.equal(secondRec.mayorId, 'bear-03');
+reloaded.election = secondRec;
+writeSave(reloaded, winStore);
+const reloaded2 = readSave(winStore);
+assert.equal(currentMayorId(reloaded2), 'bear-03');
+assert.equal(residentLocationFor('bear-03', reloaded2), 'hall-3f');
+assert.match(hallNoticeLines('基礎公告', reloaded2)[1], /第 3 屆.*紅毛熊美美/);
+
+// 6. V2 Stage 1: Day 1/2/3 campaign events + island ongoing chatter
+const evState = createElectionState(campaign, 'bear-01');
+const ev1 = getCampaignEventForDay(evState, campaign);
+assert.equal(ev1.day, 1);
+assert.equal(ev1.handled, false);
+const resEv1 = resolveCampaignEvent(evState, campaign, 0);
+assert.ok(typeof resEv1 === 'string' && resEv1.length > 0);
+assert.equal(getCampaignEventForDay(evState, campaign).handled, true, 'Day 1 event marked handled');
+assert.equal(resolveCampaignEvent(evState, campaign, 0), null, 'Cannot handle same day event twice');
+
+runCampaignActivity(evState, campaign, 'market');
+const ev2 = getCampaignEventForDay(evState, campaign);
+assert.equal(ev2.day, 2);
+assert.match(ev2.summary, /紅毛熊美美與哈瑞寶小熊.*政見/, 'Day 2 debate dynamically names rivals and policies');
+resolveCampaignEvent(evState, campaign, 1);
+
+const parkCandEv = getCampaignEventForDay(createElectionState(campaign, 'bear-03'), campaign);
+assert.match(parkCandEv.summary, /公園/, 'Day 1 summary reacts when player has park policy');
+
+runCampaignActivity(evState, campaign, 'tea');
+const ev3 = getCampaignEventForDay(evState, campaign);
+assert.equal(ev3.day, 3);
+resolveCampaignEvent(evState, campaign, 0);
+for (const v of evState.villagers) {
+  for (const c of campaign.candidates) {
+    assert.ok(v.supports[c.id] >= 0 && v.supports[c.id] <= 100, 'Event boosts keep support in 0..100');
+  }
+}
+
+const ongoingState = freshSave();
+ongoingState.ongoingElectionDay = 2;
+assert.match(ongoingCampaignNotice(ongoingState), /第 2 天/);
+assert.match(hallNoticeLines('基礎公告', ongoingState)[1], /第 2 天進行中/);
+assert.match(residentDialogue(xiaotao, ongoingState)[0], /政見差異/);
+
+// 7. V2 Stage 2 & 3: recordElectionOutcome, policy activation & multi-term history preservation
+const histStore = memStore();
+const histState = freshSave();
+histState.day = 6;
+const term2Rec = recordElectionOutcome(histState, smartState.results, 'bear-01', campaign);
+assert.equal(term2Rec.term, 2);
+assert.deepEqual(term2Rec.mayorPolicies, ['festival', 'cafe', 'transit']);
+assert.equal(hasMayorPolicy(histState, 'festival'), true);
+assert.equal(hasMayorPolicy(histState, 'cafe'), true);
+assert.equal(hasMayorPolicy(histState, 'transit'), true);
+assert.equal(hasMayorPolicy(histState, 'park'), false);
+assert.equal(histState.electionHistory.length, 1);
+
+// Day 9: Bear-03 (美美) wins term 3 with ['park', 'eco', 'library']
+histState.day = 9;
+const term3Rec = recordElectionOutcome(histState, meimeiRun.results, 'bear-03', campaign);
+assert.equal(term3Rec.term, 3);
+assert.deepEqual(term3Rec.mayorPolicies, ['park', 'eco', 'library']);
+assert.equal(hasMayorPolicy(histState, 'park'), true);
+assert.equal(hasMayorPolicy(histState, 'eco'), true);
+assert.equal(hasMayorPolicy(histState, 'library'), true);
+assert.equal(hasMayorPolicy(histState, 'festival'), false);
+assert.equal(histState.electionHistory.length, 2, 'Both term 2 and term 3 remain in electionHistory');
+assert.equal(histState.electionHistory[0].mayorId, 'bear-01');
+assert.equal(histState.electionHistory[1].mayorId, 'bear-03');
+assert.equal(histState.electionHistory[0].electedDay, 6);
+assert.equal(histState.electionHistory[1].electedDay, 9);
+
+writeSave(histState, histStore);
+const histReloaded = readSave(histStore);
+assert.equal(histReloaded.electionHistory.length, 2);
+assert.equal(histReloaded.electionHistory[0].mayorName, '小濤');
+assert.equal(histReloaded.electionHistory[1].mayorName, '紅毛熊美美');
+assert.equal(hasMayorPolicy(histReloaded, 'library'), true);
+assert.ok(hallNoticeLines('基礎公告', histReloaded).some(l => l.includes('歷屆島長紀錄（共 2 屆）')));
+
+// Legacy v82 save with election but without electionHistory safely migrates history
+const v82Store = memStore();
+v82Store.setItem('bear-island.dev.v02', JSON.stringify({
+  version: 1,
+  election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', winnerVotes: 4, winnerRate: 67, avgSupport: 65, standings: [] }
+}));
+const migrated = readSave(v82Store);
+assert.equal(migrated.electionHistory.length, 1);
+assert.equal(migrated.electionHistory[0].mayorId, 'bear-01');
+assert.deepEqual(migrated.electionHistory[0].mayorPolicies, ['festival', 'cafe', 'transit']);
+
+// 8. Regression checks: out-of-phase events blocked, unordered history term monotonicity, retired Pangpang cafe line
+const endedState = createElectionState(campaign, 'bear-01');
+endedState.phase = 'voting';
+assert.equal(resolveCampaignEvent(endedState, campaign, 0), null, 'Events cannot fire outside campaign phase');
+
+const pangpang = residents.find(r => r.id === 'bear-02');
+assert.ok(residentDialogue(pangpang, migrated).some(l => l.includes('兩次免費點心')), 'Retired Pangpang reacts to active cafe policy');
+
+const unorderedState = freshSave();
+unorderedState.electionHistory = [
+  { ...term2Rec, term: 4 },
+  { ...term3Rec, term: 2 }
+];
+const nextMonotonic = recordElectionOutcome(unorderedState, smartState.results, 'bear-01', campaign);
+assert.equal(nextMonotonic.term, 5, 'New term strictly exceeds max existing term in history');
+
+// 9. V2.1 Checks: Policy dialogues, library excerpts, 4 daily island events, walkability & cross-day reset
+for (const pid of ['park', 'festival', 'cafe', 'transit', 'library', 'eco']) {
+  for (const r of residents) {
+    assert.ok(POLICY_DIALOGUES[pid]?.[r.id]?.length >= 2, pid + ' has distinct lines for ' + r.id);
+  }
+}
+assert.ok(LIBRARY_EXCERPTS.length >= 4, 'Library provides rotating book excerpts');
+
+// Verify daily event drop coordinates are strictly walkable inside park.json and beach.json
+const parkRoom = JSON.parse(fs.readFileSync(new URL('../assets/interiors/park.json', import.meta.url), 'utf8'));
+const beachRoom = JSON.parse(fs.readFileSync(new URL('../assets/interiors/beach.json', import.meta.url), 'utf8'));
+assert.equal(DAILY_ISLAND_EVENTS.length, 4, '4 optional daily island events defined');
+assert.equal(walkable(parkRoom, ...DAILY_ISLAND_EVENTS[0].point), true, 'Lost item spot in park is walkable');
+assert.equal(walkable(beachRoom, ...DAILY_ISLAND_EVENTS[2].point), true, 'Tidal conch spot in beach is walkable');
+
+// Daily event rotation & save persistence + next-day reset check
+const dailyStore = memStore();
+const dailyState = freshSave();
+dailyState.day = 1;
+assert.equal(dailyEventForDay(1, dailyState).id, 'lost-item');
+assert.equal(dailyEventForDay(1, dailyState).resolved, false);
+dailyState.dailyEventDay = 1;
+dailyState.libraryReadDay = 1;
+dailyState.shopClaimedToday = ['cafe', 'cafe'];
+assert.equal(dailyEventForDay(1, dailyState).resolved, true);
+assert.equal(hallNoticeLines('基礎公告', dailyState).some(l => l.includes('今日島嶼日常小插曲')), false);
+writeSave(dailyState, dailyStore);
+
+const dailyReload = readSave(dailyStore);
+assert.equal(dailyReload.dailyEventDay, 1);
+assert.equal(dailyReload.libraryReadDay, 1);
+assert.deepEqual(dailyReload.shopClaimedToday, ['cafe', 'cafe']);
+
+// Cross-day advance (Day 2: plaza-tea, Day 3: tidal-conch, Day 4: stroll-invite with player guard)
+dailyReload.day = 2;
+dailyReload.shopClaimedToday = [];
+assert.equal(dailyEventForDay(2, dailyReload).id, 'plaza-tea');
+assert.equal(dailyEventForDay(2, dailyReload).resolved, false, 'Day 2 event unlocks cleanly');
+assert.equal(dailyReload.libraryReadDay !== dailyReload.day, true, 'Day 2 library shelf resets cleanly');
+assert.ok(hallNoticeLines('基礎公告', dailyReload).some(l => l.includes('廣場暖心午茶小聚')));
+
+dailyReload.day = 3;
+assert.equal(dailyEventForDay(3, dailyReload).id, 'tidal-conch');
+dailyReload.day = 4;
+dailyReload.player = 'bear-04';
+assert.equal(dailyEventForDay(4, dailyReload).hostId, 'bear-01', 'Stroll invite falls back from player bear-04 to bear-01');
+
+// 10. Running signboard leaderboard tests (ranking, Top 5 cap, legacy bestTrackRun migration)
+let runs = [];
+for (const t of [24.0, 19.5, 22.8, 21.0, 26.1, 18.2]) {
+  runs = recordLeaderboardRun(runs, { bearId: 'bear-01', name: '小濤', time: t, rivalName: '胖胖', won: t < 22.5, day: 2 });
+}
+assert.equal(runs.length, 5, 'Keeps fastest 5 player runs');
+assert.equal(runs[0].time, 18.2);
+assert.equal(runs[4].time, 24.0);
+const board = buildRaceLeaderboard('track', { trackRuns: runs }, residents);
+assert.equal(board[0].rank, 1);
+assert.equal(board[0].isPlayer, true);
+assert.equal(board[0].time, 18.2);
+assert.ok(board.some(r => !r.isPlayer && r.name === '紅毛熊美美'), 'Includes NPC benchmarks alongside player runs');
+
+const lbStore = memStore();
+lbStore.setItem('bear-island.dev.v02', JSON.stringify({
+  version: 1,
+  player: 'bear-03',
+  bestTrackRun: 20.4,
+  bestRun: 21.5
+}));
+const lbMigrated = readSave(lbStore);
+assert.equal(lbMigrated.trackRuns.length, 1);
+assert.equal(lbMigrated.trackRuns[0].time, 20.4);
+assert.equal(lbMigrated.marathonRuns.length, 1);
+assert.equal(lbMigrated.marathonRuns[0].time, 21.5);
+
+// 11. 5th Bear (zion / bear-05) & resized Haribo (bear-04) checks
+const bear01Cfg = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-01.json', import.meta.url), 'utf8'));
+const bear02Cfg = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-02.json', import.meta.url), 'utf8'));
+const bear04Cfg = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-04.json', import.meta.url), 'utf8'));
+const bear05Cfg = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-05.json', import.meta.url), 'utf8'));
+const zion = residents.find(r => r.id === 'bear-05');
+assert.ok(zion && zion.name === 'zion' && zion.playable);
+assert.equal(bear04Cfg.sizeScale, 0.9, 'Haribo scaled down to match Xiaotao silhouette');
+assert.equal(bear05Cfg.sizeScale, 0.65, 'zion sized around 2/3 of Pangpang');
+assert.equal((bear05Cfg.displayHeight * bear05Cfg.sizeScale).toFixed(1), (bear02Cfg.displayHeight * 0.65).toFixed(1));
+assert.ok(BEAR_KEEPSAKES['bear-05'] && TRACK_RIVALS['bear-05']);
+for (const rm of ['home', 'home-2', 'home-3', 'home-4', 'home-5']) {
+  const rmJson = JSON.parse(fs.readFileSync(new URL(`../assets/interiors/${rm}.json`, import.meta.url), 'utf8'));
+  const bed = rmJson.interactions.find(it => it.bed);
+  assert.ok(fs.existsSync(new URL('../' + bed.bed.overlays['bear-05'].image, import.meta.url)), rm + ' has zion sleep overlay');
+}
+const zionSave = memStore();
+zionSave.setItem('bear-island.dev.v02', JSON.stringify({ version: 1, player: 'bear-05' }));
+assert.equal(readSave(zionSave).player, 'bear-05');
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing & 5th Bear zion (2/3 Pangpang) tests passed!');

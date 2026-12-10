@@ -120,6 +120,107 @@
         182
       ],
       "kind": "sleep",
+      "bed": {
+        "anchor": [
+          75,
+          155
+        ],
+        "width": 149,
+        "headSide": "left",
+        "pillow": [
+          116,
+          155
+        ],
+        "headWidth": 36,
+        "bodyAngle": 3,
+        "sleepTint": "rgba(232, 188, 126, 0.14)",
+        "cover": [
+          [
+            152,
+            126
+          ],
+          [
+            286,
+            128
+          ],
+          [
+            319,
+            134
+          ],
+          [
+            319,
+            147
+          ],
+          [
+            306,
+            167
+          ],
+          [
+            114,
+            168
+          ],
+          [
+            119,
+            151
+          ],
+          [
+            132,
+            137
+          ]
+        ],
+        "coverDrape": [
+          144,
+          220,
+          6
+        ],
+        "overlays": {
+          "bear-01": {
+            "image": "assets/interiors/sleep-2d-home-bear-01.webp",
+            "box": [
+              52,
+              170,
+              667,
+              375
+            ]
+          },
+          "bear-02": {
+            "image": "assets/interiors/sleep-2d-home-bear-02.webp",
+            "box": [
+              52,
+              170,
+              667,
+              375
+            ]
+          },
+          "bear-03": {
+            "image": "assets/interiors/sleep-2d-home-bear-03.webp",
+            "box": [
+              52,
+              170,
+              667,
+              375
+            ]
+          },
+          "bear-04": {
+            "image": "assets/interiors/sleep-2d-home-bear-04.webp",
+            "box": [
+              52,
+              170,
+              667,
+              375
+            ]
+          },
+          "bear-05": {
+            "image": "assets/interiors/sleep-2d-home-bear-05.webp",
+            "box": [
+              52,
+              170,
+              667,
+              375
+            ]
+          }
+        }
+      },
       "text": "榻榻米上鋪著厚厚的藍染布團。把障子掩上，便能好好睡一晚。"
     },
     {
@@ -129,10 +230,35 @@
         465,
         170
       ],
-      "seat": [465, 141],
+      "seat": [
+        465,
+        141
+      ],
       "seatView": "front",
       "kind": "rest",
-      "text": "茶壺旁有一張坐墊。坐低些，黃昏的海剛好在窗框裡。"
+      "text": "茶壺旁有一張坐墊。坐低些，黃昏的海剛好在窗框裡。",
+      "seats": [
+        {
+          "point": [
+            468,
+            170
+          ],
+          "seat": [
+            468,
+            141
+          ]
+        },
+        {
+          "point": [
+            618,
+            170
+          ],
+          "seat": [
+            618,
+            141
+          ]
+        }
+      ]
     },
     {
       "name": "床之間的插花",

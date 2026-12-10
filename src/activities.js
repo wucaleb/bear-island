@@ -1,0 +1,779 @@
+export const TREASURES = [
+  {
+    id: 'pearl-shell', icon: '🐚', name: '珍珠小貝殼', hint: '貝殼沙灘', room: 'beach',
+    point: [250, 170],
+    text: '在潮線邊撿到一枚泛著淡粉光澤的小貝殼，湊近聽好像有海浪聲。'
+  },
+  {
+    id: 'sea-glass', icon: '💎', name: '海藍玻璃石', hint: '貝殼沙灘', room: 'beach',
+    point: [520, 185],
+    text: '被海水磨得圓潤透亮的淺藍海玻璃，在陽光下像一滴凝固的海水。'
+  },
+  {
+    id: 'drift-bottle', icon: '🍾', name: '迷你漂流瓶', hint: '貝殼沙灘', room: 'beach',
+    point: [680, 175],
+    text: '軟木塞封緊的小玻璃瓶裡捲著一張空白信紙，也許改天可以寫封信寄出去。'
+  },
+  {
+    id: 'coral-pebble', icon: '🪸', name: '彩繪鵝卵石', hint: '貝殼沙灘', room: 'beach',
+    point: [360, 195],
+    text: '溫潤平滑的杏色鵝卵石，表面有著浪花沖刷出的細緻紋路。'
+  },
+  {
+    id: 'pine-cone', icon: '🌲', name: '森林松果', hint: '西側森林步道', room: 'island',
+    point: [260, 240],
+    text: '帶著淡淡木頭香氣的飽滿松果，撿回木屋擺在書架上剛剛好。'
+  },
+  {
+    id: 'island-postcard', icon: '✉️', name: '褪色島嶼明信片', hint: '西側住宅區', room: 'island',
+    point: [218, 390],
+    text: '畫著海角燈塔的水彩明信片，背面寫著「願海風替你帶走疲憊」。'
+  },
+  {
+    id: 'brass-compass', icon: '🧭', name: '袖珍黃銅指南針', hint: '南岸碼頭', room: 'island',
+    point: [430, 520],
+    text: '碼頭木板縫旁閃閃發亮的小指南針，指針正穩穩指著北邊的燈塔方向。'
+  },
+  {
+    id: 'ferry-ticket', icon: '🎫', name: '舊渡輪船票', hint: '東南海岸步道', room: 'island',
+    point: [580, 425],
+    text: '印著「小熊島港」字樣的厚紙車票，邊角留著可愛的剪票缺口。'
+  },
+  {
+    id: 'bakery-crumb', icon: '🥐', name: '晨光奶油紙袋', hint: '海濱商店街', room: 'island',
+    point: [680, 395],
+    text: '晨光麵包店綁著麻繩的小紙袋，裡頭還留著一點點剛出爐的奶油香氣。'
+  },
+  {
+    id: 'clover-bookmark', icon: '🍀', name: '四葉草書籤', hint: '環島操場', room: 'park',
+    point: [440, 170],
+    text: '壓得平平整整的四葉草標本，夾在島嶼手札裡覺得今天會很幸運。'
+  },
+  {
+    id: 'whistle-ribbon', icon: '🎀', name: '運動會彩帶', hint: '環島操場', room: 'park',
+    point: [250, 175],
+    text: '上一屆小熊島環島慢跑留下的布質緞帶，摸起來軟軟的。'
+  },
+  {
+    id: 'strawberry-candy', icon: '🍓', name: '草莓糖果紙', hint: '環島操場', room: 'park',
+    point: [630, 175],
+    text: '亮晶晶的紅色草莓糖紙，折起來對著陽光看會透出淡淡莓紅色。'
+  }
+];
+
+export const MARATHON_CHECKPOINT_INDICES = [
+  { index: 8,  name: '西側住宅轉角' },
+  { index: 17, name: '北側森林高地' },
+  { index: 26, name: '東北海角燈塔' },
+  { index: 35, name: '海濱商店街道' },
+  { index: 0,  name: '中央廣場終點' }
+];
+
+export function formatRunTime(seconds) {
+  const safe = Math.max(0, seconds);
+  const mins = Math.floor(safe / 60);
+  const secs = safe - mins * 60;
+  return String(mins).padStart(2, '0') + ':' + secs.toFixed(1).padStart(4, '0');
+}
+
+export function dailyFindsForRoom(roomId, day = 1, foundToday = []) {
+  const pool = TREASURES.filter(item => item.room === roomId);
+  if (!pool.length) return [];
+  const count = roomId === 'park' ? 1 : 2;
+  const picked = [];
+  const start = ((day - 1) * 3 + (roomId === 'beach' ? 1 : roomId === 'park' ? 2 : 0)) % pool.length;
+  for (let i = 0; i < Math.min(count, pool.length); i++) {
+    const item = pool[(start + i) % pool.length];
+    if (!foundToday.includes(item.id)) picked.push(item);
+  }
+  return picked;
+}
+
+const pairGreetings = {
+  'bear-01': {
+    'bear-02': '胖胖！今天海風很溫柔，要不要一起去碼頭看看渡輪？',
+    'bear-03': '美美，我剛才經過花園，那邊的花開得跟你一樣亮眼呢！',
+    'bear-04': '哈瑞寶，今天笑得好燦爛呀～我們待會兒去海濱咖啡廳喝杯熱可可好不好？',
+    'bear-05': '小 zion！差點沒看到站在花盆旁邊的你，來跟哥哥一起巡島囉！'
+  },
+  'bear-02': {
+    'bear-01': '小濤！遠遠就看到你的草莓毛帽在晃動，今天也元氣滿滿呢。',
+    'bear-03': '美美，今天操場草地很舒服，你剛剛是不是又在找四葉草？',
+    'bear-04': '哈瑞寶，慢慢走沒關係，島上的風景就是要悠閒逛才最棒。',
+    'bear-05': '哎呀，小 zion 真是可愛到想捧在手心！待會兒分你一半剛出爐的麵包喔。'
+  },
+  'bear-03': {
+    'bear-01': '小濤嗨嗨！你的紅綠圍巾配這座島的顏色真的好可愛喔。',
+    'bear-02': '胖胖！我剛剛聞到麵包店飄出奶油香，要不要順路去看看？',
+    'bear-04': '哈瑞寶！今天天氣不錯，一起去玻璃植栽房曬曬太陽吧？',
+    'bear-05': '迷你 zion！你待在花叢旁邊跟小花一樣大耶，太可愛了！'
+  },
+  'bear-04': {
+    'bear-01': '小濤……謝謝你每次經過都會跟我打招呼，聽見你的腳步聲我就安心了。',
+    'bear-02': '胖胖，你看起來總是好放鬆，我也想學著像你一樣慢慢散步。',
+    'bear-03': '美美，謝謝你上次分享的花瓣書籤，我一直夾在書房的書裡喔。',
+    'bear-05': '小 zion，走累的話隨時告訴我，我們找一張矮長椅歇歇腳喔。'
+  },
+  'bear-05': {
+    'bear-01': '小濤哥哥你看我！我跳起來剛好碰到你圍巾的一半高度喔！',
+    'bear-02': '胖胖老大！這份可頌對我來說簡直跟雙人枕頭一樣大呢～',
+    'bear-03': '美美姊姊！花瓣掉下來會像小雨傘一樣蓋在我頭頂上耶！',
+    'bear-04': '哈瑞寶哥哥！書本對小小隻的我來說像小房子一樣溫暖安心喔。'
+  }
+};
+
+const weatherLines = {
+  rain: {
+    'bear-01': '下雨天的島上有點涼，幸好我戴了草莓毛帽！待會兒想躲進咖啡廳聽雨聲。',
+    'bear-02': '雨滴打在屋簷上的聲音很療癒呢，不過別淋太久，記得進屋暖暖身子。',
+    'bear-03': '花草們喝飽雨水一定很開心！但我的毛快濕透了，晚點回玻璃房躲雨吧。',
+    'bear-04': '下雨時海霧會飄進廣場……躲在書房聽雨聲看書，其實很舒服喔。',
+    'bear-05': '下雨的水窪對小小的我來說簡直像迷你游泳池！要小心踩過去才行！'
+  },
+  cloudy: {
+    'bear-01': '多雲的天氣不曬也不熱，最適合從中央廣場一口氣跑去操場或沙灘！',
+    'bear-02': '海上的雲慢慢飄過去，這種微涼的風吹起來讓人好想在長椅上打個盹。',
+    'bear-03': '雲層把陽光揉得好柔和，今天拍起來整座島都像水彩畫一樣。',
+    'bear-04': '沒有刺眼的太陽，靜靜坐在港口候船室看海也很愜意呢。',
+    'bear-05': '多雲的風輕輕吹過我的耳朵毛絨絨的好舒服，今天我要跑快一點追上大家！'
+  },
+  sunny: {
+    'bear-01': '大晴天就是要到處探險！聽說退潮後的貝殼沙灘常會出現亮晶晶的小東西喔。',
+    'bear-02': '今天陽光把木棧道曬得暖呼呼的，沿著環島步道慢慢走一圈一定很棒。',
+    'bear-03': '好棒的晴天！東邊的沙灘和西邊的花圃都在發亮，真不知道先去哪裡好。',
+    'bear-04': '陽光灑在廣場噴泉上亮晶晶的……看著心情都變輕盈了。',
+    'bear-05': '大晴天在陽光下滾來滾去最棒了！連撿到的貝殼都比我的小手掌還閃亮喔！'
+  }
+};
+
+const timeLines = {
+  morning: '清晨的空氣好新鮮，麵包店應該剛烤好第一批麵包，今天也有新的小發現等著我們呢。',
+  day: '白天整座島都好有精神，市政廳現在也開放到三樓市長辦公室可以上去參觀喔。',
+  sunset: '傍晚的橘紅色夕陽把海面染得好溫柔，這時候去沙灘長椅看海最享受了。',
+  night: '夜深了，路燈和各間木屋的窗光都亮起來了……走累了就回木屋拉起棉被睡到清晨吧。'
+};
+
+export const POLICY_DIALOGUES = {
+  park: {
+    'bear-01': ['新種的花叢讓操場更有活力了，我剛才圍著跑道多跑了半圈！', '公園變得好繽紛，走一走心情也跟著跳起來！'],
+    'bear-02': ['公園樹蔭下的花香真好聞，吹著風坐著差點又睡著了。', '看到操場草地開滿小花，大家散步起來腳步都變慢更舒服啦。'],
+    'bear-03': ['你看公園四角的新花圃！我每天都有順道來看看牠們有沒有喝飽水喔。', '花瓣飄過紅土跑道的時候，整座公園都像會呼吸的水彩畫。'],
+    'bear-04': ['樹蔭旁多了柔軟的花叢，安靜地待在長椅上看花也覺得很安心。', '以前不太常來操場這邊，現在花圃好溫柔，讓我也喜歡來透透氣。'],
+    'bear-05': ['躲在公園新開的花叢後面就像小森林一樣！猜猜看我在哪裡？', '我踩進公園花朵中間剛剛好跟花朵一樣高耶！']
+  },
+  festival: {
+    'bear-01': ['中央廣場掛上慶典旗幟跟燈串啦！白天熱鬧、晚上還會發亮喔！', '只要舉辦市集跟節慶，整座島就會閃閃發光，超期待今晚！'],
+    'bear-02': ['廣場噴泉邊多了彩色小旗子，許願的時候心情特別喜慶呢。', '黃昏燈串亮起來時，我就喜歡拿點心坐在噴泉旁邊欣賞。'],
+    'bear-03': ['慶典花瓣配著廣場的彩旗與燈光，傍晚拍照一定特別夢幻！', '小燈串映在噴泉水面上，就像把晚霞留在了廣場裡一樣。'],
+    'bear-04': ['雖然我很害羞，但遠遠看著廣場上的燈串一盞盞亮起來，心裡暖暖的……', '節慶讓夜晚變得好溫柔，大家在噴泉旁邊許願的樣子真好。'],
+    'bear-05': ['廣場上面的彩色小旗幟好像巨大派對帳篷喔，晚上的燈串也超亮！', '投進噴泉拿雙倍徽章的時候，感覺硬幣跟小小的我一樣閃亮亮！']
+  },
+  cafe: {
+    'bear-01': ['聽說商店街多了現烤點心招待，我今天已經跑去逛一圈了！', '咖啡廳的拿鐵和麵包店可頌都好誘人，記得一天能領兩次喔！'],
+    'bear-02': ['多虧現任島長的咖啡館擴建，我今天早上已經多享用了第二塊肉桂捲呢～', '海濱咖啡廳跟晨光麵包店的香味飄整天，真是島民最幸福的福利！'],
+    'bear-03': ['拿到免費熱茶之後坐在窗邊看海跟花圃，是最棒的下午時光了。', '現在每天可以回咖啡館領兩次招待，我也多分享了一份給附近鄰居喔。'],
+    'bear-04': ['洋甘菊茶的香氣讓人好平靜……能多領一杯溫熱飲品真是太貼心了。', '就算人多的時候，只要捧著暖暖的茶杯坐在角落也很自在。'],
+    'bear-05': ['每天能領兩次免費點心太幸福了！一小塊麵包我都夠吃到晚上呢！', '進麵包店聞到香氣都要抬頭仰望櫃檯，幸好老闆每次都找得到我！']
+  },
+  transit: {
+    'bear-01': ['環島石板路整理得好平坦，沿著路走去碼頭快了好多！', '接駁路線變順之後，跑來跑去送信跟找朋友完全不費力！'],
+    'bear-02': ['道路好走了，就算從西邊散步到東邊沙灘也不覺得累呢。', '順著淺色步道走，感覺海風都在背後輕輕推著我們前進。'],
+    'bear-03': ['現在去花葉木屋和公園的路上順暢多了，花苗都更快送到了！', '沿著平滑的步道散步，可以更從容地欣賞路邊每一朵小花。'],
+    'bear-04': ['把小路跟渡輪班次照顧得這麼好，讓我出門拜訪鄰居時安心好多。', '走到碼頭的路變輕快了，黃昏時不會怕來不及回家看書。'],
+    'bear-05': ['我的小短腿沿著大路全力衝刺，一樣咻咻咻地追上大家囉！', '平坦的石板路讓短短的我走路也超穩，後面還會飄風呢！']
+  },
+  library: {
+    'bear-01': ['聽說市政廳 3F 和書香木屋的書架放了新書摘，我等一下也想翻翻看！', '原來書架上還有航海冒險記錄，讀完居然還能拿徽章耶！'],
+    'bear-02': ['帶本圖書館的小書配紅茶，偶爾動動腦筋也不錯嘛。', '書香木屋的胡桃木書架每天都有不同故事，你去借閱過了嗎？'],
+    'bear-03': ['書香木屋裡有好多島嶼花草和老燈塔的舊書，字裡行間都是溫柔風景。', '市政廳 3F 跟書香木屋的書架都在發亮呢，每天讀一小段很有收穫喔。'],
+    'bear-04': ['每天醒來第一件事就是想看看今天推薦哪一段小熊島書摘……', '安靜翻開胡桃木書架上的舊航海誌，是我最珍惜的島上時光。'],
+    'bear-05': ['書香木屋的繪本快跟我身高一樣大本！翻頁都要兩隻爪爪一起推呢！', '今天有偷偷借閱到精選書摘嗎？故事裡的燈塔好浪漫喔！']
+  },
+  eco: {
+    'bear-01': ['現在退潮的貝殼沙灘一次冒出好多亮晶晶貝殼，撿起來超過癮！', '港口海水好乾淨，感覺連稀有小魚都游來碼頭柱子旁了！'],
+    'bear-02': ['海邊乾乾淨淨的沒有垃圾，海風聞起來只有淡淡的海鹽香。', '剛才經過南岸碼頭，水面清澈得都看得見小魚影子游過去了呢。'],
+    'bear-03': ['海灣生態被好好守護著，沙灘上的貝殼也變得好有朝氣！', '清潔海岸讓潮間帶閃閃發亮，海鷗今天也特別喜歡在碼頭上空盤旋。'],
+    'bear-04': ['夜晚沒有刺眼強光的海灣好安靜……守著貝殼與海浪是最溫柔的政見了。', '看到乾淨的沙灘與碼頭水域，總覺得我們一起把島照顧得很好。'],
+    'bear-05': ['沙灘上出現了 7 顆跟我的圓臉一樣大的閃亮大貝殼，超好玩！', '趴在碼頭木頭邊看清澈的海水，小魚都會跟我打招呼耶！']
+  }
+};
+
+export const LIBRARY_EXCERPTS = [
+  '「最早的木造碼頭只停靠一艘小木船，島長胖胖總是在清晨替船夫留一塊剛出爐的可頌。」',
+  '「東北角海岬燈塔曾靠一盞油燈照亮海霧，如今每晚仍有溫暖光束沿著海岸輕輕掃過。」',
+  '「雨季過後的西南公園，紅土跑道邊常自己冒出一整排鵝黃與淺粉色的野花。」',
+  '「只要聽見海鹽與洋甘菊的香氣從商店街飄來，就知道今天也是小熊島平安晴朗的一天。」'
+];
+
+export const DAILY_ISLAND_EVENTS = [
+  {
+    id: 'lost-item',
+    title: '公園失物小插曲',
+    hostId: 'bear-03',
+    room: 'park',
+    point: [443, 250],
+    itemName: '🎀 遺失的淺粉髮帶',
+    actionLabel: '幫美美拾起髮帶',
+    itemText: '淺粉色的小花布髮帶正落在操場南側草皮上，看起來是紅毛熊美美剛才不小心掉的！',
+    residentCue: '對了……我剛才在環島運動公園賞花時，好像不小心弄掉了淺粉髮帶，不知道會不會被風吹到草地上……',
+    hint: '紅毛熊美美似乎在「環島運動公園」遺落了淺粉髮帶，路過時可以順手幫忙拾起喔。'
+  },
+  {
+    id: 'plaza-tea',
+    title: '廣場暖心午茶小聚',
+    hostId: 'bear-02',
+    room: 'island',
+    itemName: '🍵 廣場暖心午茶',
+    residentCue: '中央廣場噴泉旁今天擺了暖呼呼的茶桶與小餅乾，待會兒散步過去可以拿一份點心喔～',
+    hint: '中央廣場「許願噴泉」旁今天正舉辦限時暖心午茶，靠過去就能免費品嚐小聚點心！'
+  },
+  {
+    id: 'tidal-conch',
+    title: '沙灘閃耀珍珠貝',
+    hostId: 'bear-01',
+    room: 'beach',
+    point: [430, 190],
+    itemName: '🦪 閃耀潮汐珍珠貝',
+    actionLabel: '拾起閃耀珍珠貝',
+    itemText: '退潮後的細沙裡躺著一顆映著虹彩的海水珍珠貝，旁邊還有岸邊小店留下的謝禮氣泡飲！',
+    residentCue: '剛剛退潮的時候，貝殼沙灘好像多露出一顆特別亮的珍珠貝呢，你有空可以去看看！',
+    hint: '今天退潮後的「貝殼沙灘」出現了一顆閃耀珍珠貝，散步經過時別忘了去瞧瞧。'
+  },
+  {
+    id: 'stroll-invite',
+    title: '小熊的悠閒散步邀約',
+    hostId: 'bear-04',
+    room: 'chat',
+    residentCue: '如果今天不趕時間的話……可以陪我在島上聊聊天、一起慢慢散步一會兒嗎？',
+    hint: '今天「哈瑞寶小熊」（或小濤）正期待邀請你一起輕鬆散步聊天，遇到牠時不妨答應同行吧！'
+  }
+];
+
+export function dailyEventForDay(day = 1, state = null) {
+  const d = Math.max(1, Number.isInteger(day) ? day : 1);
+  const template = DAILY_ISLAND_EVENTS[(d - 1) % DAILY_ISLAND_EVENTS.length];
+  const hostId = template.id === 'stroll-invite' && state?.player === 'bear-04'
+    ? 'bear-01'
+    : template.hostId;
+  return {
+    ...template,
+    hostId,
+    day: d,
+    resolved: (state?.dailyEventDay ?? 0) === d
+  };
+}
+
+export function residentDialogue(resident, state) {
+  const id = resident.id;
+  const playerId = state.player;
+  const minutes = state.minutes ?? 495;
+  const period = minutes >= 330 && minutes < 600 ? 'morning'
+    : minutes >= 600 && minutes < 1020 ? 'day'
+    : minutes >= 1020 && minutes < 1180 ? 'sunset'
+    : 'night';
+
+  const lines = [];
+  const ongoingDay = state?.ongoingElectionDay ?? 0;
+  const mayorId = currentMayorId(state);
+  if (id === mayorId) {
+    const badges = state.badges ?? 0;
+    const fishes = state.fishCaught?.length ?? 0;
+    if (state.election) {
+      lines.push(
+        '歡迎來到市長辦公室！我是第 ' + state.election.term + ' 屆小熊島長 ' + resident.name
+        + '（得票率 ' + state.election.winnerRate + '%），有什麼島上的新鮮事想和我聊聊嗎？'
+      );
+    } else {
+      lines.push('歡迎來到市長辦公室！我是第一屆小熊島市長胖胖，有什麼島上的新鮮事想和我聊聊嗎？');
+    }
+    if (state.wishDay === (state.day ?? 1) && state.wishText) {
+      lines.push('聽說你今天在中央廣場許願噴泉求到了「' + state.wishText.split(' — ')[0] + '」，一定會有好運氣的！');
+    } else if (state.bestTrackRun || fishes >= 2 || badges >= 2) {
+      lines.push('身為島長，我都有看到你的活躍喔！累積 ' + badges + ' 枚島嶼徽章、釣獲 ' + fishes + ' 種海域魚種，真是小熊島的模範生～');
+    } else {
+      lines.push('偷偷告訴你，旁邊窗邊的「市長桌」可以調整島上的時間流速，想慢慢散步或看夕陽都可以喔。');
+    }
+  }
+  if (ongoingDay === 1) {
+    lines.push('選戰第 1 天開始了！好多居民都在公園討論接下來要投給哪位島長候選人呢。');
+  } else if (ongoingDay === 2) {
+    lines.push('今天大家都還在聊幾位候選人的政見差異，咖啡廳與廣場都好熱鬧呀。');
+  } else if (ongoingDay >= 3) {
+    lines.push('明天就要正式投票了，你決定好要把神聖的一票交給哪一位小熊候選人了嗎？');
+  }
+  if (hasMayorPolicy(state, 'cafe') && (id === 'bear-01' || id === 'bear-02')) {
+    lines.push('多虧了現任島長的咖啡館政見，現在店裡每天都能領兩次免費點心了！');
+  } else if (hasMayorPolicy(state, 'park') && id === 'bear-03') {
+    lines.push('公園花圃開得好漂亮，最近來操場跑步的小熊也越來越多囉。');
+  } else if (hasMayorPolicy(state, 'library') && id === 'bear-04') {
+    lines.push('島嶼藏書架又補進新的推薦書籍了，記得每天去翻一翻增加靈感。');
+  } else {
+    const active = activeMayorPolicies(state);
+    if (active.length) {
+      const idxOffset = Math.max(0, id.charCodeAt(id.length - 1) || 0);
+      const pid = active[((state.day ?? 1) + idxOffset) % active.length];
+      const pool = POLICY_DIALOGUES[pid]?.[id];
+      if (pool?.length) {
+        const variant = ((state.day ?? 1) + Math.floor(minutes / 180)) % pool.length;
+        lines.push(pool[variant]);
+      }
+    }
+  }
+  const todayEv = dailyEventForDay(state.day ?? 1, state);
+  if (todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue) {
+    lines.push(todayEv.residentCue);
+  }
+  const greeting = pairGreetings[id]?.[playerId] ?? resident.dialogue?.[0] ?? '嗨，今天也在島上散步嗎？';
+  lines.push(greeting);
+
+  const weatherLine = weatherLines[state.weather]?.[id];
+  if (weatherLine) lines.push(weatherLine);
+
+  const wish = dailyWishForBear(id, state.day ?? 1);
+  if (wish && !(state.giftedToday ?? []).includes(id)) {
+    lines.push('對了，今天突然好想吃 ' + wish.shopName + ' 的 ' + wish.icon + ' ' + wish.name + ' 呢～');
+  } else if (state.bestRun && (state.day + id.charCodeAt(id.length - 1)) % 3 === 0) {
+    lines.push('聽說你跑完環島慢跑只花了 ' + state.bestRun.toFixed(1) + ' 秒，好厲害！下次也想幫你加油。');
+  } else if ((state.treasures?.length ?? 0) >= 3 && (minutes % 2 < 1)) {
+    lines.push('你的手札已經收集了 ' + state.treasures.length + ' 種島上小物了呢，每一樣都好有紀念價值！');
+  } else {
+    lines.push(timeLines[period]);
+  }
+  return lines;
+}
+
+export const SHOP_TREATS = [
+  { id: 'sea-latte', shop: 'cafe', shopName: '海濱咖啡廳', icon: '☕', name: '海鹽焦糖拿鐵', text: '帶著微鹹海風與焦糖香氣的溫熱拿鐵，奶泡上拉了一隻小熊圖案。' },
+  { id: 'chamomile-tea', shop: 'cafe', shopName: '海濱咖啡廳', icon: '🍵', name: '蜂蜜洋甘菊茶', text: '散發淡淡花香的琥珀色熱茶，喝一口整個肩膀都放鬆下來。' },
+  { id: 'cinnamon-roll', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '熱呼呼肉桂捲', text: '剛從磚窯出爐、淋上溫柔糖霜的軟綿肉桂捲，香氣飄滿整條街。' },
+  { id: 'strawberry-toast', shop: 'bakery', shopName: '晨光麵包店', icon: '🍓', name: '草莓果醬厚片', text: '烤得金黃酥脆的厚片吐司，厚厚抹上島上自製草莓果醬。' },
+  { id: 'shell-soda', shop: 'grocer', shopName: '潮風雜貨店', icon: '🫧', name: '貝殼彈珠汽水', text: '透著淺海藍光澤的清爽氣泡飲，搖一搖彈珠會叮咚作響。' },
+  { id: 'lemon-drop', shop: 'grocer', shopName: '潮風雜貨店', icon: '🍋', name: '蜂蜜檸檬水果糖', text: '裝在迷你玻璃罐裡的酸甜手工糖，最適合散步時含一顆。' }
+];
+
+export const BEAR_KEEPSAKES = {
+  'bear-01': { id: 'keep-01', icon: '🧶', name: '小濤的手織草莓杯墊', from: '小濤', text: '小濤親手鉤織的紅綠草莓造型杯墊，摸起來暖呼呼的！' },
+  'bear-02': { id: 'keep-02', icon: '🍃', name: '胖胖的焙茶香包', from: '胖胖', text: '裝著淡淡焙茶與海風草木香的小布袋，讓人聞了就想安心打盹。' },
+  'bear-03': { id: 'keep-03', icon: '🌸', name: '美美的壓花玻璃書籤', from: '紅毛熊美美', text: '封存著溫室小粉花與蕨葉的透明書籤，對著陽光會閃閃發亮。' },
+  'bear-04': { id: 'keep-04', icon: '🕯️', name: '哈瑞寶的雪松香氛蠟燭', from: '哈瑞寶小熊', text: '帶著舊書頁與溫暖雪松木香氣的迷你蠟燭，點亮夜晚書房剛剛好。' },
+  'bear-05': { id: 'keep-05', icon: '🍓', name: 'zion 的野莓小鈕扣', from: 'zion', text: '跟小小 zion 一樣迷你可愛的深莓紅毛絨鈕扣，別在背包上剛剛好！' }
+};
+
+export const EMOTES = [
+  { id: 'wave', icon: '👋', label: '揮手' },
+  { id: 'heart', icon: '❤️', label: '愛心' },
+  { id: 'music', icon: '🎵', label: '哼歌' },
+  { id: 'sleepy', icon: '💤', label: '想睡' },
+  { id: 'sparkle', icon: '✨', label: '開心' }
+];
+
+export const POSTCARD_STAMPS = [
+  { id: 'none', label: '原味留白', stamp: '' },
+  { id: 'sunny', label: '☀ 今日晴朗', stamp: '☀ 今日的天氣也一樣溫柔晴朗' },
+  { id: 'breeze', label: '🌊 聽見海浪', stamp: '🌊 吹著海風，把時間慢慢走一遍' },
+  { id: 'tea', label: '☕ 午茶時光', stamp: '☕ 點一份熱呼呼點心，歇一下吧' },
+  { id: 'friends', label: '♥ 好友同行', stamp: '♥ 能並肩坐著看海，就是最棒的事' },
+  { id: 'cozy', label: '💤 暖被好夢', stamp: '💤 把忙碌留在門外，安穩睡一覺' }
+];
+
+export const ISLAND_LETTERS = [
+  {
+    id: 'mail-welcome',
+    sender: '小濤 · 島民歡迎信',
+    unlock: () => true,
+    gift: 'lemon-drop',
+    pages: [
+      '歡迎來到小熊島！看到你沿著廣場散步的樣子，大家都很開心。',
+      '如果想找我們玩，別忘了走去海岸邊的三間小店領取今日招待點心，或按空白鍵邀請我們並肩坐下！',
+      '信封裡附上一顆蜂蜜檸檬糖——你可以自己品嚐，或拿去送給想交朋友的小熊喔。'
+    ]
+  },
+  {
+    id: 'mail-day2-pangpang',
+    sender: '胖胖的麵包袋筆記',
+    unlock: st => (st.day ?? 1) >= 2 || (st.friendship?.['bear-02'] ?? 0) >= 1,
+    gift: 'cinnamon-roll',
+    pages: [
+      '早安呀！今天一早海風吹過來時，晨光麵包店的磚窯剛剛好開爐了。',
+      '我和老闆多要了一顆剛出爐的肉桂捲放進你的信箱裡，趁熱喝口茶配上剛剛好喔！'
+    ]
+  },
+  {
+    id: 'mail-meimei-garden',
+    sender: '紅毛熊美美的壓花信',
+    unlock: st => (st.day ?? 1) >= 3 || (st.friendship?.['bear-03'] ?? 0) >= 1 || (st.treasures?.length ?? 0) >= 3,
+    gift: 'chamomile-tea',
+    pages: [
+      '昨天的陽光讓花葉木屋的小雛菊全開了！我夾了一片小花瓣進這封信裡，不知道你有沒有聞到淡淡花香？',
+      '泡了一壺洋甘菊熱茶分你一點，傍晚記得再去沙灘長椅看看日落喔 ✿'
+    ]
+  },
+  {
+    id: 'mail-haribo-night',
+    sender: '哈瑞寶小熊的書籤紙條',
+    unlock: st => (st.day ?? 1) >= 4 || (st.friendship?.['bear-04'] ?? 0) >= 1,
+    gift: 'sea-latte',
+    pages: [
+      '你好……夜深時點亮書房的鑄鐵壁爐、邊聽雨水敲打窗櫺邊看書，是我一天裡最安心的時刻。',
+      '如果你也喜歡平靜的夜晚，隨時歡迎推開書香木屋的門，我留了一杯海鹽焦糖拿鐵給你。'
+    ]
+  },
+  {
+    id: 'mail-lighthouse-run',
+    sender: '海角燈塔巡守便箋',
+    unlock: st => Boolean(st.bestRun) || (st.day ?? 1) >= 5,
+    gift: 'shell-soda',
+    pages: [
+      '站在東北海角燈塔頂端的時候，整座小熊島的海灣和屋頂都收在眼底！',
+      '悄悄告訴你，燈室裡的菲涅爾透鏡不只在夜裡發光，還能看見明天的天氣預報並鳴響霧笛呢。'
+    ]
+  }
+];
+
+export function nextMailboxLetter(state) {
+  const read = new Set(state.lettersRead ?? []);
+  return ISLAND_LETTERS.find(mail => !read.has(mail.id) && mail.unlock(state)) ?? null;
+}
+
+export function predictWeatherForDay(day = 1) {
+  const cycle = ['sunny', 'cloudy', 'sunny', 'rain', 'sunny', 'cloudy'];
+  return cycle[((Math.max(1, day) - 1) * 2 + 1) % cycle.length];
+}
+
+export const TRACK_LOOP_POINTS = [
+  [441, 207], [219, 206], [142, 186], [119, 156], [128, 120],
+  [175, 85],  [248, 73],  [653, 73],  [730, 87],  [762, 122],
+  [774, 152], [754, 182], [703, 201], [649, 206], [441, 207]
+];
+
+export const TRACK_GATES = [
+  { name: '西側大彎道', point: [122, 142] },
+  { name: '北側花圃直道', point: [445, 74] },
+  { name: '東側樹蔭彎道', point: [768, 142] },
+  { name: '紅土起終線', point: [441, 207] }
+];
+
+export const TRACK_BOOST_SPOTS = [
+  [280, 74], [610, 74], [760, 142], [128, 142], [600, 205], [270, 205]
+];
+
+export const TRACK_RIVALS = {
+  'bear-01': { baseSpeed: 129, waveAmp: 9, style: '衝勁十足、直線特別快！' },
+  'bear-02': { baseSpeed: 126, waveAmp: 6, style: '節奏穩定、後勁扎實！' },
+  'bear-03': { baseSpeed: 130, waveAmp: 10, style: '彎道輕盈又敏捷！' },
+  'bear-04': { baseSpeed: 127, waveAmp: 12, style: '前半段害羞慢跑、第二圈會偷偷加速！' },
+  'bear-05': { baseSpeed: 128, waveAmp: 11, style: '身形最小只有一半大，碎步衝刺卻像小流星一樣快！' }
+};
+
+export const RACE_BENCHMARKS = {
+  track: [
+    { bearId: 'bear-03', name: '紅毛熊美美', time: 21.9, note: '操場常駐標竿 · 彎道輕盈衝線' },
+    { bearId: 'bear-01', name: '小濤', time: 22.1, note: '操場常駐標竿 · 直道全速前進' },
+    { bearId: 'bear-05', name: 'zion', time: 22.2, note: '操場常駐標竿 · 迷你高步頻小閃電' },
+    { bearId: 'bear-04', name: '哈瑞寶小熊', time: 22.4, note: '操場常駐標竿 · 第二圈後追衝刺' },
+    { bearId: 'bear-02', name: '胖胖', time: 22.6, note: '操場常駐標竿 · 穩健配速跑完' }
+  ],
+  marathon: [
+    { bearId: 'bear-01', name: '小濤', time: 21.2, note: '環島標竿 · 43 段元氣衝刺' },
+    { bearId: 'bear-03', name: '紅毛熊美美', time: 21.8, note: '環島標竿 · 輕快賞花慢跑' },
+    { bearId: 'bear-05', name: 'zion', time: 22.0, note: '環島標竿 · 迷你碎步探險完賽' },
+    { bearId: 'bear-04', name: '哈瑞寶小熊', time: 22.5, note: '環島標竿 · 安靜沿海岸前行' },
+    { bearId: 'bear-02', name: '胖胖', time: 23.4, note: '環島標竿 · 悠閒散步完賽' }
+  ]
+};
+
+export function recordLeaderboardRun(list, entry, limit = 5) {
+  if (!entry || !Number.isFinite(entry.time) || entry.time <= 0) return Array.isArray(list) ? list : [];
+  const next = [...(Array.isArray(list) ? list : []), {
+    bearId: entry.bearId ?? 'bear-01',
+    name: entry.name || '小熊選手',
+    time: Math.round(entry.time * 10) / 10,
+    rivalName: entry.rivalName ?? '',
+    won: Boolean(entry.won),
+    day: entry.day ?? 1
+  }];
+  return next.sort((a, b) => a.time - b.time).slice(0, limit);
+}
+
+export function buildRaceLeaderboard(mode = 'track', state = null, bears = []) {
+  const playerList = mode === 'marathon' ? (state?.marathonRuns ?? []) : (state?.trackRuns ?? []);
+  const bearById = new Map(bears.map(b => [b.id, b]));
+  const rows = [];
+  for (const r of playerList) {
+    const b = bearById.get(r.bearId);
+    const meta = mode === 'marathon'
+      ? '我的紀錄 · 第 ' + (r.day ?? 1) + ' 天'
+      : '我的紀錄 · 第 ' + (r.day ?? 1) + ' 天' + (r.rivalName ? ' · ' + (r.won ? '勝 ' : '負 ') + r.rivalName : '');
+    rows.push({
+      isPlayer: true,
+      bearId: r.bearId,
+      name: r.name || b?.name || '我的小熊',
+      portrait: b?.portrait ?? ('assets/characters/' + (r.bearId || 'bear-01') + '-portrait.webp'),
+      time: r.time,
+      meta
+    });
+  }
+  for (const bm of (RACE_BENCHMARKS[mode] ?? [])) {
+    const b = bearById.get(bm.bearId);
+    rows.push({
+      isPlayer: false,
+      bearId: bm.bearId,
+      name: bm.name,
+      portrait: b?.portrait ?? ('assets/characters/' + bm.bearId + '-portrait.webp'),
+      time: bm.time,
+      meta: bm.note
+    });
+  }
+  rows.sort((a, b) => a.time - b.time || (a.isPlayer ? -1 : 1));
+  return rows.map((row, idx) => ({ ...row, rank: idx + 1 }));
+}
+
+export function buildTrackMetrics(points = TRACK_LOOP_POINTS) {
+  const segs = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1];
+    const [bx, by] = points[i];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      segs.push({ ax, ay, bx, by, dx, dy, len, nx: -dy / len, ny: dx / len, start: total });
+      total += len;
+    }
+  }
+  return { segs, total };
+}
+
+export function sampleTrackLoop(metrics, dist, laneOffset = 0) {
+  const { segs, total } = metrics;
+  const wrapped = ((dist % total) + total) % total;
+  const seg = segs.find(s => wrapped <= s.start + s.len) ?? segs[segs.length - 1];
+  const t = Math.max(0, Math.min(1, (wrapped - seg.start) / seg.len));
+  return {
+    x: seg.ax + seg.dx * t + seg.nx * laneOffset,
+    y: seg.ay + seg.dy * t + seg.ny * laneOffset,
+    dx: seg.dx,
+    dy: seg.dy
+  };
+}
+
+export function distanceToTrack(metrics, x, y) {
+  let best = Infinity;
+  for (const s of metrics.segs) {
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (y - s.ay) * s.dy) / (s.len * s.len)));
+    const d = Math.hypot(x - (s.ax + s.dx * t), y - (s.ay + s.dy * t));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+export const FISH_CATALOG = [
+  { id: 'salt-sardine', icon: '🐟', name: '海鹽小沙丁', rarity: 'common', weight: 30, text: '銀藍色的小沙丁魚在木樁間閃閃發亮，跟港口浪花一樣輕快。' },
+  { id: 'coral-bream', icon: '🐠', name: '珊瑚小鯛魚', rarity: 'common', weight: 28, text: '帶著粉橘條紋的溫柔海魚，最喜歡繞著南岸碼頭的木柱轉圈。' },
+  { id: 'sea-squid', icon: '🦑', name: '透明小花枝', rarity: 'uncommon', weight: 18, text: '微微發光的淺藍小花枝，在清澈港水裡像一顆小燈籠。' },
+  { id: 'conch-shell', icon: '🐚', name: '潮聲大海螺', rarity: 'uncommon', weight: 14, text: '附著在深水木樁旁的美麗螺旋海螺，貼近耳邊聽見溫柔浪聲。' },
+  { id: 'bottle-note', icon: '🍾', name: '舊時光漂流瓶', rarity: 'rare', weight: 6, text: '軟木塞封緊的玻璃瓶，紙條寫著：「願你今天也平安順心 ✿」' },
+  { id: 'puffer-bear', icon: '🐡', name: '圓滾滾刺豚君', rarity: 'rare', weight: 4, text: '氣鼓鼓浮上水面的圓球小河豚，連小熊都忍不住笑出來！' }
+];
+
+export function pickRandomCatch(seedRoll = Math.random()) {
+  const total = FISH_CATALOG.reduce((sum, f) => sum + f.weight, 0);
+  let target = seedRoll * total;
+  for (const f of FISH_CATALOG) {
+    target -= f.weight;
+    if (target <= 0) return f;
+  }
+  return FISH_CATALOG[0];
+}
+
+export const BEACH_HUNT_SPOTS = [
+  [180, 170], [260, 185], [340, 165], [430, 190],
+  [520, 170], [610, 188], [700, 165], [760, 185],
+  [220, 205], [390, 150], [560, 205], [680, 205]
+];
+
+export const DAILY_GOAL_POOL = [
+  { id: 'fish', icon: '🎣', label: '在南岸碼頭釣起 1 次魚獲' },
+  { id: 'bake', icon: '🥐', label: '去晨光麵包店顧磚窯出爐 1 次' },
+  { id: 'gift', icon: '♥', label: '送 1 份點心給小熊朋友' },
+  { id: 'track', icon: '🏅', label: '在環島操場跑完 1 場雙圈競速' },
+  { id: 'beach', icon: '🐚', label: '在貝殼沙灘退潮尋寶撿到 3 顆以上' },
+  { id: 'photo', icon: '📷', label: '拍下 1 張無互動點的島嶼明信片' },
+  { id: 'sit', icon: '🪑', label: '在長椅或沙發歇腳（或邀小熊同坐）' }
+];
+
+export function dailyGoalsForDay(day = 1) {
+  const d = Math.max(1, day);
+  const picks = [];
+  const start = ((d - 1) * 2) % DAILY_GOAL_POOL.length;
+  for (let i = 0; i < 3; i++) {
+    picks.push(DAILY_GOAL_POOL[(start + i * 2) % DAILY_GOAL_POOL.length]);
+  }
+  return picks;
+}
+
+export const MAYOR_SEAT = {
+  room: 'hall-3f',
+  point: [447, 174],
+  talkPoint: [447, 238],
+  facing: 'down',
+  seated: true,
+  deskClipY: 147
+};
+
+export const INDOOR_BEAR_VISITS = {
+  'bear-01': { room: 'cafe', point: [540, 225], facing: 'left' },
+  'bear-02': MAYOR_SEAT,
+  'bear-03': { room: 'hall', point: [560, 238], facing: 'left' },
+  'bear-04': { room: 'home-4', point: [280, 200], facing: 'right' },
+  'bear-05': { room: 'grocer', point: [380, 235], facing: 'right' }
+};
+
+export function currentMayorId(state) {
+  const valid = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
+  const id = state?.election?.mayorId;
+  return valid.includes(id) ? id : 'bear-02';
+}
+
+export function indoorVisitForBear(bearId, state) {
+  if (bearId === currentMayorId(state)) return MAYOR_SEAT;
+  if (bearId === 'bear-02') return { room: 'bakery', point: [280, 248], facing: 'right' };
+  return INDOOR_BEAR_VISITS[bearId] ?? null;
+}
+
+export function residentLocationFor(bearId, state) {
+  if (bearId === currentMayorId(state)) return 'hall-3f';
+  const m = state?.minutes ?? 495;
+  const rain = state?.weather === 'rain';
+  const lateNight = m >= 1200 || m < 330;
+  if (rain || lateNight) {
+    return indoorVisitForBear(bearId, state)?.room ?? 'island';
+  }
+  // Gentle daytime visits: retired Pangpang visits Bakery in cloudy morning; Meimei tends Conservatory in sunny afternoon
+  if (bearId === 'bear-02' && state?.weather === 'cloudy' && m >= 360 && m < 630) return 'bakery';
+  if (bearId === 'bear-03' && state?.weather === 'sunny' && m >= 840 && m < 1040) return 'home-3';
+  return 'island';
+}
+
+export const MAYOR_POLICY_FALLBACK = ['park', 'festival'];
+
+export const POLICY_SHORT_LABELS = {
+  park: '公園改善',
+  festival: '島嶼節慶',
+  cafe: '咖啡館擴建',
+  transit: '交通改善',
+  library: '海岸圖書館',
+  eco: '環境保護'
+};
+
+export const POLICY_EFFECT_LABELS = {
+  park: '🌸 公園改善：公園綻放花叢、操場競速完成額外 +1 徽章',
+  festival: '🏮 島嶼節慶：夜晚燈串提前點亮、許願池每次 +2 徽章',
+  cafe: '🥐 咖啡館擴建：咖啡館與麵包店每日可免費領取 2 次點心',
+  transit: '🚌 交通改善：島嶼道路步行速度提升（108 → 126）',
+  library: '📚 海岸圖書館：市政廳 3F／書香木屋書架每日可借閱特藏 +1 徽章',
+  eco: '🌿 環境保護：碼頭釣魚幸運提升、沙灘尋寶貝殼增至 7 顆'
+};
+
+export function activeMayorPolicies(state) {
+  const raw = state?.election?.mayorPolicies;
+  if (Array.isArray(raw) && raw.length) return raw;
+  return MAYOR_POLICY_FALLBACK;
+}
+
+export function hasMayorPolicy(state, policyId) {
+  return activeMayorPolicies(state).includes(policyId);
+}
+
+export function ongoingCampaignNotice(state) {
+  const day = state?.ongoingElectionDay ?? 0;
+  if (day === 1) return '📣 島長選戰第 1 天進行中：居民們正在公園討論花壇與休憩座椅的改善方向。';
+  if (day === 2) return '📣 島長選戰第 2 天進行中：候選人正在海岸邊熱烈交流島嶼建設與政見重點。';
+  if (day >= 3) return '📣 島長選戰投票前夕：廣場與市政廳前聚集了許多期待投票的小熊居民！';
+  return null;
+}
+
+export function hallNoticeLines(baseText, state) {
+  const el = state?.election;
+  const lines = [baseText];
+  const ongoing = ongoingCampaignNotice(state);
+  if (ongoing) lines.push(ongoing);
+  if (!el) {
+    lines.push('🏛️ 市政選舉公告：現任第一屆島長「胖胖」服務中，隨時可參加「🗳️ 島長選戰」角逐下一任島長！');
+  } else {
+    const summary = el.standings?.length
+      ? '（得票一覽：' + el.standings.map(s => s.name + ' ' + s.votes + '票 ' + s.rate + '%').join('・') + '）'
+      : '';
+    lines.push(
+      '🗳️ 第 ' + el.term + ' 屆小熊島長選舉結果公告：恭喜「' + el.mayorName + '」以 ' + el.winnerVotes + ' 票（得票率 ' + el.winnerRate + '%、平均支持度 ' + el.avgSupport + '%）當選現任島長！' + summary
+    );
+  }
+  const effects = activeMayorPolicies(state).map(id => POLICY_EFFECT_LABELS[id]).filter(Boolean);
+  if (effects.length) {
+    lines.push('📜 現任島長施政亮點：' + effects.join(' ／ '));
+  }
+  const history = Array.isArray(state?.electionHistory) ? state.electionHistory : [];
+  if (history.length > 0) {
+    const recent = history.slice(-3).reverse().map(
+      h => '第' + h.term + '屆「' + h.mayorName + '」(' + h.winnerRate + '%)'
+    ).join('、');
+    lines.push('🗂️ 歷屆島長紀錄（共 ' + history.length + ' 屆）：' + recent);
+  }
+  const todayEv = dailyEventForDay(state?.day ?? 1, state);
+  if (todayEv && !todayEv.resolved) {
+    lines.push('✨ 今日島嶼日常小插曲（自由參與）：' + todayEv.title + ' — ' + todayEv.hint);
+  }
+  return lines;
+}
+
+export const ARTISAN_TREATS = [
+  { id: 'honey-croissant', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '特濃蜂蜜可頌', bonusHearts: 2, text: '金黃酥脆、刷上島上花蜜的現烤可頌，咬下去還會掉酥皮！送給小熊能直接升溫雙倍好感。' }
+];
+
+export function dailyTreatForShop(shopId, day = 1) {
+  const list = SHOP_TREATS.filter(t => t.shop === shopId);
+  if (!list.length) return null;
+  return list[(Math.max(1, day) - 1) % list.length];
+}
+
+export function treatById(id) {
+  return SHOP_TREATS.find(t => t.id === id) ?? ARTISAN_TREATS.find(t => t.id === id) ?? null;
+}
+
+export function dailyWishForBear(bearId, day = 1) {
+  const offset = bearId === 'bear-01' ? 0 : bearId === 'bear-02' ? 1 : bearId === 'bear-03' ? 2 : bearId === 'bear-04' ? 3 : 4;
+  return SHOP_TREATS[(Math.max(1, day) - 1 + offset) % SHOP_TREATS.length];
+}
+
+export function giftReaction(bear, treat, isWish, level, unlockedKeepsake) {
+  const lines = [];
+  if (isWish) {
+    lines.push('哇！！這正好是我今天最想吃的 ' + treat.icon + ' ' + treat.name + '！你怎麼知道我的心願～');
+  } else {
+    lines.push('謝謝你的 ' + treat.icon + ' ' + treat.name + '！聞起來好香喔，我會好好享用的 ✿');
+  }
+  if (unlockedKeepsake) {
+    lines.push('和你在一起的每一天都好開心！這份 ' + unlockedKeepsake.icon + '「' + unlockedKeepsake.name + '」送給你作紀念，已經放進你的手札囉！');
+  } else {
+    const hearts = '♥'.repeat(level) + '♡'.repeat(Math.max(0, 5 - level));
+    lines.push('和 ' + bear.name + ' 的好感度提升了！目前友誼：' + hearts);
+  }
+  return lines;
+}
+
+export function residentSchedule(state) {
+  const minutes = state.minutes ?? 495;
+  const night = minutes >= 1200 || minutes < 360;
+  const rain = state.weather === 'rain';
+  if (rain) return { speed: 24, segmentSeconds: 8.5, pauseSeconds: 4.8 };
+  if (night) return { speed: 26, segmentSeconds: 8.0, pauseSeconds: 4.5 };
+  return { speed: 42, segmentSeconds: 6.0, pauseSeconds: 2.4 };
+}
+
+export const FOUNTAIN_FORTUNES = [
+  { id: 'fishing', label: '大吉・海風豐收籤', tip: '海神眷顧著木棧道！今日在南岸碼頭釣到大魚與稀有漂流瓶的機率提升了。' },
+  { id: 'baking', label: '大吉・金黃麥香籤', tip: '爐火特別溫柔的一天！去晨光麵包店烤一份特級可頌送給小熊吧。' },
+  { id: 'friendship', label: '吉・暖心茶話籤', tip: '小熊們今天心情特別好，帶著手作點心拜訪朋友會收到滿滿笑容喔！' },
+  { id: 'explore', label: '吉・環島漫步籤', tip: '陽光灑在環島步道上，今天很適合帶明信片相機拍下喜歡的角落。' }
+];

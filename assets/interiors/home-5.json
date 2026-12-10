@@ -192,6 +192,131 @@
         192
       ],
       "kind": "sleep",
+      "bed": {
+        "anchor": [
+          825,
+          140
+        ],
+        "width": 145,
+        "quiltTone": [
+          55,
+          16,
+          -24
+        ],
+        "pillow": [
+          786,
+          134
+        ],
+        "headWidth": 39,
+        "bodyAngle": -4,
+        "sleepTint": "rgba(238, 174, 130, 0.16)",
+        "cover": [
+          [
+            622,
+            111
+          ],
+          [
+            653,
+            105
+          ],
+          [
+            738,
+            112
+          ],
+          [
+            754,
+            112
+          ],
+          [
+            765,
+            116
+          ],
+          [
+            768,
+            122
+          ],
+          [
+            771,
+            128
+          ],
+          [
+            778,
+            137
+          ],
+          [
+            792,
+            151
+          ],
+          [
+            762,
+            156
+          ],
+          [
+            718,
+            165
+          ],
+          [
+            647,
+            173
+          ],
+          [
+            638,
+            152
+          ]
+        ],
+        "coverDrape": [
+          692,
+          766,
+          6
+        ],
+        "overlays": {
+          "bear-01": {
+            "image": "assets/interiors/sleep-2d-home-5-bear-01.webp",
+            "box": [
+              1104,
+              162,
+              622,
+              350
+            ]
+          },
+          "bear-02": {
+            "image": "assets/interiors/sleep-2d-home-5-bear-02.webp",
+            "box": [
+              1104,
+              162,
+              622,
+              350
+            ]
+          },
+          "bear-03": {
+            "image": "assets/interiors/sleep-2d-home-5-bear-03.webp",
+            "box": [
+              1104,
+              162,
+              622,
+              350
+            ]
+          },
+          "bear-04": {
+            "image": "assets/interiors/sleep-2d-home-5-bear-04.webp",
+            "box": [
+              1104,
+              162,
+              622,
+              350
+            ]
+          },
+          "bear-05": {
+            "image": "assets/interiors/sleep-2d-home-5-bear-05.webp",
+            "box": [
+              1104,
+              162,
+              622,
+              350
+            ]
+          }
+        }
+      },
       "text": "這床被子由許多舊布拼成。靠近窗的那一塊，原先是一件曬得褪色的圍裙。"
     },
     {

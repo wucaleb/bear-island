@@ -210,6 +210,115 @@
         187
       ],
       "kind": "sleep",
+      "bed": {
+        "anchor": [
+          840,
+          139
+        ],
+        "width": 148,
+        "quiltTone": [
+          58,
+          10,
+          -38
+        ],
+        "pillow": [
+          792,
+          137
+        ],
+        "headWidth": 41,
+        "bodyAngle": -3,
+        "sleepTint": "rgba(196, 132, 82, 0.19)",
+        "cover": [
+          [
+            684,
+            123
+          ],
+          [
+            723,
+            114
+          ],
+          [
+            770,
+            117
+          ],
+          [
+            777,
+            124
+          ],
+          [
+            778,
+            137
+          ],
+          [
+            780,
+            163
+          ],
+          [
+            764,
+            165
+          ],
+          [
+            732,
+            155
+          ],
+          [
+            688,
+            139
+          ]
+        ],
+        "coverDrape": [
+          706,
+          774,
+          6
+        ],
+        "overlays": {
+          "bear-01": {
+            "image": "assets/interiors/sleep-2d-home-4-bear-01.webp",
+            "box": [
+              1214,
+              185,
+              546,
+              307
+            ]
+          },
+          "bear-02": {
+            "image": "assets/interiors/sleep-2d-home-4-bear-02.webp",
+            "box": [
+              1214,
+              185,
+              546,
+              307
+            ]
+          },
+          "bear-03": {
+            "image": "assets/interiors/sleep-2d-home-4-bear-03.webp",
+            "box": [
+              1214,
+              185,
+              546,
+              307
+            ]
+          },
+          "bear-04": {
+            "image": "assets/interiors/sleep-2d-home-4-bear-04.webp",
+            "box": [
+              1214,
+              185,
+              546,
+              307
+            ]
+          },
+          "bear-05": {
+            "image": "assets/interiors/sleep-2d-home-4-bear-05.webp",
+            "box": [
+              1214,
+              185,
+              546,
+              307
+            ]
+          }
+        }
+      },
       "text": "日床旁還夾著一張書籤。毛毯的顏色和壁爐的火光一樣暖。"
     },
     {
@@ -219,7 +328,10 @@
         219,
         187
       ],
-      "seat": [218, 141],
+      "seat": [
+        218,
+        141
+      ],
       "seatView": "front",
       "kind": "rest",
       "text": "琥珀色燈罩照著扶手。椅邊那本書，讀到一半就被海風吹翻了一頁。"

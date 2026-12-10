@@ -136,6 +136,106 @@
         197
       ],
       "kind": "sleep",
+      "bed": {
+        "anchor": [
+          817,
+          144
+        ],
+        "width": 151,
+        "pillow": [
+          786,
+          142
+        ],
+        "headWidth": 40,
+        "bodyAngle": -3,
+        "sleepTint": "rgba(155, 192, 226, 0.14)",
+        "cover": [
+          [
+            624,
+            123
+          ],
+          [
+            748,
+            122
+          ],
+          [
+            766,
+            125
+          ],
+          [
+            772,
+            130
+          ],
+          [
+            777,
+            138
+          ],
+          [
+            784,
+            145
+          ],
+          [
+            775,
+            148
+          ],
+          [
+            625,
+            147
+          ]
+        ],
+        "coverDrape": [
+          692,
+          774,
+          5
+        ],
+        "overlays": {
+          "bear-01": {
+            "image": "assets/interiors/sleep-2d-home-2-bear-01.webp",
+            "box": [
+              1125,
+              168,
+              567,
+              319
+            ]
+          },
+          "bear-02": {
+            "image": "assets/interiors/sleep-2d-home-2-bear-02.webp",
+            "box": [
+              1125,
+              168,
+              567,
+              319
+            ]
+          },
+          "bear-03": {
+            "image": "assets/interiors/sleep-2d-home-2-bear-03.webp",
+            "box": [
+              1125,
+              168,
+              567,
+              319
+            ]
+          },
+          "bear-04": {
+            "image": "assets/interiors/sleep-2d-home-2-bear-04.webp",
+            "box": [
+              1125,
+              168,
+              567,
+              319
+            ]
+          },
+          "bear-05": {
+            "image": "assets/interiors/sleep-2d-home-2-bear-05.webp",
+            "box": [
+              1125,
+              168,
+              567,
+              319
+            ]
+          }
+        }
+      },
       "text": "圓窗旁的日床很深。把海軍藍條紋被拉到下巴，就能伴著海聲睡著。"
     },
     {
@@ -145,10 +245,35 @@
         329,
         185
       ],
-      "seat": [329, 126],
+      "seat": [
+        329,
+        126
+      ],
       "seatView": "front",
       "kind": "rest",
-      "text": "從寬窗往外看，浪花會沿著礁岩一層一層散開。"
+      "text": "從寬窗往外看，浪花會沿著礁岩一層一層散開。",
+      "seats": [
+        {
+          "point": [
+            298,
+            185
+          ],
+          "seat": [
+            298,
+            126
+          ]
+        },
+        {
+          "point": [
+            360,
+            185
+          ],
+          "seat": [
+            360,
+            126
+          ]
+        }
+      ]
     },
     {
       "name": "漂木架上的帆船",

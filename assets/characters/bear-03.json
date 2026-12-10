@@ -9,6 +9,7 @@
     0.5,
     0.928125
   ],
+  "sleepIllustration": "assets/characters/bear-03-sleep-coastal-fur.webp",
   "seatIllustrations": {
     "front": "assets/characters/bear-03-seat-front.webp",
     "frontLeft": "assets/characters/bear-03-seat-beach.webp"

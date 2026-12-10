@@ -1,7 +1,26 @@
 .DS_Store
 __pycache__/
 *.pyc
+*.pyo
 node_modules/
 *.log
 bear-island-offline.html
 bear-island-dev-offline.html
+
+# 敏感資料 — 絕對不要進 Git
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+*credentials.json
+credentials*.json
+*secrets.json
+secrets*.json
+*.token
+*.secret
+config.local.*

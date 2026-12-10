@@ -27,7 +27,7 @@ for file in sorted((root / "assets").rglob("*")):
     elif file.suffix.lower() in {".webp", ".png", ".jpg", ".jpeg"}:
         assets[relative] = make_data_url(file)
 
-units = ["collision.mjs", "movement.mjs", "walking-art.js", "controls.js", "environment.js", "scenery.js", "interface.js", "save.js", "audio.js", "main.js"]
+units = ["collision.mjs", "movement.mjs", "walking-art.js", "controls.js", "environment.js", "scenery.js", "activities.js", "election.js", "election-ui.js", "multiplayer.js", "interface.js", "save.js", "audio.js", "main.js"]
 segments = []
 for unit in units:
     code = re.sub(r"^import .*?;\n", "", read(f"src/{unit}"), flags=re.M)

@@ -106,5 +106,32 @@
     "playable": true,
     "sprite": "assets/characters/bear-04.json",
     "portrait": "assets/characters/bear-04-portrait.webp"
+  },
+  {
+    "id": "bear-05",
+    "name": "zion",
+    "personality": "小小冒險家（胖胖的三分之二高）",
+    "home": "home-2",
+    "activity": [
+      [
+        412,
+        376
+      ],
+      [
+        428,
+        392
+      ],
+      [
+        406,
+        398
+      ]
+    ],
+    "dialogue": [
+      "嗨嗨！我是小小的 zion，別看我個子只有大家一半，我可是很有活力的喔！",
+      "從這裡仰望中央廣場的噴泉覺得超級壯觀呢，要一起散步嗎？"
+    ],
+    "playable": true,
+    "sprite": "assets/characters/bear-05.json",
+    "portrait": "assets/characters/bear-05-portrait.webp"
   }
 ]

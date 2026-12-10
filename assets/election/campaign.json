@@ -1,0 +1,221 @@
+{
+  "title": "小熊島選戰：誰是下一任島長？",
+  "host": {
+    "name": "第一屆市長 · 胖胖",
+    "portrait": "assets/characters/bear-02-portrait.webp",
+    "intro": "大家好！我是現任島長胖胖。為了讓小熊島變得更加溫暖熱鬧，接下來三天請候選人用政見與行動贏得六位島民的心吧！"
+  },
+  "totalDays": 3,
+  "policies": [
+    { "id": "park", "icon": "🌳", "name": "增加島上的公園與綠地", "desc": "擴建環島公園花圃與樹蔭長椅，讓散步與野餐更愜意。" },
+    { "id": "library", "icon": "📚", "name": "建設小熊海岸圖書館", "desc": "在海風吹拂的木屋旁蓋一座繪本圖書館，雨天也能安靜閱讀。" },
+    { "id": "transit", "icon": "🚌", "name": "改善環島接駁車與渡輪", "desc": "增加南岸碼頭與商店街的可愛小巴士班次，出門更省力。" },
+    { "id": "festival", "icon": "🏮", "name": "舉辦更多季節市集與節慶", "desc": "每月在中央廣場舉辦花火市集與點心慶典，讓大家聚在一起。" },
+    { "id": "cafe", "icon": "☕", "name": "擴建海濱咖啡廳與麵包坊", "desc": "增加海景座位與磚窯新口味，讓整條商店街飄滿烘焙香。" },
+    { "id": "eco", "icon": "🌊", "name": "守護潮汐海灣與海灘清潔", "desc": "維護貝殼沙灘生態與低光害海岸線，保護海鷗與潮間帶小貝殼。" }
+  ],
+  "candidates": [
+    {
+      "id": "bear-01",
+      "name": "小濤",
+      "portrait": "assets/characters/bear-01-portrait.webp",
+      "personality": "熱情行動派・最愛逛商店街與舉辦大家聚在一起的熱鬧活動",
+      "slogan": "讓小熊島每一天都像溫暖的假日市集！",
+      "victoryLine": "太棒了！我馬上請大家去咖啡廳領慶祝點心，一起籌辦第一場島民同樂會！",
+      "policies": ["festival", "cafe", "transit"],
+      "initialSupport": 34
+    },
+    {
+      "id": "bear-03",
+      "name": "紅毛熊美美",
+      "portrait": "assets/characters/bear-03-portrait.webp",
+      "personality": "細心自然派・珍視海灣生態、花朵步道與圖書館的寧靜角落",
+      "slogan": "把海岸花海與書香留給未來的每一隻小熊。",
+      "victoryLine": "謝謝大家的信任！明天清晨我會先去海邊與公園巡禮，種下第一批四季花苗。",
+      "policies": ["park", "eco", "library"],
+      "initialSupport": 33
+    },
+    {
+      "id": "bear-04",
+      "name": "哈瑞寶小熊",
+      "portrait": "assets/characters/bear-04-portrait.webp",
+      "personality": "書卷溫暖派・雖然有點害羞，但最懂得照顧早起通勤與安靜喝茶的鄰居",
+      "slogan": "有一杯熱茶、一本好書、和一條好走的路就夠幸福了。",
+      "victoryLine": "真、真的嗎？我竟然當選了……我一定會把圖書館和大家的小路照顧得舒舒服服的！",
+      "policies": ["library", "cafe", "transit"],
+      "initialSupport": 33
+    }
+  ],
+  "villagers": [
+    {
+      "id": "baker",
+      "name": "可頌師傅",
+      "role": "晨光麵包店職人",
+      "portrait": "assets/election/villager-baker.webp",
+      "personality": "務實早起，喜歡剛出爐的香味與方便的進貨交通，覺得太吵的派對會影響早睡。",
+      "likes": ["cafe", "transit"],
+      "dislikes": ["festival"],
+      "initialSupports": { "bear-01": 46, "bear-03": 36, "bear-04": 48 },
+      "dialogues": {
+        "happy": "只要能把晨光街的烘焙香留住，我絕對舉雙手贊成！",
+        "neutral": "麵包窯的火不能急，政治也一樣，做實事最要緊。",
+        "unhappy": "廣場整晚叮叮咚咚的話，我凌晨四點要怎麼揉麵糰啦…"
+      }
+    },
+    {
+      "id": "sailor",
+      "name": "貝殼阿海",
+      "role": "南岸碼頭船夫",
+      "portrait": "assets/election/villager-sailor.webp",
+      "personality": "海派直爽，最關心港口渡輪班次與乾淨的貝殼沙灘，不愛整天待在咖啡廳。",
+      "likes": ["eco", "transit"],
+      "dislikes": ["cafe"],
+      "initialSupports": { "bear-01": 38, "bear-03": 46, "bear-04": 40 },
+      "dialogues": {
+        "happy": "海風吹起來多清爽！照顧大海和碼頭的候選人最合我胃口。",
+        "neutral": "渡輪穩不穩、海灘乾不乾淨，漁夫一眼就看得出來。",
+        "unhappy": "光蓋滿咖啡廳的話，海邊的貝殼可是會悄悄搬家的喔。"
+      }
+    },
+    {
+      "id": "grandma",
+      "name": "木紋奶奶",
+      "role": "拼布木屋工藝家",
+      "portrait": "assets/election/villager-grandma.webp",
+      "personality": "溫和愛講故事，希望孫輩有書念、過節大家聚在一起，卻怕大巴士噪音。",
+      "likes": ["library", "festival"],
+      "dislikes": ["transit"],
+      "initialSupports": { "bear-01": 44, "bear-03": 42, "bear-04": 44 },
+      "dialogues": {
+        "happy": "能一邊看書一邊準備過節，這座小島就更有家的味道了。",
+        "neutral": "慢一點走沒關係，奶奶最看重誰是真的有耐心聽大家說話。",
+        "unhappy": "哎呀，巴士一直在木屋門口轉彎的話，午後針線活可會抖呢。"
+      }
+    },
+    {
+      "id": "gardener",
+      "name": "綠芽園丁",
+      "role": "花葉木屋照料人",
+      "portrait": "assets/election/villager-gardener.webp",
+      "personality": "細膩溫柔，在乎公園花圃與海灣植物生態，覺得過多商業店鋪太擁擠。",
+      "likes": ["park", "eco"],
+      "dislikes": ["cafe"],
+      "initialSupports": { "bear-01": 35, "bear-03": 49, "bear-04": 39 },
+      "dialogues": {
+        "happy": "花葉與海風最需要溫柔對待了，你的想法讓幼苗都開心起來啦！",
+        "neutral": "只要土地舒服，島上的四季就會自己開出漂亮的花。",
+        "unhappy": "店面一直蓋的話，小瓢蟲跟蒲公英都沒地方棲息了……"
+      }
+    },
+    {
+      "id": "barista",
+      "name": "奶泡小咪",
+      "role": "海濱咖啡廳常客",
+      "portrait": "assets/election/villager-barista.webp",
+      "personality": "活潑愛熱鬧，最愛市集音樂和喝下午茶，只嫌環保條例管太多玩不開。",
+      "likes": ["festival", "cafe"],
+      "dislikes": ["eco"],
+      "initialSupports": { "bear-01": 50, "bear-03": 36, "bear-04": 42 },
+      "dialogues": {
+        "happy": "讚耶！拿鐵配熱鬧市集簡直是小熊島的夢幻組合！",
+        "neutral": "嘿～讓我看看誰能把小熊島變得更有活力吧！",
+        "unhappy": "規範一大堆連拍照打光也要管的話，大家會放不開啦。"
+      }
+    },
+    {
+      "id": "keeper",
+      "name": "星燈守衛",
+      "role": "海角燈塔值班員",
+      "portrait": "assets/election/villager-keeper.webp",
+      "personality": "沈穩愛夜讀，喜歡安靜的圖書館與樹蔭公園，很受不了廣場夜市吵鬧。",
+      "likes": ["library", "park"],
+      "dislikes": ["festival"],
+      "initialSupports": { "bear-01": 34, "bear-03": 45, "bear-04": 49 },
+      "dialogues": {
+        "happy": "守完夜班能去安靜的圖書館與公園吹風，是我最期待的事。",
+        "neutral": "燈塔從高處看著小島，安靜可靠的人總會被大家看見。",
+        "unhappy": "太頻繁辦吵鬧慶典的話，連海面上的夜班都要被音樂震醒啦。"
+      }
+    }
+  ],
+  "activities": [
+    {
+      "id": "speech",
+      "icon": "📢",
+      "name": "舉辦政見發表會",
+      "summary": "選擇一項政見向全島宣講：喜歡該政見的島民大幅加分，但反對派也會記上一筆！",
+      "needsTarget": "policy"
+    },
+    {
+      "id": "cleanup",
+      "icon": "🧹",
+      "name": "整理島上的環境",
+      "summary": "帶頭打掃公園與海岸沙灘，自然派島民大好感，全島也有穩健正面評價。",
+      "needsTarget": null
+    },
+    {
+      "id": "tea",
+      "icon": "🍵",
+      "name": "舉辦居民茶會",
+      "summary": "備好溫熱點心邀請大家輕鬆聊天，溫和拉近多數島民距離並了解誰還在猶豫。",
+      "needsTarget": null
+    },
+    {
+      "id": "visit",
+      "icon": "🏡",
+      "name": "逐戶拜訪居民",
+      "summary": "挑選 1 位關鍵島民登門傾聽心聲，針對單一搖擺選票給予大幅強心針！",
+      "needsTarget": "villager"
+    },
+    {
+      "id": "market",
+      "icon": "🎪",
+      "name": "舉辦小熊市集",
+      "summary": "在廣場熱鬧擺攤宣傳政績！偏好熱鬧與商圈的島民很開心，偏好安靜者會小扣分。",
+      "needsTarget": null
+    }
+  ],
+  "policyEffects": {
+    "park": "公園盛開水彩花圃、操場完賽加贈徽章",
+    "library": "市政廳與書香木屋開放島長推薦讀物領徽章",
+    "transit": "環島石板步道移動提速 (108 → 126)",
+    "festival": "廣場節慶燈串增亮、許願噴泉徽章雙倍",
+    "cafe": "咖啡廳與麵包店每日免費點心領取增為 2 次",
+    "eco": "碼頭罕見魚種率提升、沙灘尋寶貝殼 +2 顆"
+  },
+  "events": [
+    {
+      "day": 1,
+      "icon": "🌳",
+      "title": "第 1 天焦點：公園改善聲浪",
+      "summary": "綠芽園丁與星燈守衛一早就在廣場聊起：大家希望環島公園能多添點花圃與樹蔭長椅。",
+      "policyTag": "park",
+      "choices": [
+        { "id": "embrace", "label": "點頭承諾重視公園綠地", "targetPolicies": ["park", "eco"], "boost": 3 },
+        { "id": "pitch", "label": "先分享自己的主打政見", "targetPolicies": "player", "boost": 2 }
+      ]
+    },
+    {
+      "day": 2,
+      "icon": "💬",
+      "title": "第 2 天焦點：政見路線交流",
+      "summary": "商店街旁正討論著「熱鬧市集節慶」和「安靜圖書館與便利交通」哪種方向最適合小熊島。",
+      "policyTag": "festival",
+      "choices": [
+        { "id": "lively", "label": "支持熱鬧商圈與節慶氣氛", "targetPolicies": ["festival", "cafe"], "boost": 3 },
+        { "id": "cozy", "label": "主打書香寧靜與便利交通", "targetPolicies": ["library", "transit"], "boost": 3 }
+      ]
+    },
+    {
+      "day": 3,
+      "icon": "🌅",
+      "title": "第 3 天焦點：選前最後的期待與疑慮",
+      "summary": "明天就是投票日！幾位還沒決定把票投給誰的島民，正站在廣場邊悄悄觀望你的最終表態。",
+      "policyTag": "eco",
+      "choices": [
+        { "id": "reassure", "label": "向猶豫中的島民誠懇致意", "targetPolicies": "swing", "boost": 4 },
+        { "id": "rally", "label": "堅定重申自己的核心政見", "targetPolicies": "player", "boost": 2 }
+      ]
+    }
+  ]
+}

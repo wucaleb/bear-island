@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {walkable} from '../src/collision.mjs';
+import {walkable, findPath} from '../src/collision.mjs';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -39,7 +39,7 @@ const topLevelRooms = rooms.filter(room => !room.parent);
 assert.equal(rooms.filter(room => room.kind !== 'outdoor').length,13);
 assert.deepEqual(rooms.filter(room => room.kind === 'outdoor').map(room => room.id).sort(),['beach','park']);
 assert.deepEqual(topLevelRooms.map(room => room.id).sort(),enterablePlaces.map(place => place.room).sort());
-assert.deepEqual(residents.map(r => r.id).sort(),['bear-01','bear-02','bear-03','bear-04']);
+assert.deepEqual(residents.map(r => r.id).sort(),['bear-01','bear-02','bear-03','bear-04','bear-05']);
 assert.ok(residents.every(r => r.playable));
 assert.equal(new Set(residents.map(r => r.id)).size,residents.length);
 assert.ok(walkable(map,...map.spawn));
@@ -68,6 +68,25 @@ for (const room of rooms) {
   const checkPoints = [...(room.exit ? [room.exit] : []),...room.interactions.map(item => item.point)];
   for (const point of checkPoints) {
     assert.ok(roomReachable(point),room.id + ' interaction ' + point);
+  }
+  for (const {kind,bed,point} of room.interactions.filter(item => item.bed)) {
+    assert.equal(kind,'sleep',room.id + ' bed belongs to a sleep interaction');
+    assert.ok(walkable(room,...point),room.id + ' sleeping approach remains walkable');
+    assert.ok(bed.anchor.length === 2 && bed.anchor.every((value,i) => value >= 0 && value <= room.size[i])
+      && bed.width > 0 && bed.width <= (bed.headSide === 'left' ? room.size[0]-bed.anchor[0] : bed.anchor[0]),
+      room.id + ' sleeping artwork fits the room');
+    if (bed.cover) {
+      const inRoom = point => point.length === 2 && point.every((value,i) => value >= 0 && value <= room.size[i]);
+      assert.ok(bed.cover.length >= 3 && bed.cover.every(inRoom),room.id + ' quilt crop fits the room');
+      assert.ok(inRoom(bed.pillow) && bed.headWidth > 0 && Number.isFinite(bed.bodyAngle ?? 0),
+        room.id + ' pillow anchor and angle are usable');
+      if (bed.coverDrape) {
+        const [left,right,rise] = bed.coverDrape;
+        const columns = bed.cover.map(([x]) => x);
+        assert.ok(Math.min(...columns) <= left && left < right && right <= Math.max(...columns)
+          && rise > 0 && rise < Math.min(...bed.cover.map(([,y]) => y)),room.id + ' quilt drape fits the crop');
+      }
+    }
   }
   for (const item of room.interactions.filter(i => i.kind === 'portal')) {
     const target = roomById.get(item.target);
@@ -101,6 +120,15 @@ for (const room of rooms) {
 for (const resident of residents) {
   const sprite = read(resident.sprite.slice('assets/'.length));
   assert.ok(fs.existsSync(new URL('../'+sprite.image,import.meta.url)),resident.id+' shared pose art');
+  if (sprite.sleepIllustration) {
+    assert.ok(fs.existsSync(new URL('../'+sprite.sleepIllustration,import.meta.url)),resident.id+' sleeping pose art');
+  }
+  if (sprite.sleepBody) {
+    const {image,pillowOrigin,headWidth} = sprite.sleepBody;
+    assert.ok(fs.existsSync(new URL('../'+image,import.meta.url)),resident.id+' full-body sleeping pose art');
+    assert.ok(pillowOrigin.length === 2 && pillowOrigin.every(value => value >= 0 && value <= 1)
+      && headWidth > 0,resident.id+' full-body sleeping pose anchor');
+  }
   if (sprite.seatOriginalAbove !== undefined) {
     assert.ok(Number.isInteger(sprite.seatOriginalAbove) && sprite.seatOriginalAbove >= 0
       && sprite.seatOriginalAbove+16 < sprite.frameHeight,resident.id+' original head cutoff is inside the frame');
@@ -125,4 +153,29 @@ for (const road of park.roads) {
 assert.equal(walkable(map,430,239),false);
 assert.equal(walkable(map,430,531),true);
 assert.equal(walkable(map,430,550),false);
+
+// Building full-footprint collision guards (roof + wall interior must stay unwalkable)
+for (const [id, pt] of [
+  ['hall-roof', [432, 165]], ['hall-wall', [432, 210]],
+  ['bakery-body', [598, 240]], ['grocer-body', [714, 285]], ['cafe-body', [618, 355]],
+  ['lighthouse-tower', [744, 65]], ['home-body', [145, 240]],
+  ['home-2-body', [213, 238]], ['home-3-body', [278, 238]],
+  ['home-4-body', [179, 290]], ['home-5-body', [253, 292]]
+]) {
+  assert.equal(walkable(map, ...pt), false, id + ' must block walking');
+}
+
+// A* detour routing from plaza to every building entrance & back path
+for (const target of [
+  ...topLevelRooms.map(r => r.outdoor),
+  [431, 108], [435, 530], [650, 443], [231, 438]
+]) {
+  const path = findPath(map, [431, 306], target);
+  assert.ok(path.length >= 1, 'A* path exists to ' + target);
+  let cur = [431, 306];
+  for (const pt of path) {
+    assert.ok(clearSegment(map, cur, pt), 'A* segment clear from ' + cur + ' to ' + pt);
+    cur = pt;
+  }
+}
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, building/pier collision and '+(route.length-1)+' marathon sections passed.');

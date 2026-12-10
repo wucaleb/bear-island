@@ -170,6 +170,128 @@
         188
       ],
       "kind": "sleep",
+      "bed": {
+        "anchor": [
+          105,
+          144
+        ],
+        "width": 145,
+        "headSide": "left",
+        "quiltTone": [
+          57,
+          29,
+          -28
+        ],
+        "pillow": [
+          146,
+          141
+        ],
+        "headWidth": 38,
+        "bodyAngle": -2,
+        "sleepTint": "rgba(246, 212, 132, 0.14)",
+        "cover": [
+          [
+            158,
+            133
+          ],
+          [
+            176,
+            131
+          ],
+          [
+            204,
+            129
+          ],
+          [
+            245,
+            127
+          ],
+          [
+            263,
+            130
+          ],
+          [
+            266,
+            150
+          ],
+          [
+            174,
+            155
+          ],
+          [
+            156,
+            163
+          ],
+          [
+            136,
+            173
+          ],
+          [
+            129,
+            169
+          ],
+          [
+            135,
+            144
+          ],
+          [
+            146,
+            136
+          ]
+        ],
+        "coverDrape": [
+          166,
+          245,
+          7
+        ],
+        "overlays": {
+          "bear-01": {
+            "image": "assets/interiors/sleep-2d-home-3-bear-01.webp",
+            "box": [
+              101,
+              217,
+              524,
+              295
+            ]
+          },
+          "bear-03": {
+            "image": "assets/interiors/sleep-2d-home-3-bear-03.webp",
+            "box": [
+              101,
+              217,
+              524,
+              295
+            ]
+          },
+          "bear-02": {
+            "image": "assets/interiors/sleep-2d-home-3-bear-02.webp",
+            "box": [
+              101,
+              217,
+              524,
+              295
+            ]
+          },
+          "bear-04": {
+            "image": "assets/interiors/sleep-2d-home-3-bear-04.webp",
+            "box": [
+              101,
+              217,
+              524,
+              295
+            ]
+          },
+          "bear-05": {
+            "image": "assets/interiors/sleep-2d-home-3-bear-05.webp",
+            "box": [
+              101,
+              217,
+              524,
+              295
+            ]
+          }
+        }
+      },
       "text": "杏色床罩曬得暖暖的。玻璃屋的清晨，總是比別處更早亮起來。"
     },
     {
