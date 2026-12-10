@@ -320,6 +320,7 @@ async function start() {
             changed = true;
           }
           if (changed) {
+            this.syncResidentVisibility();
             if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
             if (!isInitial && world.by) this.ui?.notify(world.by + ' 同步了島上的天氣與時段 ✿');
           }
