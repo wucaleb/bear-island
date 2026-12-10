@@ -122,29 +122,151 @@ const pairGreetings = {
   }
 };
 
-const weatherLines = {
+export const weatherLines = {
   rain: {
-    'bear-01': '下雨天的島上有點涼，幸好我戴了草莓毛帽！待會兒想躲進咖啡廳聽雨聲。',
-    'bear-02': '雨滴打在屋簷上的聲音很療癒呢，不過別淋太久，記得進屋暖暖身子。',
-    'bear-03': '花草們喝飽雨水一定很開心！但我的毛快濕透了，晚點回玻璃房躲雨吧。',
-    'bear-04': '下雨時海霧會飄進廣場……躲在書房聽雨聲看書，其實很舒服喔。',
-    'bear-05': '下雨的水窪對小小的我來說簡直像迷你游泳池！要小心踩過去才行！'
+    'bear-01': {
+      lines: [
+        '下雨天的島上有點涼，幸好我戴了草莓毛帽！待會兒想躲進咖啡廳聽雨聲。',
+        '雨點啪嗒啪嗒地打在木屋上，今天就先不衝操場，慢慢散步吧。'
+      ],
+      indoors: '外頭還在下雨呢，屋子裡暖呼呼的，正好躲雨歇歇腳！',
+      night: '雨夜路燈把水窪照得一閃一閃的，等雨小一點就準備睡覺囉。'
+    },
+    'bear-02': {
+      lines: [
+        '雨滴打在屋簷上的聲音很療癒呢，不過別淋太久，記得進屋暖暖身子。',
+        '下雨天的海面飄著一層細霧，適合泡杯熱茶聽雨滴慢慢落下來。'
+      ],
+      indoors: '待在室內聽窗外雨聲最放鬆了，你要不要也坐下來休息一下？',
+      night: '夜晚的雨聲配著屋裡微黃的燈光，連海浪聽起來都溫柔許多。'
+    },
+    'bear-03': {
+      lines: [
+        '花草們喝飽雨水一定很開心！但我的毛快濕透了，晚點回玻璃房躲雨吧。',
+        '雨天讓葉片變得翠綠發亮，花圃裡的小花正忙著喝水呢。'
+      ],
+      indoors: '聽著屋簷滴落的雨聲看著溫室小花，雨天也很有詩意對吧？',
+      night: '夜裡的花房只剩暖暖燈光和雨滴聲，花瓣睡得特別安穩。'
+    },
+    'bear-04': {
+      lines: [
+        '下雨時海霧會飄進廣場……躲在書房聽雨聲看書，其實很舒服喔。',
+        '潮濕的空氣讓紙頁沙沙響，這種安靜的雨天很適合整理筆記。'
+      ],
+      indoors: '窗外下著雨、屋裡安安靜靜的，正是看半本好書的好時候。',
+      night: '雨夜的海霧特別安靜，點一盞小燈翻書最療癒了。'
+    },
+    'bear-05': {
+      lines: [
+        '下雨的水窪對小小的我來說簡直像迷你游泳池！要小心踩過去才行！',
+        '雨滴答滴答打在地面上比我跳起來還要響，好像在開小小音樂會！'
+      ],
+      indoors: '在屋裡看窗外雨點一直跳呀跳的，連小毯子都覺得變得更蓬鬆了！',
+      night: '下雨的晚上縮在溫暖屋裡最安心了，雨聲就像搖籃曲一樣。'
+    }
   },
   cloudy: {
-    'bear-01': '多雲的天氣不曬也不熱，最適合從中央廣場一口氣跑去操場或沙灘！',
-    'bear-02': '海上的雲慢慢飄過去，這種微涼的風吹起來讓人好想在長椅上打個盹。',
-    'bear-03': '雲層把陽光揉得好柔和，今天拍起來整座島都像水彩畫一樣。',
-    'bear-04': '沒有刺眼的太陽，靜靜坐在港口候船室看海也很愜意呢。',
-    'bear-05': '多雲的風輕輕吹過我的耳朵毛絨絨的好舒服，今天我要跑快一點追上大家！'
+    'bear-01': {
+      lines: [
+        '多雲的天氣不曬也不熱，最適合從中央廣場一口氣跑去操場或沙灘！',
+        '雲層厚厚的，海風吹過來特別涼爽，感覺今天跑起來不會累呢。'
+      ],
+      indoors: '陰天微涼的天氣很適合先吃點熱點心，等等再出門逛整座島！',
+      night: '雲把月亮遮住了一半，不過島上的路燈把步道照得很清楚喔。'
+    },
+    'bear-02': {
+      lines: [
+        '海上的雲慢慢飄過去，這種微涼的風吹起來讓人好想在長椅上打個盹。',
+        '多雲的早上空氣好柔和，從碼頭散步到麵包店剛剛好。'
+      ],
+      indoors: '微陰的天氣屋裡剛剛好不冷也不熱，坐著發呆一下也很愜意。',
+      night: '晚上雲層厚厚的沒有星光，早點回木屋蓋被子也不錯喔。'
+    },
+    'bear-03': {
+      lines: [
+        '雲層把陽光揉得好柔和，今天拍起來整座島都像水彩畫一樣。',
+        '陰天雖然沒有刺眼陽光，花瓣的粉紅色反而顯得更溫柔呢。'
+      ],
+      indoors: '就算天色陰陰的，花房裡柔柔的漫射光也把花盆照得好漂亮。',
+      night: '多雲的夜裡偶爾會有海風拂過窗邊，花草都輕輕搖起來了。'
+    },
+    'bear-04': {
+      lines: [
+        '沒有刺眼的太陽，靜靜坐在港口候船室看海也很愜意呢。',
+        '厚雲底下的海面變成灰藍色，看著浪花慢慢拍岸讓人很安心。'
+      ],
+      indoors: '陰天室內柔和的光線剛好不會反光，很適合靜靜閱讀。',
+      night: '安靜的陰天夜晚，只聽得到遠處海浪低低地拍著防波堤。'
+    },
+    'bear-05': {
+      lines: [
+        '多雲的風輕輕吹過我的耳朵毛絨絨的好舒服，今天我要跑快一點追上大家！',
+        '雲朵一朵一朵像棉花糖一樣飄過去，好想伸小手摸摸看喔！'
+      ],
+      indoors: '涼涼的多雲天氣躲在屋裡滾來滾去，毛毛暖暖的最棒了！',
+      night: '雲朵把夜空蓋上棉被了，我也要準備鑽進被窩囉！'
+    }
   },
   sunny: {
-    'bear-01': '大晴天就是要到處探險！聽說退潮後的貝殼沙灘常會出現亮晶晶的小東西喔。',
-    'bear-02': '今天陽光把木棧道曬得暖呼呼的，沿著環島步道慢慢走一圈一定很棒。',
-    'bear-03': '好棒的晴天！東邊的沙灘和西邊的花圃都在發亮，真不知道先去哪裡好。',
-    'bear-04': '陽光灑在廣場噴泉上亮晶晶的……看著心情都變輕盈了。',
-    'bear-05': '大晴天在陽光下滾來滾去最棒了！連撿到的貝殼都比我的小手掌還閃亮喔！'
+    'bear-01': {
+      lines: [
+        '大晴天就是要到處探險！聽說退潮後的貝殼沙灘常會出現亮晶晶的小東西喔。',
+        '陽光超棒的！今天操場跑道一定曬得暖暖的，要不要一起去衝幾圈？'
+      ],
+      indoors: '外面太陽好大呢！進屋乘涼喝口飲料，休息夠了再繼續去探險。',
+      night: '晴朗夜晚的星空一定超清楚，明天一早又能迎接大太陽囉！'
+    },
+    'bear-02': {
+      lines: [
+        '今天陽光把木棧道曬得暖呼呼的，沿著環島步道慢慢走一圈一定很棒。',
+        '好天氣時海水藍得像寶石一樣，坐在海邊看一整天也不會膩。'
+      ],
+      indoors: '雖然外面豔陽高照，待在屋裡吹吹窗邊進來的晴朗海風也很舒服。',
+      night: '晴天的夜晚海面會映著點點月光，散完步剛好準備休息。'
+    },
+    'bear-03': {
+      lines: [
+        '好棒的晴天！東邊的沙灘和西邊的花圃都在發亮，真不知道先去哪裡好。',
+        '被陽光曬過的花朵都會散發甜甜的香氣，今天明信片一定超好拍！'
+      ],
+      indoors: '陽光透過窗戶照進來，連桌上的花瓣邊緣都在閃閃發光呢。',
+      night: '晴夜的微風帶著白天留下的溫暖花香，整座島都好溫柔。'
+    },
+    'bear-04': {
+      lines: [
+        '陽光灑在廣場噴泉上亮晶晶的……看著心情都變輕盈了。',
+        '晴朗的天空清澈得像剛擦過的玻璃窗，偶爾出來曬曬太陽真好。'
+      ],
+      indoors: '外頭日頭正暖，屋簷下的陰影和木桌反而帶著剛剛好的涼意。',
+      night: '晴朗的夜空沒有半片烏雲，連遠處燈塔的光都顯得特別清晰。'
+    },
+    'bear-05': {
+      lines: [
+        '大晴天在陽光下滾來滾去最棒了！連撿到的貝殼都比我的小手掌還閃亮喔！',
+        '晴天的影子小小短短的好可愛，我踩著自己的影子一直往前跳！'
+      ],
+      indoors: '外面太陽好溫暖，待在屋裡小窗邊曬一曬毛毛也很幸福耶！',
+      night: '大晴天的晚上抬頭能看見好多好多星星，每一顆都在眨眼睛！'
+    }
   }
 };
+
+export function pickWeatherLine(bearId, state, period = 'day') {
+  const weather = state?.weather;
+  const entry = weather && Object.hasOwn(weatherLines, weather) ? weatherLines[weather]?.[bearId] : null;
+  if (!entry) return null;
+  if (typeof entry === 'string') return entry;
+  const baseLines = Array.isArray(entry) ? entry : (Array.isArray(entry.lines) ? entry.lines : []);
+  const choices = [...baseLines];
+  const isIndoors = residentLocationFor(bearId, state) !== 'island';
+  if (isIndoors && typeof entry.indoors === 'string' && entry.indoors) choices.push(entry.indoors);
+  if (period === 'night' && typeof entry.night === 'string' && entry.night) choices.push(entry.night);
+  if (!choices.length) return null;
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
 
 const timeLines = {
   morning: '清晨的空氣好新鮮，麵包店應該剛烤好第一批麵包，今天也有新的小發現等著我們呢。',
@@ -326,7 +448,7 @@ export function residentDialogue(resident, state) {
   const greeting = pairGreetings[id]?.[playerId] ?? resident.dialogue?.[0] ?? '嗨，今天也在島上散步嗎？';
   lines.push(greeting);
 
-  const weatherLine = weatherLines[state.weather]?.[id];
+  const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
 
   const wish = dailyWishForBear(id, state.day ?? 1);
