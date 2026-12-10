@@ -1,0 +1,12 @@
+[Unit]
+Description=Bear Island Auto-Dev Issue Watcher (every 10 minutes)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/caleb/AI/projects/bear-island/tools/auto-dev-watch.sh
+Nice=10
+
+[Install]
+WantedBy=default.target
