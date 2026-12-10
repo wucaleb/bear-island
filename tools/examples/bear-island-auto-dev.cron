@@ -1,0 +1,4 @@
+# Bear Island Auto-Dev Watcher (every 10 minutes)
+# Edit paths if your repo or home directory differs; never put tokens in crontab.
+CRON_TZ=Asia/Taipei
+*/10 * * * * /home/caleb/AI/projects/bear-island/tools/auto-dev-watch.sh >/dev/null 2>&1

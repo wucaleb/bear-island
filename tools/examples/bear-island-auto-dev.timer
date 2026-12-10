@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Bear Island Auto-Dev Watcher every 10 minutes
+
+[Timer]
+OnBootSec=2m
+OnUnitActiveSec=10m
+Persistent=false
+Unit=bear-island-auto-dev.service
+
+[Install]
+WantedBy=timers.target
