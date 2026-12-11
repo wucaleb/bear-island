@@ -606,25 +606,43 @@ async function start() {
           && r.id !== selected?.id
           && r.id !== this.companion?.bear?.id;
         const existing = this.walkers.find(w => w.data.id === r.id);
+        const visit = wantHere ? indoorVisitForBear(r.id, state) : null;
+        const nextKey = wantHere && visit ? this.residentSlotKey(act, visit) : '';
         if (wantHere && !existing) {
-          const visit = indoorVisitForBear(r.id, state);
           if (visit?.room === curId) {
-            this.walkers.push(this.spawnRoomWalker(r, visit, true));
+            this.walkers.push(this.spawnRoomWalker(r, visit, true, nextKey));
           }
         } else if (wantHere && existing) {
-          existing.leaving = false;
-          existing.sprite.setVisible(true);
-          existing.shadow?.setVisible(true);
+          if (visit?.room === curId) {
+            if (!this.isWalkerVisible(existing)) {
+              const doorPt = this.current.exit ?? this.current.spawn;
+              if (doorPt && walkable(this.current, ...doorPt)) {
+                existing.pos.x = doorPt[0];
+                existing.pos.y = doorPt[1];
+              }
+              existing.sprite.setPosition(existing.pos.x, existing.pos.y * this.floorScale).setAlpha(1).setVisible(true);
+              existing.shadow?.setPosition(existing.pos.x, existing.pos.y * this.floorScale).setAlpha(1).setVisible(true);
+              existing.slotKey = '';
+            }
+            if (existing.slotKey !== nextKey || existing.leaving) {
+              this.transitionRoomWalker(existing, visit, nextKey);
+            }
+          }
         } else if (!wantHere && existing) {
           const exitPt = this.current.exit ?? this.current.spawn;
           if (existing.indoorVisit?.seated || !exitPt || r.id === selected?.id || r.id === this.companion?.bear?.id) {
-            existing.leaving = false;
-            existing.route = [];
-            existing.sprite.setVisible(false);
-            existing.shadow?.setVisible(false);
-          } else if (!existing.leaving && existing.sprite.visible) {
+            this.hideWalkerVisuals(existing);
+          } else if (!existing.leaving && this.isWalkerVisible(existing)) {
             existing.leaving = true;
-            existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+            existing.patrol = null;
+            if (existing.seatState && existing.seatState.phase !== 'rise') {
+              existing.seatState.phase = 'rise';
+            } else if (existing.sleepState) {
+              this.clearResidentSleep(existing);
+              existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+            } else if (!existing.seatState) {
+              existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+            }
           }
         }
       }
@@ -1142,9 +1160,9 @@ async function start() {
         }
         // Spawn indoor/sub-area resident bears visiting this room (including current elected mayor in hall-3f)
         this.walkers = residents
-          .map(r => ({ r, visit: indoorVisitForBear(r.id, state) }))
+          .map(r => ({ r, act: residentActivityFor(r.id, state), visit: indoorVisitForBear(r.id, state) }))
           .filter(({ r, visit }) => r.id !== state.player && visit?.room === destination.id)
-          .map(({ r, visit }) => this.spawnRoomWalker(r, visit, false));
+          .map(({ r, act, visit }) => this.spawnRoomWalker(r, visit, false, this.residentSlotKey(act, visit)));
         this.refreshInteractions();
         this.drawRoomPins();
       }
@@ -1174,7 +1192,260 @@ async function start() {
       if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
     }
 
-    spawnRoomWalker(r, visit, atDoor = false) {
+    residentSlotKey(act, visit) {
+      return `${act.room}:${act.period}:${act.source}:${visit?.idleType ?? act.idleType ?? 'walk'}:${visit?.seatName ?? ''}:${visit?.seatSlot ?? 0}:${visit?.bedName ?? ''}`;
+    }
+
+    isWalkerVisible(walker) {
+      return Boolean(walker?.sprite?.visible || walker?.seatedSprite?.visible || walker?.sleepSprite?.visible);
+    }
+
+    walkerTalkPoint(walker) {
+      if (walker.indoorVisit?.talkPoint) return walker.indoorVisit.talkPoint;
+      if (walker.seatState?.slot?.point) return walker.seatState.slot.point;
+      if (walker.sleepState?.targetPoint) return walker.sleepState.targetPoint;
+      if (walker.pos) return [walker.pos.x, walker.pos.y];
+      return [walker.sprite.x, walker.sprite.y / (this.floorScale || 1)];
+    }
+
+    clearResidentSleep(walker) {
+      if (!walker) return;
+      walker.sleepState = null;
+      walker.sleepSprite?.setVisible(false);
+      walker.sprite?.setAlpha(1).setVisible(true);
+      walker.shadow?.setAlpha(1).setVisible(true);
+    }
+
+    hideWalkerVisuals(walker) {
+      if (!walker) return;
+      walker.leaving = false;
+      walker.route = [];
+      walker.patrol = null;
+      walker.seatState = null;
+      walker.sleepState = null;
+      walker.sprite?.setVisible(false).setAlpha(1);
+      walker.shadow?.setVisible(false).setAlpha(1);
+      walker.seatedSprite?.setVisible(false);
+      walker.seatShadow?.setVisible(false);
+      walker.sleepSprite?.setVisible(false);
+    }
+
+    isSeatSlotBusy(itemName, slotIndex, excludeWalkerId = null) {
+      if (this.seat && (this.seat.item.baseItem ?? this.seat.item).name === itemName && (this.seat.item.slotIndex ?? 0) === slotIndex) {
+        return true;
+      }
+      if (this.companion && this.companion.itemName === itemName && (this.companion.slotIndex ?? 0) === slotIndex) {
+        return true;
+      }
+      if (this.remotePeers) {
+        for (const peer of this.remotePeers.values()) {
+          if (peer.data.room === this.current?.id && peer.data.seated && peer.data.seatPose?.name === itemName
+            && (peer.data.seatPose.slot ?? 0) === slotIndex) {
+            return true;
+          }
+        }
+      }
+      if (this.walkers) {
+        for (const w of this.walkers) {
+          if (w.data.id === excludeWalkerId || !w.seatState?.slot) continue;
+          const bName = (w.seatState.slot.baseItem ?? w.seatState.slot).name;
+          if (bName === itemName && (w.seatState.slot.slotIndex ?? 0) === slotIndex) return true;
+        }
+      }
+      return false;
+    }
+
+    resolveResidentSeatSlot(visit, walkerId = null) {
+      const interactions = this.current?.interactions ?? [];
+      const item = (visit.seatName
+        ? interactions.find(it => it.kind === 'rest' && it.name === visit.seatName && (it.seat || it.seats?.length))
+        : null)
+        ?? interactions.find(it => it.kind === 'rest' && (it.seat || it.seats?.length));
+      if (!item) return null;
+      const slots = this.seatSlots(item);
+      const preferred = slots.find(s => s.slotIndex === (visit.seatSlot ?? 0));
+      if (preferred && !this.isSeatSlotBusy(item.name, preferred.slotIndex, walkerId)) return preferred;
+      return slots.find(s => !this.isSeatSlotBusy(item.name, s.slotIndex, walkerId)) ?? null;
+    }
+
+    resolveResidentBed(visit) {
+      const interactions = this.current?.interactions ?? [];
+      return (visit.bedName
+        ? interactions.find(it => it.kind === 'sleep' && it.bed && it.name === visit.bedName)
+        : null)
+        ?? interactions.find(it => it.kind === 'sleep' && it.bed)
+        ?? null;
+    }
+
+    positionSeatedPose(holder, key, profile, spriteTexture, slot, progress, scaleX, scaleY, footPos) {
+      const wasNew = !holder.seatCanvas;
+      const {joints, spriteScale} = this.ensureSeatedCanvas(
+        holder, key, profile, spriteTexture, slot.seatView, slot.seatFacing, progress
+      );
+      if (wasNew && holder.data && holder.indoorVisit && holder.seatedSprite) {
+        this.world.push(holder.seatShadow, holder.seatedSprite);
+      }
+      const {travel, support} = seatMotion(progress);
+      const [seatX, seatY] = slot.seat;
+      const footY = footPos.y * this.floorScale;
+      const seatTop = seatY * this.floorScale;
+      const plantHip = footY - (holder.seatDrawn.sole - joints.hip) * scaleY;
+      const poseX = Phaser.Math.Linear(footPos.x, seatX, travel);
+      const poseY = Phaser.Math.Linear(plantHip, seatTop, travel);
+      const depthY = Math.max(footPos.y, seatY + 12);
+      const visibleHeight = (profile.bodyHeight ?? profile.frameHeight) * scaleY;
+      holder.seatShadow.setDisplaySize(visibleHeight * .64, visibleHeight * .19)
+        .setPosition(seatX, seatTop).setAngle(slot.seatAngle ?? 0)
+        .setDepth(depthY - .05).setAlpha(support).setVisible(support > 0);
+      holder.seatedSprite.setOrigin(profile.origin[0], joints.hip / profile.frameHeight)
+        .setPosition(poseX, poseY).setDepth(depthY + .01)
+        .setScale(scaleX * spriteScale, scaleY * spriteScale).setAlpha(1).setVisible(true);
+    }
+
+    renderResidentSleep(walker, dt = 0) {
+      const sleepState = walker.sleepState;
+      const bedItem = sleepState?.item;
+      if (!sleepState || sleepState.phase === 'approach' || !bedItem?.bed) return;
+      const tucked = Phaser.Math.SmoothStep(sleepState.elapsed, 0, 0.55);
+      const doneTucking = tucked >= 0.99;
+      walker.sprite.setAlpha(1 - tucked).setVisible(!doneTucking);
+      walker.shadow?.setAlpha(1 - tucked).setVisible(!doneTucking);
+      if (!walker.sleepSprite) {
+        walker.sleepSprite = this.add.image(0, 0).setVisible(false);
+        this.world.push(walker.sleepSprite);
+      }
+      const earlierOnBed = this.walkers.findIndex(w =>
+        w !== walker && w.sleepState && w.sleepState.phase !== 'approach' && w.sleepState.item === bedItem
+      );
+      const earlierBeforeMe = earlierOnBed !== -1 && earlierOnBed < this.walkers.indexOf(walker);
+      const overlayBusy = Boolean(this.sleep || this.remoteSleepOverlay?.visible || earlierBeforeMe);
+      const ov = !overlayBusy ? bedItem.bed.overlays?.[walker.data.id] : null;
+      if (ov && this.textures.exists(ov.image)) {
+        const roomArt = this.textures.get('room-' + this.current.id).getSourceImage();
+        const ppu = roomArt.width / this.current.size[0];
+        const [bx, by, bw, bh] = ov.box;
+        walker.sleepSprite.setTexture(ov.image).setOrigin(0, 0).setFlipX(false).setAngle(0)
+          .setPosition(bx / ppu, by / ppu)
+          .setDisplaySize(bw / ppu, bh / ppu)
+          .setDepth(bedItem.point[1] + 0.01).setAlpha(tucked).setVisible(true);
+      } else if (walker.profile.sleepIllustration && this.textures.exists(walker.profile.sleepIllustration)) {
+        const src = this.textures.get(walker.profile.sleepIllustration).getSourceImage();
+        const headOnLeft = bedItem.bed.headSide === 'left';
+        const bedWidth = bedItem.bed.width ?? 140;
+        const [px, py] = bedItem.bed.pillow ?? [walker.pos.x, walker.pos.y - 45];
+        const shift = overlayBusy ? (headOnLeft ? 1 : -1) * bedWidth * 0.28 : 0;
+        const w = bedWidth * 0.56 * (walker.profile.sizeScale ?? 1);
+        const h = w * src.height / src.width;
+        const breathe = 1 + 0.008 * Math.sin(sleepState.elapsed * 3.8);
+        walker.sleepSprite.setTexture(walker.profile.sleepIllustration)
+          .setOrigin(headOnLeft ? 0.15 : 0.85, 0.88).setFlipX(headOnLeft).setAngle(0)
+          .setPosition(px + shift, (py + 6) * this.floorScale)
+          .setDisplaySize(w, h * breathe)
+          .setDepth(bedItem.point[1] + 0.02).setAlpha(tucked).setVisible(true);
+      } else {
+        walker.sleepSprite.setVisible(false);
+        walker.sprite.setAlpha(1).setVisible(true);
+        walker.shadow?.setAlpha(1).setVisible(true);
+      }
+      if (sleepState.phase === 'sleeping' && dt > 0) {
+        sleepState.zzzTimer = (sleepState.zzzTimer ?? 0) + dt;
+        if (sleepState.zzzTimer >= 1.85) {
+          sleepState.zzzTimer = 0;
+          const [px, py] = bedItem.bed.pillow ?? [walker.pos.x, walker.pos.y - 24];
+          const headOnLeft = bedItem.bed.headSide === 'left';
+          const shift = overlayBusy ? (headOnLeft ? 1 : -1) * (bedItem.bed.width ?? 140) * 0.26 : 0;
+          this.spawnFloatingGlyph(px + shift + (Math.random() - 0.5) * 8, py * this.floorScale - 16, Math.random() < 0.55 ? 'Z' : 'z', '#fff8e2', '#30493e', 15, 1.8);
+        }
+      }
+    }
+
+    applyRoomWalkerVisit(walker, visit, atDoor = false) {
+      const destination = this.current;
+      walker.indoorVisit = visit;
+      walker.leaving = false;
+      walker.patrolTargetIndex = null;
+      const curPt = [walker.pos.x, walker.pos.y];
+      if (visit.idleType === 'sleep') {
+        const bedItem = this.resolveResidentBed(visit);
+        const targetPt = bedItem && walkable(destination, ...bedItem.point)
+          ? bedItem.point
+          : (walkable(destination, ...visit.point) ? visit.point : destination.spawn);
+        walker.patrol = null;
+        walker.seatState = null;
+        walker.seatedSprite?.setVisible(false);
+        walker.seatShadow?.setVisible(false);
+        if (!atDoor || Math.hypot(targetPt[0] - curPt[0], (targetPt[1] - curPt[1]) * this.floorScale) <= 6) {
+          walker.pos.x = targetPt[0];
+          walker.pos.y = targetPt[1];
+          walker.route = [];
+          walker.facing = 'up';
+          walker.sleepState = bedItem ? { item: bedItem, targetPoint: targetPt, phase: 'sleeping', elapsed: 1, zzzTimer: Math.random() * 1.2 } : null;
+          if (walker.sleepState) this.renderResidentSleep(walker, 0);
+        } else {
+          walker.route = findPath(destination, curPt, targetPt);
+          walker.sleepState = bedItem ? { item: bedItem, targetPoint: targetPt, phase: 'approach', elapsed: 0, zzzTimer: 0 } : null;
+        }
+        return;
+      }
+      if (visit.idleType === 'sit' && !visit.seated) {
+        this.clearResidentSleep(walker);
+        const slot = performance.now() >= (walker.yieldSeatUntil ?? 0)
+          ? this.resolveResidentSeatSlot(visit, walker.data.id)
+          : null;
+        walker.patrol = null;
+        if (slot) {
+          if (!atDoor || Math.hypot(slot.point[0] - curPt[0], (slot.point[1] - curPt[1]) * this.floorScale) <= 6) {
+            walker.pos.x = slot.point[0];
+            walker.pos.y = slot.point[1];
+            walker.route = [];
+            walker.facing = slot.seatFacing ?? visit.facing ?? 'down';
+            walker.seatState = { slot, phase: 'seated', progress: 1, turnTime: 0 };
+            this.positionSeatedPose(
+              walker, 'resident-seat-' + walker.data.id, walker.profile, walker.sprite.texture,
+              slot, 1, walker.scale, walker.scale, walker.pos
+            );
+            walker.sprite.setVisible(false);
+            walker.shadow?.setVisible(false);
+          } else {
+            walker.route = findPath(destination, curPt, slot.point);
+            walker.seatState = { slot, phase: 'approach', progress: 0, turnTime: 0 };
+          }
+          return;
+        }
+      }
+      this.clearResidentSleep(walker);
+      const pts = visit.points?.length ? visit.points : (visit.point ? [visit.point] : null);
+      const startIndex = Number.isInteger(visit.phaseIndex) && pts?.length ? (visit.phaseIndex % pts.length) : 0;
+      const rawTarget = pts?.[startIndex] ?? visit.point ?? destination.spawn;
+      const targetPt = walkable(destination, ...rawTarget) ? rawTarget : destination.spawn;
+      walker.patrol = pts;
+      walker.patrolIndex = startIndex;
+      walker.pauseUntil = atDoor ? 0 : performance.now() + 1400;
+      walker.route = atDoor && Math.hypot(targetPt[0] - curPt[0], (targetPt[1] - curPt[1]) * this.floorScale) > 6
+        ? findPath(destination, curPt, targetPt)
+        : [];
+    }
+
+    transitionRoomWalker(walker, visit, nextKey) {
+      walker.indoorVisit = visit;
+      walker.slotKey = nextKey;
+      walker.leaving = false;
+      if (walker.seatState && visit.idleType !== 'sit') {
+        if (walker.seatState.phase !== 'rise') walker.seatState.phase = 'rise';
+        return;
+      }
+      if (walker.seatState && visit.idleType === 'sit') {
+        const curSlot = walker.seatState.slot;
+        const sameSeat = curSlot && (!visit.seatName || (curSlot.baseItem ?? curSlot).name === visit.seatName)
+          && (visit.seatSlot === undefined || curSlot.slotIndex === visit.seatSlot);
+        if (sameSeat) return;
+        if (walker.seatState.phase !== 'rise') walker.seatState.phase = 'rise';
+        return;
+      }
+      this.applyRoomWalkerVisit(walker, visit, true);
+    }
+
+    spawnRoomWalker(r, visit, atDoor = false, slotKey = '') {
       const destination = this.current;
       const roomHeight = destination.characterHeight;
       const profile = characters.get(r.sprite);
@@ -1211,7 +1482,9 @@ async function start() {
           shadow: null,
           data: r,
           profile,
+          scale,
           indoorVisit: visit,
+          slotKey,
           pos: { x: visit.point[0], y: visit.point[1] },
           vel: { x: 0, y: 0 },
           facing: visit.facing ?? 'down',
@@ -1219,15 +1492,21 @@ async function start() {
           stall: 0,
           patrol: null,
           patrolIndex: 0,
+          patrolTargetIndex: null,
           pauseUntil: 0,
           route: [],
+          seatState: null,
+          sleepState: null,
           targetRoom: destination.id,
           enteringRoom: null,
           leaving: false
         };
       }
       const doorPt = destination.exit ?? destination.spawn;
-      const targetPt = walkable(destination, ...visit.point) ? visit.point : destination.spawn;
+      const pts = visit.points?.length ? visit.points : null;
+      const startIndex = Number.isInteger(visit.phaseIndex) && pts?.length ? (visit.phaseIndex % pts.length) : 0;
+      const initialTarget = (visit.idleType === 'walk' && pts) ? pts[startIndex] : visit.point;
+      const targetPt = walkable(destination, ...initialTarget) ? initialTarget : destination.spawn;
       const startPt = atDoor && doorPt && walkable(destination, ...doorPt) ? doorPt : targetPt;
       const py = startPt[1] * this.floorScale;
       const sprite = this.add.sprite(startPt[0], py, r.sprite, profile.idle[visit.facing] ?? profile.idle.down)
@@ -1237,28 +1516,32 @@ async function start() {
       const shadow = this.add.ellipse(startPt[0], py, 18 * scale, 6 * scale * this.floorScale, 0x354535, 0.31)
         .setDepth(startPt[1] - 0.1);
       this.world.push(shadow, sprite);
-      const route = atDoor && Math.hypot(targetPt[0] - startPt[0], targetPt[1] - startPt[1]) > 8
-        ? findPath(destination, startPt, targetPt)
-        : [];
-      return {
+      const walker = {
         sprite,
         shadow,
         data: r,
         profile,
+        scale,
         indoorVisit: visit,
+        slotKey,
         pos: { x: startPt[0], y: startPt[1] },
         vel: { x: 0, y: 0 },
         facing: visit.facing ?? 'down',
         walkDistance: 0,
         stall: 0,
-        patrol: visit.points?.length ? visit.points : null,
-        patrolIndex: 0,
+        patrol: pts,
+        patrolIndex: startIndex,
+        patrolTargetIndex: null,
         pauseUntil: 0,
-        route,
+        route: [],
+        seatState: null,
+        sleepState: null,
         targetRoom: destination.id,
         enteringRoom: null,
         leaving: false
       };
+      this.applyRoomWalkerVisit(walker, visit, atDoor);
+      return walker;
     }
 
     pin([x,floorY],color,radius) {
@@ -3073,13 +3356,38 @@ async function start() {
       return mapSlots;
     }
 
+    occupiedSeatResidents(item) {
+      const mapSlots = new Map();
+      if (!this.walkers?.length || !this.current) return mapSlots;
+      for (const walker of this.walkers) {
+        const slot = walker.seatState?.slot;
+        if (!slot || walker.seatState.phase === 'rise') continue;
+        if ((slot.baseItem ?? slot).name === item.name) {
+          mapSlots.set(slot.slotIndex ?? 0, walker);
+        }
+      }
+      return mapSlots;
+    }
+
     resolveSeatSlot(item) {
       const slots = this.seatSlots(item);
       const occupied = this.occupiedSeatPeers(item);
-      const free = slots.filter(s => !occupied.has(s.slotIndex));
+      const residentOccupied = this.occupiedSeatResidents(item);
+      const free = slots.filter(s => !occupied.has(s.slotIndex) && !residentOccupied.has(s.slotIndex));
       if (!free.length) {
-        this.ui.notify('這張椅子已經坐滿兩隻小熊囉！');
-        return null;
+        const peerFree = slots.filter(s => !occupied.has(s.slotIndex));
+        if (!peerFree.length) {
+          this.ui.notify('這張椅子已經坐滿兩隻小熊囉！');
+          return null;
+        }
+        peerFree.sort((a, b) => distance(this.position.x, this.position.y, a.point) - distance(this.position.x, this.position.y, b.point));
+        const chosen = peerFree[0];
+        const resident = residentOccupied.get(chosen.slotIndex);
+        if (resident?.seatState) {
+          resident.seatState.phase = 'rise';
+          resident.yieldSeatUntil = performance.now() + 14000;
+        }
+        return chosen;
       }
       free.sort((a, b) => distance(this.position.x, this.position.y, a.point) - distance(this.position.x, this.position.y, b.point));
       return free[0];
@@ -3094,6 +3402,11 @@ async function start() {
         const friend = [...occupied.values()][0];
         const fname = friend.data.name || bearById.get(friend.data.bear)?.name || '朋友';
         return '和 ' + fname + ' 一起坐';
+      }
+      const resOccupied = this.occupiedSeatResidents(item);
+      if (resOccupied.size > 0 && resOccupied.size < item.seats.length) {
+        const resident = [...resOccupied.values()][0];
+        return '和 ' + resident.data.name + ' 一起坐';
       }
       return item.label;
     }
@@ -3209,7 +3522,8 @@ async function start() {
       const slots = this.seatSlots(baseItem);
       if (slots.length < 2) return;
       const occupied = this.occupiedSeatPeers(baseItem);
-      const freeSlot = slots.find(s => s.slotIndex !== (this.seat.item.slotIndex ?? 0) && !occupied.has(s.slotIndex));
+      const resOccupied = this.occupiedSeatResidents(baseItem);
+      const freeSlot = slots.find(s => s.slotIndex !== (this.seat.item.slotIndex ?? 0) && !occupied.has(s.slotIndex) && !resOccupied.has(s.slotIndex));
       if (!freeSlot) {
         this.ui.notify('旁邊已經有朋友坐著囉！');
         return;
@@ -3415,6 +3729,10 @@ async function start() {
         if (!partnerPos && this.companion && this.companion.progress >= 0.85) {
           partnerPos = this.companion.slot.seat;
         }
+        if (!partnerPos) {
+          const resPartner = [...this.occupiedSeatResidents(baseItem).values()].find(w => (w.seatState?.progress ?? 0) >= 0.85);
+          if (resPartner?.seatState?.slot?.seat) partnerPos = resPartner.seatState.slot.seat;
+        }
         if (friendKey && friendKey !== this._coSitNotifiedKey) {
           this._coSitNotifiedKey = friendKey;
           sound.play('collect');
@@ -3493,9 +3811,13 @@ async function start() {
         const baseItem = item.baseItem ?? item;
         const slots = this.seatSlots(baseItem);
         const occupied = this.occupiedSeatPeers(baseItem);
-        const hasEmptyNeighbor = slots.length > 1 && occupied.size < slots.length - 1;
+        const resOccupied = this.occupiedSeatResidents(baseItem);
+        const hasEmptyNeighbor = slots.length > 1 && (occupied.size + resOccupied.size) < slots.length - 1;
         const friend = [...occupied.values()][0];
-        const friendName = friend ? (friend.data.name || bearById.get(friend.data.bear)?.name || '朋友') : null;
+        const resFriend = !friend ? [...resOccupied.values()][0] : null;
+        const friendName = friend
+          ? (friend.data.name || bearById.get(friend.data.bear)?.name || '朋友')
+          : (resFriend ? resFriend.data.name : null);
         const text = friendName
           ? item.text + '（正和 ' + friendName + ' 並肩坐在一起 ✿）'
           : item.text;
@@ -3600,6 +3922,30 @@ async function start() {
       if (this.ui.paused || this.sleep) return;
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const hit = ([px,py],radius) => distance(x,y,[px,py*this.floorScale]) < (coarse ? radius * 1.35 : radius);
+      const residentPoseHit = this.walkers.find(walker => {
+        if (walker.seatState && walker.seatedSprite?.visible) {
+          const sp = walker.seatedSprite;
+          const visibleHeight = Math.max(18, sp.displayHeight * (walker.profile.bodyHeight ?? walker.profile.frameHeight) / walker.profile.frameHeight);
+          return Math.abs(x - sp.x) <= Math.max(13, sp.displayWidth * (coarse ? .46 : .33))
+            && y >= sp.y - visibleHeight * 0.7 && y <= sp.y + visibleHeight * 0.35;
+        }
+        if (walker.sleepState && walker.sleepSprite?.visible && walker.sleepState.item?.bed) {
+          const [px, py] = walker.sleepState.item.bed.pillow ?? [walker.pos.x, walker.pos.y - 35];
+          const headOnLeft = walker.sleepState.item.bed.headSide === 'left';
+          const bedWidth = walker.sleepState.item.bed.width ?? 140;
+          const earlierIdx = this.walkers.findIndex(w =>
+            w !== walker && w.sleepState && w.sleepState.phase !== 'approach' && w.sleepState.item === walker.sleepState.item
+          );
+          const shifted = (earlierIdx !== -1 && earlierIdx < this.walkers.indexOf(walker)) || this.sleep || this.remoteSleepOverlay?.visible;
+          const shiftX = shifted ? (headOnLeft ? 1 : -1) * bedWidth * 0.28 : 0;
+          return Math.hypot(x - (px + shiftX), y - py * this.floorScale) <= (coarse ? 30 : 22);
+        }
+        return false;
+      });
+      if (residentPoseHit) {
+        this.walkTarget = null;
+        return this.talk(residentPoseHit);
+      }
       const item = this.interactions.find(p => hit(p.point,11) || (p.seat && hit(p.seat,16))
         || (p.seats && p.seats.some(s => hit(s.point,14) || hit(s.seat,18)))
         || (p.bed && hit([p.bed.anchor[0]+(p.bed.headSide === 'left' ? 1 : -1)*p.bed.width/2,
@@ -3645,8 +3991,8 @@ async function start() {
     }
 
     talk(resident) {
-      const {data,sprite,profile,indoorVisit,pos} = resident;
-      const resPt = indoorVisit?.talkPoint ?? (pos ? [pos.x, pos.y] : [sprite.x, sprite.y / (this.floorScale || 1)]);
+      const {data,sprite,profile,indoorVisit} = resident;
+      const resPt = this.walkerTalkPoint(resident);
       const isMayor = data.id === currentMayorId(state);
       const title = isMayor
         ? (state.election ? '第 ' + state.election.term + ' 屆小熊島長' : '第一屆小熊島市長')
@@ -3658,7 +4004,7 @@ async function start() {
           return;
         }
         this.talkingResident = resident;
-        if (!indoorVisit?.seated && sprite.setFrame) {
+        if (!indoorVisit?.seated && !resident.seatState && !resident.sleepState && sprite.setFrame) {
           const face = faceAlong(this.position.x - sprite.x,this.position.y * this.floorScale - sprite.y,'down');
           sprite.setFrame(profile.idle[face]);
         }
@@ -3710,13 +4056,13 @@ async function start() {
       let resident = null;
       let closest = item ? Math.min(29,di(item)) : 29;
       for (const walker of this.walkers) {
-        const {sprite,indoorVisit,pos} = walker;
-        if (!sprite.visible) continue;
-        const range = d(indoorVisit?.talkPoint ?? (pos ? [pos.x, pos.y] : [sprite.x, sprite.y / (this.floorScale || 1)]));
-        if (indoorVisit?.seated && range <= 36) {
+        if (!this.isWalkerVisible(walker)) continue;
+        const range = d(this.walkerTalkPoint(walker));
+        if ((walker.indoorVisit?.seated || walker.seatState?.phase === 'seated') && range <= 36) {
           resident = walker;
           break;
         }
+        if (walker.sleepState?.phase === 'sleeping' && item?.kind === 'sleep') continue;
         if (range >= closest) continue;
         closest = range;
         resident = walker;
@@ -3749,21 +4095,174 @@ async function start() {
     }
 
     animateResidents(time, dt = 0) {
-      const {speed,pauseSeconds} = residentSchedule(state);
+      const indoors = isIndoors(this.current);
+      const {speed,pauseSeconds} = residentSchedule(state, indoors);
       const strideScale = this.current === map ? 0.83 : 1;
+      const moveWalkerAlong = (walker, targetPt) => {
+        const {pos, vel} = walker;
+        const dx = targetPt[0] - pos.x;
+        const dy = (targetPt[1] - pos.y) * this.floorScale;
+        const oldX = pos.x;
+        const oldY = pos.y;
+        const dist = moveOnFoot(this.current, pos, vel, [dx, dy], dt, speed, this.floorScale);
+        const moving = dist > 0.001;
+        walker.walkDistance = moving ? (walker.walkDistance ?? 0) + dist : 0;
+        if (moving) walker.facing = faceAlong(pos.x - oldX, (pos.y - oldY) * this.floorScale, walker.facing ?? 'down');
+        return moving;
+      };
       this.walkers.forEach((walker,i) => {
         const {sprite,shadow,profile,indoorVisit,pos,vel} = walker;
-        if (!sprite.visible || indoorVisit?.seated || !pos) return;
-        if (walker === this.talkingResident) {
+        if (indoorVisit?.seated || !pos || !this.isWalkerVisible(walker)) return;
+        if (walker === this.talkingResident && !walker.seatState && !walker.sleepState) {
           const face = faceAlong(this.position.x - pos.x,(this.position.y - pos.y) * this.floorScale,walker.facing ?? 'down');
           walker.facing = face;
           sprite.setFrame(profile.idle[face]);
           return;
         }
         if (dt <= 0) {
-          sprite.setFrame(profile.idle[walker.facing ?? 'down']);
+          if (walker.seatState && walker.seatState.phase !== 'approach' && walker.seatState.phase !== 'turn') {
+            this.positionSeatedPose(
+              walker, 'resident-seat-' + walker.data.id, profile, sprite.texture,
+              walker.seatState.slot, walker.seatState.progress, walker.scale, walker.scale, pos
+            );
+          } else if (walker.sleepState && walker.sleepState.phase !== 'approach') {
+            this.renderResidentSleep(walker, 0);
+          } else {
+            sprite.setFrame(profile.idle[walker.facing ?? 'down']);
+          }
           return;
         }
+
+        if (walker.seatState) {
+          const seat = walker.seatState;
+          if (seat.phase === 'approach') {
+            const targetPt = walker.route?.[0] ?? seat.slot.point;
+            if (Math.hypot(targetPt[0] - pos.x, (targetPt[1] - pos.y) * this.floorScale) < 6) {
+              if (walker.route?.length) walker.route.shift();
+              if (!walker.route?.length) {
+                pos.x = seat.slot.point[0];
+                pos.y = seat.slot.point[1];
+                vel.x = vel.y = 0;
+                walker.walkDistance = 0;
+                walker.stall = 0;
+                if (this.isSeatSlotBusy(seat.slot.baseItem.name, seat.slot.slotIndex, walker.data.id)) {
+                  const alt = this.resolveResidentSeatSlot(indoorVisit, walker.data.id);
+                  if (alt) {
+                    seat.slot = alt;
+                    walker.route = findPath(this.current, [pos.x, pos.y], alt.point);
+                  } else {
+                    walker.seatState = null;
+                    walker.facing = indoorVisit?.facing ?? 'down';
+                  }
+                } else {
+                  seat.phase = 'turn';
+                  seat.turnTime = 0.14;
+                }
+                return;
+              }
+            }
+            const nextPt = walker.route?.[0] ?? seat.slot.point;
+            const moving = moveWalkerAlong(walker, nextPt);
+            if (!moving) {
+              walker.stall = (walker.stall ?? 0) + dt;
+              if (walker.stall > 0.6) {
+                walker.stall = 0;
+                walker.route = [];
+                vel.x = vel.y = 0;
+                seat.phase = 'turn';
+                seat.turnTime = 0.14;
+              }
+            } else {
+              walker.stall = 0;
+            }
+            const footY = pos.y * this.floorScale;
+            const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+            shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+            sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
+            return;
+          }
+          if (seat.phase === 'turn') {
+            seat.turnTime -= dt;
+            if (seat.turnTime < 0.08) walker.facing = seat.slot.seatFacing ?? 'down';
+            const footY = pos.y * this.floorScale;
+            sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(profile.idle[walker.facing ?? 'down']);
+            shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+            if (seat.turnTime <= 0) seat.phase = 'lower';
+            return;
+          }
+          const rising = seat.phase === 'rise';
+          seat.progress = Phaser.Math.Clamp(seat.progress + (rising ? -dt / 0.52 : dt / 0.64), 0, 1);
+          if (seat.progress > 0) {
+            this.positionSeatedPose(
+              walker, 'resident-seat-' + walker.data.id, profile, sprite.texture,
+              seat.slot, seat.progress, walker.scale, walker.scale, pos
+            );
+            sprite.setVisible(false);
+            shadow?.setVisible(false);
+          }
+          if (!rising && seat.progress >= 1) seat.phase = 'seated';
+          if (rising && seat.progress === 0) {
+            walker.seatState = null;
+            walker.seatedSprite?.setVisible(false);
+            walker.seatShadow?.setVisible(false);
+            sprite.setVisible(true);
+            shadow?.setVisible(true);
+            const exitPt = this.current.exit ?? this.current.spawn;
+            if (walker.leaving && exitPt) {
+              walker.route = findPath(this.current, [pos.x, pos.y], exitPt);
+            } else if (indoorVisit) {
+              this.applyRoomWalkerVisit(walker, indoorVisit, true);
+            }
+          }
+          return;
+        }
+
+        if (walker.sleepState) {
+          const sleep = walker.sleepState;
+          if (sleep.phase === 'approach') {
+            const targetPt = walker.route?.[0] ?? sleep.targetPoint;
+            if (Math.hypot(targetPt[0] - pos.x, (targetPt[1] - pos.y) * this.floorScale) < 6) {
+              if (walker.route?.length) walker.route.shift();
+              if (!walker.route?.length) {
+                pos.x = sleep.targetPoint[0];
+                pos.y = sleep.targetPoint[1];
+                vel.x = vel.y = 0;
+                walker.walkDistance = 0;
+                walker.stall = 0;
+                walker.facing = 'up';
+                sleep.phase = 'rest';
+                sleep.elapsed = 0;
+                sleep.zzzTimer = 0;
+                return;
+              }
+            }
+            const nextPt = walker.route?.[0] ?? sleep.targetPoint;
+            const moving = moveWalkerAlong(walker, nextPt);
+            if (!moving) {
+              walker.stall = (walker.stall ?? 0) + dt;
+              if (walker.stall > 0.6) {
+                walker.stall = 0;
+                walker.route = [];
+                vel.x = vel.y = 0;
+                walker.facing = 'up';
+                sleep.phase = 'rest';
+                sleep.elapsed = 0;
+              }
+            } else {
+              walker.stall = 0;
+            }
+            const footY = pos.y * this.floorScale;
+            const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+            shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+            sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
+            return;
+          }
+          sleep.elapsed += dt;
+          if (sleep.phase === 'rest' && sleep.elapsed >= 0.65) sleep.phase = 'sleeping';
+          this.renderResidentSleep(walker, dt);
+          return;
+        }
+
         if (walker.route?.length) {
           const nextPt = walker.route[0];
           if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
@@ -3776,6 +4275,10 @@ async function start() {
                 shadow?.setVisible(false);
                 return;
               }
+              if (walker.patrolTargetIndex != null) {
+                walker.patrolIndex = walker.patrolTargetIndex;
+                walker.patrolTargetIndex = null;
+              }
               walker.pauseUntil = time + pauseSeconds * 1000;
             }
           }
@@ -3786,6 +4289,7 @@ async function start() {
             walker.patrolIndex = nextIdx;
             walker.pauseUntil = time + pauseSeconds * 1000;
           } else if (!clearSegment(this.current, [pos.x, pos.y], dest)) {
+            walker.patrolTargetIndex = nextIdx;
             walker.route = findPath(this.current, [pos.x, pos.y], dest);
           }
         }
@@ -3795,17 +4299,13 @@ async function start() {
             : null);
         let moving = false;
         if (target) {
-          const dx = target[0] - pos.x;
-          const dy = (target[1] - pos.y) * this.floorScale;
-          const oldX = pos.x;
-          const oldY = pos.y;
-          const dist = moveOnFoot(this.current, pos, vel, [dx, dy], dt, speed, this.floorScale);
-          moving = dist > 0.001;
+          moving = moveWalkerAlong(walker, target);
           if (!moving) {
             walker.stall = (walker.stall ?? 0) + dt;
             if (walker.stall > 0.6) {
               walker.stall = 0;
               walker.route = [];
+              walker.patrolTargetIndex = null;
               vel.x = 0;
               vel.y = 0;
               if (walker.enteringRoom || walker.leaving) {
@@ -3823,8 +4323,6 @@ async function start() {
           } else {
             walker.stall = 0;
           }
-          walker.walkDistance = moving ? (walker.walkDistance ?? 0) + dist : 0;
-          if (moving) walker.facing = faceAlong(pos.x - oldX, (pos.y - oldY) * this.floorScale, walker.facing ?? 'down');
         } else {
           vel.x = 0;
           vel.y = 0;
