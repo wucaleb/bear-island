@@ -110,6 +110,7 @@ V0.5 為五間住宅（`home`、`home-2`、`home-3`、`home-4`、`home-5`）× �
 - **小熊島選戰（Election V2.1）**：由 `src/election.js`、`src/election-ui.js` 與 `assets/election/campaign.json` 驅動，包含 3 位候選人（小濤、紅毛熊美美、哈瑞寶小熊）、6 位附肖像與政見偏好的島民、6 項政見、3 天競選與每日焦點事件、重複活動遞減機制與開票揭曉；當選結果與歷任市長紀錄保存於 `src/save.js`，並連動市政廳公告與 3F 市長辦公室座位。
 - **操場競速、環島慢跑與賽跑榜**：`src/activities.js` 與 `src/main.js` 提供操場雙圈競速（`startTrackRace`）、環島 5 檢查點計時慢跑，以及包含 5 位小熊標竿紀錄與個人前 5 名成績的賽跑榜（`buildRaceLeaderboard`）。
 - **天氣與居民對話**：`src/activities.js` 的 `weatherLines` 為五隻小熊在晴天（`sunny`）、陰天（`cloudy`）、雨天（`rain`）各提供多句對白與室內（`indoors`）／夜間（`night`）變體，並透過 `residentDialogue` 整合市長身分、選戰期間與日常對白。
+- **居民作息與島嶼生活互動**：支援 5 隻小熊全天作息與室內待機（散步／坐下／睡覺）、市長 `08:00–17:00` 辦公時間、居民相遇互動、地點專屬台詞、市長政見回饋、釣魚天氣／時段權重、環島散步挑戰與圖鑑欠缺提示／每日心願連動。
 
 ## 存檔
 
