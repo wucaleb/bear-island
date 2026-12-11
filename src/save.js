@@ -142,8 +142,10 @@ export function readSave(storage = globalThis.localStorage) {
   try {
     const raw = JSON.parse(storage.getItem(key));
     if (raw?.version !== 1) return state;
-    for (const k of ['room','player']) if (typeof raw[k] === 'string') state[k] = raw[k];
-    for (const k of ['x','y','minutes']) if (Number.isFinite(raw[k])) state[k] = raw[k];
+    if (typeof raw.room === 'string' && raw.room) state.room = raw.room;
+    if (validBearIds.includes(raw.player)) state.player = raw.player;
+    for (const k of ['x','y']) if (Number.isFinite(raw[k])) state[k] = raw[k];
+    if (Number.isFinite(raw.minutes) && raw.minutes >= 0 && raw.minutes < 1440) state.minutes = raw.minutes;
     if ([0, 0.45, 1].includes(raw.timeScale)) state.timeScale = raw.timeScale;
     for (const k of ['sound','guide','fireplaceWarm','trackWinToday']) if (typeof raw[k] === 'boolean') state[k] = raw[k];
     if (climates.includes(raw.weather)) state.weather = raw.weather;
@@ -176,9 +178,9 @@ export function readSave(storage = globalThis.localStorage) {
     if (Array.isArray(raw.fishCaught)) state.fishCaught = [...new Set(raw.fishCaught.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.bag)) state.bag = raw.bag.filter(x => typeof x === 'string').slice(0, 6);
     if (Array.isArray(raw.shopClaimedToday)) state.shopClaimedToday = raw.shopClaimedToday.filter(x => typeof x === 'string').slice(0, 12);
-    if (raw.friendship && typeof raw.friendship === 'object') {
+    if (raw.friendship && typeof raw.friendship === 'object' && !Array.isArray(raw.friendship)) {
       for (const [k, v] of Object.entries(raw.friendship)) {
-        if (Number.isFinite(v) && v >= 0) state.friendship[k] = Math.min(5, Math.floor(v));
+        if (k !== '__proto__' && Number.isFinite(v) && v >= 0) state.friendship[k] = Math.min(5, Math.floor(v));
       }
     }
     if (Array.isArray(raw.giftedToday)) state.giftedToday = [...new Set(raw.giftedToday.filter(x => typeof x === 'string'))];
@@ -201,6 +203,22 @@ export function readSave(storage = globalThis.localStorage) {
     // Private browsing and corrupt data both allow starting a fresh game.
   }
   return state;
+}
+
+export function resolveSaveLocation(state, map, roomById, isWalkable) {
+  const roomId = typeof state?.room === 'string' ? state.room : 'island';
+  const room = roomId && roomId !== 'island' ? roomById?.get(roomId) : null;
+  if (roomId && roomId !== 'island' && !room) {
+    return { destination: map, point: [...map.spawn], fallback: 'unknown-room' };
+  }
+  const destination = room ?? map;
+  const pt = [state?.x, state?.y];
+  const valid = pt.every(Number.isFinite) && isWalkable(destination, pt[0], pt[1]);
+  return {
+    destination,
+    point: valid ? pt : [...destination.spawn],
+    fallback: valid ? null : 'unsafe-point'
+  };
 }
 
 export function writeSave(state, storage = globalThis.localStorage) {

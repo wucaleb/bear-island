@@ -5,7 +5,7 @@ import { controls } from './controls.js?v=54';
 import { environment } from './environment.js?v=85';
 import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
-import { readSave, writeSave, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
+import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
 import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
@@ -57,7 +57,7 @@ async function start() {
   // An in-progress election modal never survives a full page reload.
   state.ongoingElectionDay = 0;
   const sound = islandSound();
-  const roomInitial = roomById.get(state.room);
+  const initialSpawn = resolveSaveLocation(state, map, roomById, walkable);
   const exitById = new Map(rooms.filter(room => room.exit)
     .map(room => [room.id,{name:'出入口',label:'回到島上',point:room.exit,kind:'exit'}]));
   if (!bears.some(bear => bear.id === state.player)) state.player = null;
@@ -453,7 +453,7 @@ async function start() {
           if (!state.player) this.ui.openPicker();
         }
       });
-      this.openWorld(roomInitial ?? map,[state.x,state.y]);
+      this.openWorld(initialSpawn.destination, initialSpawn.point);
       this.autosave = 0;
       loading.hidden = true;
       this.syncMpUi();
