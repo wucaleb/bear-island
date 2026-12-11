@@ -104,6 +104,11 @@ const run1 = execFileSync(
   { env: baseEnv, encoding: 'utf8' }
 );
 assert.match(run1, /Dispatching Issue #13 via agentapi/);
+const dispatchedPrompt = fs.readFileSync(fakeAgentLog, 'utf8');
+assert.match(dispatchedPrompt, /bear-island-gh auto-merge/, 'Dispatch prompt must instruct using bear-island-gh auto-merge');
+assert.doesNotMatch(dispatchedPrompt, /gh pr merge --auto/, 'Dispatch prompt must no longer rely on gh pr merge --auto');
+assert.match(dispatchedPrompt, /leave the PR open/i, 'Dispatch prompt must instruct leaving PR open if auto-merge fails');
+assert.doesNotMatch(dispatchedPrompt, /never auto-merge PRs/i, 'Dispatch prompt must not forbid auto-merge');
 const stateJson = JSON.parse(fs.readFileSync(path.join(stateHome, 'bear-island-auto-dev', 'processed.json'), 'utf8'));
 assert.ok(stateJson.dispatched['13'], 'Issue #13 should be persisted in processed.json');
 assert.equal(stateJson.dispatched['14'], undefined, 'Only 1 issue (#13) should be dispatched per run');
