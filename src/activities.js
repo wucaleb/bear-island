@@ -774,12 +774,14 @@ const RAIN_SHELTER_FALLBACK = {
 };
 
 const HOME_FALLBACK_POINTS = {
-  'bear-01': { point: [360, 225], facing: 'down' },
-  'bear-02': { point: [260, 200], facing: 'down' },
-  'bear-03': { point: [250, 205], facing: 'down' },
-  'bear-04': { point: [610, 210], facing: 'down' },
-  'bear-05': { point: [610, 220], facing: 'down' }
+  'bear-01': { point: [715, 197], facing: 'up', bedName: '條紋日床' },
+  'bear-02': { point: [196, 182], facing: 'up', bedName: '藍條紋布團' },
+  'bear-03': { point: [183, 188], facing: 'up', bedName: '藤編日床' },
+  'bear-04': { point: [736, 187], facing: 'up', bedName: '窗下暖橘日床' },
+  'bear-05': { point: [715, 197], facing: 'up', bedName: '條紋日床' }
 };
+
+const VALID_IDLE_TYPES = new Set(['walk', 'sit', 'sleep']);
 
 let residentSchedulesCache;
 
@@ -827,9 +829,49 @@ function isValidSlot(slot) {
   if (typeof slot.room !== 'string' || !slot.room) return false;
   if (!Number.isFinite(slot.start) || !Number.isFinite(slot.end)) return false;
   if (slot.start < 0 || slot.start > 1440 || slot.end < 0 || slot.end > 1440 || slot.start === slot.end) return false;
+  if (slot.point !== undefined && !isValidPoint(slot.point)) return false;
   const hasPt = isValidPoint(slot.point);
   const hasPts = Array.isArray(slot.points) && slot.points.length > 0 && slot.points.every(isValidPoint);
   return hasPt || hasPts;
+}
+
+function resolveIndoorIdle(spec, minutes, defaultIdleType = 'walk') {
+  const points = Array.isArray(spec?.points) && spec.points.length > 0 && spec.points.every(isValidPoint)
+    ? spec.points
+    : null;
+  const basePoint = isValidPoint(spec?.point) ? spec.point : (points ? points[0] : null);
+  const idleType = VALID_IDLE_TYPES.has(spec?.idleType) ? spec.idleType : defaultIdleType;
+  const seatName = typeof spec?.seatName === 'string' && spec.seatName ? spec.seatName : null;
+  const seatSlot = Number.isInteger(spec?.seatSlot) && spec.seatSlot >= 0 ? spec.seatSlot : 0;
+  const bedName = typeof spec?.bedName === 'string' && spec.bedName ? spec.bedName : null;
+
+  if (idleType === 'sleep') {
+    return { idleType: 'sleep', point: basePoint, points: null, phaseIndex: 0, seatName: null, seatSlot: 0, bedName };
+  }
+
+  if (idleType === 'sit') {
+    if (points && points.length > 0 && Number.isFinite(spec?.cycleMinutes) && spec.cycleMinutes > 0) {
+      const start = Number.isFinite(spec.start) ? spec.start : 0;
+      const elapsed = ((minutes - start) % 1440 + 1440) % 1440;
+      const posInCycle = (elapsed % spec.cycleMinutes) / spec.cycleMinutes;
+      const sitShare = Number.isFinite(spec.sitShare) ? Math.min(0.95, Math.max(0.1, spec.sitShare)) : 0.6;
+      if (posInCycle < sitShare) {
+        return { idleType: 'sit', point: basePoint, points: null, phaseIndex: 0, seatName, seatSlot, bedName: null };
+      }
+      const walkDuration = Math.max(1, spec.cycleMinutes * (1 - sitShare));
+      const walkStep = Math.max(6, walkDuration / points.length);
+      const phaseIndex = Math.floor(((posInCycle - sitShare) * spec.cycleMinutes) / walkStep) % points.length;
+      return { idleType: 'walk', point: points[phaseIndex], points, phaseIndex, seatName: null, seatSlot: 0, bedName: null };
+    }
+    return { idleType: 'sit', point: basePoint, points: null, phaseIndex: 0, seatName, seatSlot, bedName: null };
+  }
+
+  if (points && points.length > 1) {
+    const stepMinutes = Number.isFinite(spec?.stepMinutes) && spec.stepMinutes > 0 ? spec.stepMinutes : 12;
+    const phaseIndex = Math.floor(minutes / stepMinutes) % points.length;
+    return { idleType: 'walk', point: points[phaseIndex], points, phaseIndex, seatName: null, seatSlot: 0, bedName: null };
+  }
+  return { idleType: 'walk', point: basePoint, points, phaseIndex: 0, seatName: null, seatSlot: 0, bedName: null };
 }
 
 function slotCoversMinute(slot, m) {
@@ -857,6 +899,9 @@ export function validateScheduleSlots(slots, validRooms = null) {
     if (!isValidSlot(slot)) {
       errors.push(`Slot ${i} is malformed`);
       continue;
+    }
+    if (slot.idleType !== undefined && !VALID_IDLE_TYPES.has(slot.idleType)) {
+      errors.push(`Slot ${i} (${slot.period ?? '?'}) has invalid idleType "${slot.idleType}"`);
     }
     if (typeof slot.activity !== 'string' || !slot.activity.trim()) {
       errors.push(`Slot ${i} (${slot.period ?? '?'}) missing activity description`);
@@ -906,16 +951,22 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
     const homeRoom = Object.hasOwn(BEAR_HOMES, bearId) ? BEAR_HOMES[bearId] : null;
     const nightSlot = (slot && slot.room === homeRoom ? slot : null)
       ?? (Array.isArray(entry?.slots) ? entry.slots.find(s => isValidSlot(s) && s.period === 'night' && s.room === homeRoom) : null);
-    const fb = HOME_FALLBACK_POINTS[bearId];
+    const fb = Object.hasOwn(HOME_FALLBACK_POINTS, bearId) ? HOME_FALLBACK_POINTS[bearId] : null;
     const room = homeRoom ?? (nightSlot?.room || 'island');
+    const idle = resolveIndoorIdle(nightSlot, m, 'sleep');
     return {
       bearId,
       period: 'night',
       label: nightSlot?.label ?? '夜晚',
       room,
-      point: isValidPoint(nightSlot?.point) ? nightSlot.point : (fb?.point ?? [450, 239]),
-      points: Array.isArray(nightSlot?.points) && nightSlot.points.every(isValidPoint) ? nightSlot.points : null,
-      facing: nightSlot?.facing ?? fb?.facing ?? 'down',
+      idleType: idle.idleType,
+      point: idle.point ?? fb?.point ?? [450, 239],
+      points: idle.points,
+      phaseIndex: idle.phaseIndex,
+      bedName: idle.bedName ?? fb?.bedName ?? null,
+      seatName: idle.seatName,
+      seatSlot: idle.seatSlot,
+      facing: nightSlot?.facing ?? fb?.facing ?? 'up',
       activity: typeof nightSlot?.activity === 'string' && nightSlot.activity ? nightSlot.activity : '回到住家歇息準備睡覺',
       dialogue: typeof nightSlot?.dialogue === 'string' && nightSlot.dialogue ? nightSlot.dialogue : null,
       source: 'night'
@@ -928,9 +979,11 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
       period: slot?.period ?? periodFromMinutes(m),
       label: slot?.label ?? '執勤中',
       room: MAYOR_SEAT.room,
+      idleType: 'sit',
       point: MAYOR_SEAT.point,
       talkPoint: MAYOR_SEAT.talkPoint,
       points: null,
+      phaseIndex: 0,
       facing: MAYOR_SEAT.facing,
       seated: true,
       deskClipY: MAYOR_SEAT.deskClipY,
@@ -942,13 +995,19 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
 
   if (rain) {
     if (slot && !OUTDOOR_ROOMS.has(slot.room)) {
+      const idle = resolveIndoorIdle(slot, m, 'walk');
       return {
         bearId,
         period: slot.period ?? periodFromMinutes(m),
         label: slot.label ?? '室內',
         room: slot.room,
-        point: isValidPoint(slot.point) ? slot.point : slot.points[0],
-        points: Array.isArray(slot.points) ? slot.points : null,
+        idleType: idle.idleType,
+        point: idle.point,
+        points: idle.points,
+        phaseIndex: idle.phaseIndex,
+        seatName: idle.seatName,
+        seatSlot: idle.seatSlot,
+        bedName: idle.bedName,
         facing: slot.facing ?? 'down',
         activity: typeof slot.activity === 'string' ? slot.activity : '',
         dialogue: typeof slot.dialogue === 'string' && slot.dialogue ? slot.dialogue : null,
@@ -956,20 +1015,27 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
       };
     }
     const rs = entry?.rainShelter;
+    const rsHasPt = isValidPoint(rs?.point) || (Array.isArray(rs?.points) && rs.points.length > 0 && rs.points.every(isValidPoint));
     const validShelter = rs && typeof rs === 'object'
       && typeof rs.room === 'string' && rs.room && !OUTDOOR_ROOMS.has(rs.room)
-      && isValidPoint(rs.point);
+      && rsHasPt;
     const shelter = validShelter
       ? rs
       : (Object.hasOwn(RAIN_SHELTER_FALLBACK, bearId) ? RAIN_SHELTER_FALLBACK[bearId] : null);
     if (shelter) {
+      const idle = resolveIndoorIdle(shelter, m, 'walk');
       return {
         bearId,
         period: slot?.period ?? periodFromMinutes(m),
         label: slot?.label ?? '雨天',
         room: shelter.room,
-        point: shelter.point,
-        points: null,
+        idleType: idle.idleType,
+        point: idle.point,
+        points: idle.points,
+        phaseIndex: idle.phaseIndex,
+        seatName: idle.seatName,
+        seatSlot: idle.seatSlot,
+        bedName: idle.bedName,
         facing: shelter.facing ?? 'down',
         activity: typeof shelter.activity === 'string' ? shelter.activity : '在室內躲雨歇腳',
         dialogue: typeof shelter.dialogue === 'string' && shelter.dialogue ? shelter.dialogue : null,
@@ -979,13 +1045,19 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
   }
 
   if (slot) {
+    const idle = resolveIndoorIdle(slot, m, 'walk');
     return {
       bearId,
       period: slot.period ?? periodFromMinutes(m),
       label: slot.label ?? '',
       room: slot.room,
-      point: isValidPoint(slot.point) ? slot.point : slot.points[0],
-      points: Array.isArray(slot.points) ? slot.points : null,
+      idleType: idle.idleType,
+      point: idle.point,
+      points: idle.points,
+      phaseIndex: idle.phaseIndex,
+      seatName: idle.seatName,
+      seatSlot: idle.seatSlot,
+      bedName: idle.bedName,
       facing: slot.facing ?? 'down',
       activity: typeof slot.activity === 'string' ? slot.activity : '',
       dialogue: typeof slot.dialogue === 'string' && slot.dialogue ? slot.dialogue : null,
@@ -998,8 +1070,10 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
     period: periodFromMinutes(m),
     label: '散步',
     room: 'island',
+    idleType: 'walk',
     point: null,
     points: null,
+    phaseIndex: 0,
     facing: 'down',
     activity: '',
     dialogue: null,
@@ -1015,7 +1089,11 @@ export function indoorVisitForBear(bearId, state, schedulesOverride) {
       room: act.room,
       point: act.point ?? [450, 239],
       facing: act.facing ?? 'down',
-      ...(act.points ? { points: act.points } : {})
+      idleType: act.idleType ?? 'walk',
+      ...(act.points ? { points: act.points } : {}),
+      ...(Number.isInteger(act.phaseIndex) ? { phaseIndex: act.phaseIndex } : {}),
+      ...(act.seatName ? { seatName: act.seatName, seatSlot: act.seatSlot ?? 0 } : {}),
+      ...(act.bedName ? { bedName: act.bedName } : {})
     };
   }
   return null;
@@ -1131,13 +1209,21 @@ export function giftReaction(bear, treat, isWish, level, unlockedKeepsake) {
   return lines;
 }
 
-export function residentSchedule(state) {
+export function residentSchedule(state, indoors = false) {
   const minutes = state.minutes ?? 495;
   const night = minutes >= 1200 || minutes < 360;
   const rain = state.weather === 'rain';
-  if (rain) return { speed: 24, segmentSeconds: 8.5, pauseSeconds: 4.8 };
-  if (night) return { speed: 26, segmentSeconds: 8.0, pauseSeconds: 4.5 };
-  return { speed: 42, segmentSeconds: 6.0, pauseSeconds: 2.4 };
+  const base = rain
+    ? { speed: 24, segmentSeconds: 8.5, pauseSeconds: 4.8 }
+    : night
+      ? { speed: 26, segmentSeconds: 8.0, pauseSeconds: 4.5 }
+      : { speed: 42, segmentSeconds: 6.0, pauseSeconds: 2.4 };
+  if (!indoors) return base;
+  return {
+    speed: Math.round(base.speed * 0.65),
+    segmentSeconds: base.segmentSeconds * 1.35,
+    pauseSeconds: Number((base.pauseSeconds * 1.65).toFixed(2))
+  };
 }
 
 export const FOUNTAIN_FORTUNES = [
