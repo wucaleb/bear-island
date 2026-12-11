@@ -141,7 +141,42 @@ for (const nightMin of [0, 180, 329, 1200, 1260, 1439]) {
   }
 }
 
-// 5. Dialogue integration: schedule activity line appears, mayor [0] & weather lines preserved
+// 5. Mayor office-hours (08:00-17:00) vs off-duty schedule, rain, night, and dialogue priority
+for (const officeMin of [480, 495, 800, 1019]) {
+  const actMayor1 = residentActivityFor('bear-01', nonMayorState(officeMin));
+  assert.equal(actMayor1.room, 'hall-3f', `Elected mayor bear-01 should be in hall-3f at ${officeMin}`);
+  assert.equal(actMayor1.source, 'mayor');
+  assert.equal(actMayor1.seated, true);
+  assert.equal(residentLocationFor('bear-02', mayorPangpangState(officeMin)), 'hall-3f');
+}
+
+// Before 08:00 (05:30-07:59) and evening (17:00-19:59): mayor follows own schedule or rain shelter
+assert.equal(residentLocationFor('bear-01', nonMayorState(479, 'sunny')), 'island');
+assert.equal(residentLocationFor('bear-01', nonMayorState(479, 'rain')), 'cafe');
+assert.equal(residentLocationFor('bear-02', mayorPangpangState(479)), 'bakery');
+
+for (const eveningMin of [1020, 1080, 1199]) {
+  const electedEvening = residentActivityFor('bear-01', nonMayorState(eveningMin, 'sunny'));
+  assert.equal(electedEvening.room, 'beach', `Elected mayor bear-01 should follow evening schedule at ${eveningMin}`);
+  assert.equal(electedEvening.source, 'schedule');
+  assert.equal(residentLocationFor('bear-01', nonMayorState(eveningMin, 'rain')), 'cafe');
+  assert.equal(residentLocationFor('bear-02', mayorPangpangState(eveningMin)), 'harbor');
+}
+assert.equal(residentLocationFor('bear-02', { ...mayorPangpangState(1080), weather: 'rain' }), 'harbor');
+
+// Night (20:00-05:30): mayor returns home
+for (const nightMin of [0, 329, 1200, 1260]) {
+  assert.equal(residentLocationFor('bear-01', nonMayorState(nightMin)), 'home-2');
+  assert.equal(residentLocationFor('bear-02', mayorPangpangState(nightMin)), 'home');
+}
+
+// Non-mayor residents remain unaffected across office/off-duty boundaries
+assert.equal(residentLocationFor('bear-03', mayorPangpangState(479)), 'island');
+assert.equal(residentLocationFor('bear-03', mayorPangpangState(800)), 'home-3');
+assert.equal(residentLocationFor('bear-03', mayorPangpangState(1080)), 'park');
+assert.equal(residentLocationFor('bear-04', nonMayorState(1080)), 'island');
+
+// 6. Dialogue integration: schedule activity line appears, mayor [0] & weather lines preserved
 for (const bear of residents) {
   const st = { ...nonMayorState(800, 'sunny'), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01' };
   const lines = residentDialogue(bear, st);
@@ -150,13 +185,27 @@ for (const bear of residents) {
     assert.ok(lines.includes(act.dialogue), `${bear.id} dialogue should include current activity line`);
   }
 }
+const defaultMayorEveningLines = residentDialogue(
+  residents.find(r => r.id === 'bear-02'),
+  { ...freshSave(), player: 'bear-01', minutes: 1080, weather: 'sunny' }
+);
+assert.match(defaultMayorEveningLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved in evening');
+assert.ok(
+  defaultMayorEveningLines.includes(residentActivityFor('bear-02', { ...freshSave(), minutes: 1080, weather: 'sunny' }).dialogue),
+  'Mayor evening dialogue includes evening activity line'
+);
+const electedMayorEveningLines = residentDialogue(
+  residents.find(r => r.id === 'bear-01'),
+  { ...nonMayorState(1080, 'rain'), player: 'bear-04' }
+);
+assert.match(electedMayorEveningLines[0], /第 2 屆小熊島長 小濤/, 'Elected mayor [0] priority preserved outside office hours');
 const defaultMayorNightLines = residentDialogue(
   residents.find(r => r.id === 'bear-02'),
   { ...freshSave(), player: 'bear-01', minutes: 1260, weather: 'sunny' }
 );
 assert.match(defaultMayorNightLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved at night');
 
-// 6. Missing / malformed / corrupt schedule data falls back safely without throwing
+// 7. Missing / malformed / corrupt schedule data falls back safely without throwing
 const brokenSchedules = [
   null,
   undefined,
