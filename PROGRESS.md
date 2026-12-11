@@ -36,10 +36,10 @@
 ## 已知範圍與限制（持續追蹤）
 
 - 原版島圖延用，海面、道路與森林用分層、粒子和原圖局部處理。市政廳與商店街的大型建築仍在同張底圖，正式交件後再逐棟拆分，補屋簷、樹幹與家具的前景圖層。
-- 目前已有 15 個連通場景（13 間室內＋2 處戶外）、5 間裝潢住宅與 5 隻可玩小熊；不過居民尚無完整作息（僅有基本散步循環、依晴雨／日夜切換位置與短句）。環島目前有可走路線、5 檢查點慢跑計時與排行榜，尚未開發環島多人或正式完整賽事。
-- 環境音與輕音樂為 Web Audio 暫時合成音。已驗證開關和保存，音色與揚聲器效果需實機試聽。尚未實測 iOS／Android 實機上的手勢、效能及本機檔案存檔。
-- 效能觀察僅為 V0.2 時於 Codex 內嵌瀏覽器以 1050 × 680 桌面模擬（多預覽分頁並存）取樣 120 影格約 21 FPS（95 百分位約 67 ms），非實體裝置數據；V0.5 尚未於單一前景分頁或實機重新量測。
-- 後續優先在實體手機測試觸控、音訊與存檔，並用單一前景分頁重新量測效能；待正式建築切圖交件後，再補齊逐棟獨立遮擋圖層。
+- 目前已有 15 個連通場景（13 間室內＋2 處戶外）、5 間裝潢住宅、5 隻可玩小熊，並已實作資料驅動的居民每日作息、室內待機活動（走動／坐下／睡覺）、市長辦公時間限制、居民相遇互動、地點台詞、政見回饋、釣魚天氣／時段權重、環島散步挑戰與圖鑑欠缺提示；**待續項目**：正式各熊個性台詞細部校準、環島多人或正式完整賽事（目前僅有可走路線、5 檢查點環島散步挑戰／慢跑計時與個人／標竿排行榜）尚未開發。
+- 環境音與輕音樂仍為 Web Audio 暫時合成音（尚未替換為實錄 OGG／WAV 環境音）。已驗證開關和保存，音色與揚聲器效果需實機試聽。尚未實測 iOS／Android 實機上的手勢、效能及本機檔案存檔。
+- 效能觀察僅為 V0.2 時於 Codex 內嵌瀏覽器以 1050 × 680 桌面模擬（多預覽分頁並存）取樣 120 影格約 21 FPS（95 百分位約 67 ms），非實體裝置數據；V0.5 已加入居民同步節流與尋路快取優化，但尚未於單一前景分頁或實機重新量測畫面影格率。
+- 後續優先在實體手機測試觸控、音訊與存檔，並用單一前景分頁重新量測效能；待正式建築切圖與實錄環境音交件後，再補齊逐棟獨立遮擋圖層與真實環境音。
 
 ## V0.2 室內比例調整
 
@@ -160,7 +160,21 @@
 - **GitHub Actions CI（PR #2）**：`.github/workflows/test.yml` 於 `pull_request` 及 `push` 至 `main` 時執行全專案 JS 語法檢查、`world`、`movement`、`multiplayer`、`election`、`dialogue` 五項測試，以及 `build-offline.py` 單檔打包與內嵌 JS 語法驗證。
 - **多人世界同步修正（PR #4）**：`src/main.js` 的 `onWorldSync` 在遠端玩家同步天氣與時段並更新狀態後，補齊呼叫 `syncResidentVisibility()`，使島上居民顯示與在線狀態一致。
 - **天氣對話擴充（PR #5）**：`src/activities.js` 的 `weatherLines` 擴充為 5 隻小熊在 `sunny`、`cloudy`、`rain` 各擁有多句對白與 `indoors`／`night` 變體，並新增 `tests/dialogue.mjs` 驗證變體覆蓋率、無效天氣防呆與 `residentDialogue` 優先順序。
-- **Auto-Dev 自動巡檢工具（PR #7）**：新增 `tools/auto-dev-watch.sh`、`tools/README.md`、`tools/examples/` 排程範本與本機測試 `tests/auto-dev-watch.mjs`（用於驗證輪詢接單腳本，未納入 `.github/workflows/test.yml` CI 步驟）。
+- **Auto-Dev 自動巡檢工具（PR #7、#13、#34）**：新增 `tools/auto-dev-watch.sh`、`tools/README.md`、`tools/examples/` 排程範本與本機測試 `tests/auto-dev-watch.mjs`（用於驗證輪詢接單腳本，未納入 `.github/workflows/test.yml` CI 步驟）；後續補上 `bear-island-gh auto-merge` 整合及「有開啟中之 `auto-dev` PR 時暫緩派發下一張」的防衝突等待邏輯。
+
+## 居民作息、互動與島嶼生活擴充（PR #15、#17、#20、#21、#36–#44）
+
+- **居民每日作息與室內待機（PR #17、#20、#21）**：新增 `assets/characters/schedules.json` 與 `src/activities.js`（`residentActivityFor`、`indoorVisitForBear`、`validateScheduleSlots`、`matchScheduleSlot`），為 5 隻小熊定義涵蓋全天 1440 分鐘的早上／下午／傍晚／夜晚 4 個時段與雨天室內躲雨（`rainShelter`）；支援室內 `walk` 多點散步、`sit` 座位歇腳、`sleep` 夜間睡覺待機活動，並將現任市長於市政廳 3F（`hall-3f`）的執勤覆寫限制於辦公時間（`08:00–17:00`，即 `480 <= minutes < 1020`），其餘時段回歸作息活動且保留市長 `[0]` 優先台詞。
+- **居民相遇互動（PR #36／Issue #24）**：新增 `assets/characters/interactions.json` 與 `src/activities.js`（`evaluateResidentEncounter`、`pickEncounterDialogue`、`canResidentInteract`、`isEncounterOnCooldown`），當兩位居民於同場景近距離（`encounterDistance: 48`）相遇時依天氣／時段觸發雙句對白，含 45 分鐘冷卻視窗與勿擾保護（睡眠中、坐下休息、與玩家對話中或執勤市長不打擾）。
+- **地點專屬台詞與市長政見回饋（PR #37／Issue #25、PR #42／Issue #30）**：新增 `assets/characters/location-dialogues.json`（5 隻小熊於 `island` 與 14 個連通場景各具多句對白，`pickLocationLine` 依天數與時段輪替）；於 `assets/election/campaign.json` 新增 `policyFeedback`（`byMayor`／`byPolicy`）並由 `pickPolicyFeedbackLine` 於日常對話呈現現任市長施行政見回饋，同時維持選舉／市長 `[0]` 最高優先順序。
+- **釣魚天氣／時段權重與反應台詞（PR #39／Issue #27）**：擴充 `src/activities.js` 的 `FISH_CATALOG`（6 種魚獲各自的 `weatherWeights`、`periodWeights` 與 `catchLines`）、`fishWeightFor`、`pickRandomCatch`、`FISHING_AMBIENT_LINES`、`FISHING_BEAR_REACTIONS` 與 `pickFishingLine`，依晴／陰／雨與清晨／午後／傍晚／夜晚調整機率與各熊釣魚反應。
+- **環島散步挑戰與祝賀台詞（PR #40／Issue #28）**：新增 `assets/characters/walk-challenge.json` 與 `src/activities.js`（`createWalkChallengeSession`、`advanceWalkChallenge`、`recordWalkChallengeCompletion`、`pickWalkChallengeCongrats`），支援依序走過 5 個環島檢查點完圈計時、保存總完圈數 `marathonCount`、最佳紀錄 `bestRun` 與前 5 筆完圈紀錄，並由其他島上小熊依天氣／時段送上祝賀。
+- **圖鑑欠缺提示與每日心願連動（PR #43／Issue #31）**：於 `src/activities.js` 新增 `pickMissingCollectionHint`、`fishConditionHint`、`treasureMissingHint` 與 `pickDailyCollectionGoal`，在手札圖鑑提供未收集魚獲（天氣／時段線索）與島嶼小物（區域線索，不洩漏精確座標）提示，並由 `dailyGoalsForDay` 於非 `day % 3 === 0` 日自動連動未收集目標（當日鎖定目標，全收集後退回一般生活心願）。
+- **存檔復原、多人測試擴充與移動／尋路效能優化（PR #38／Issue #26、PR #41／Issue #29、PR #44／Issue #32）**：
+  - 新增 `tests/save.mjs` 並納入 CI，驗證 `src/save.js` 的存檔往返、壞檔／舊版資料復原、安全出生點退回及選舉／賽跑紀錄清理。
+  - 擴充 `tests/multiplayer.mjs` 並強化 `server.mjs` 與 `src/multiplayer.js`（`applyWorldSync`），覆蓋多人天氣／時段推進、進出室內房間同步與無效天氣／時段／未知房間防呆。
+  - `src/activities.js` 新增 `createResidentSyncManager` 對非當前場景居民進行 10 分鐘節流更新（跨時段邊界與切換場景立即強制同步），`src/collision.mjs` 加入 `findPath` 路徑快取與碰撞變更自動失效機制，`src/movement.mjs` 新增 `planWalkerRoute`／`clearWalkerRoute` 在目標與碰撞未變動時重用既有路徑。
+- **文件對齊（PR #15）**：更新 `PLAN.md` 對齊 V0.5 現況與後續規劃。
 
 ## V0.5 自動化驗證項目
 
@@ -168,9 +182,11 @@
 |---|---|
 | JavaScript 語法 | `node --check` 檢查 `server.mjs`、`src/*.js`、`src/*.mjs`、`tests/*.mjs`（納入 CI） |
 | 場景與角色資料 | `node tests/world.mjs` 檢查 15 個連通場景（13 間室內＋2 處戶外）、13 個頂層入口、5 隻可玩小熊與坐／睡姿素材、建築碰撞、A* 尋路與環島 43 段路線（納入 CI） |
-| 移動與步伐 | `node tests/movement.mjs` 檢查起步、煞停、碰撞、斜向速度、步伐推進與坐姿重心轉移（納入 CI） |
-| 多人連線 | `node tests/multiplayer.mjs` 檢查 HTTP 靜態服務、`/health`、WebSocket 位置／坐姿同步、房號隔離、聊天廣播與離線清理（納入 CI） |
+| 移動與尋路快取 | `node tests/movement.mjs` 檢查起步、煞停、碰撞、斜向速度、步伐推進、坐姿重心轉移、`findPath` 尋路快取與 `planWalkerRoute` 路線重用（納入 CI） |
+| 多人連線 | `node tests/multiplayer.mjs` 檢查 HTTP 靜態服務、`/health`、WebSocket 位置／坐姿同步、房號隔離、聊天廣播、離線清理、世界／時段／室內房間同步與無效同步資料防呆（納入 CI） |
 | 島長選戰 | `node tests/election.mjs` 檢查候選人／島民／政見資料、3 天競選與重複遞減、存檔相容性、歷任紀錄與市長位置連動（納入 CI） |
-| 天氣對話 | `node tests/dialogue.mjs` 檢查 5 隻小熊晴／陰／雨多句與室內／夜間變體、無效天氣防呆及對話優先順序（納入 CI） |
+| 對話與生活互動 | `node tests/dialogue.mjs` 檢查 5 隻小熊天氣／室內／夜間變體、居民相遇互動、地點台詞、釣魚天氣／時段權重與反應、環島散步挑戰、市長政見回饋、圖鑑提示與每日心願連動，以及 `[0]` 對話優先順序（納入 CI） |
+| 居民作息與節流 | `node tests/schedule.mjs` 檢查 5 隻小熊全天 1440 分鐘作息覆蓋與可走性、室內待機行為（走／坐／睡）、市長 `08:00–17:00` 辦公時間、`createResidentSyncManager` 節流與切場景同步及壞資料退回（納入 CI） |
+| 存檔與復原 | `node tests/save.mjs` 檢查存檔預設值與讀寫往返、`resolveSaveLocation` 安全出生點復原、選舉／賽跑／相簿欄位清理及損毀 JSON 退回（納入 CI） |
 | 單檔打包 | `python3 build-offline.py` 產出 `bear-island-dev-offline.html` 並以 `node --check` 驗證內嵌 JS（納入 CI） |
-| 自動巡檢腳本 | `node tests/auto-dev-watch.mjs` 檢查 `tools/auto-dev-watch.sh` 篩選規則、dry-run 與狀態寫入（本機工具測試，見 `tools/README.md`） |
+| 自動巡檢腳本 | `node tests/auto-dev-watch.mjs` 檢查 `tools/auto-dev-watch.sh` 篩選規則、開啟中 `auto-dev` PR 等待邏輯、`--dry-run` 與狀態寫入（本機工具測試，未納入 CI，見 `tools/README.md`） |
