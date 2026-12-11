@@ -782,30 +782,58 @@ const HOME_FALLBACK_POINTS = {
 };
 
 const VALID_IDLE_TYPES = new Set(['walk', 'sit', 'sleep']);
+const VALID_BEAR_IDS = new Set(['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']);
+
+export const DEFAULT_ENCOUNTER_COOLDOWN_MINUTES = 45;
+export const DEFAULT_ENCOUNTER_DISTANCE = 48;
+export const DEFAULT_ENCOUNTER_TURN_SECONDS = 2.8;
+
+const SAFE_INTERACTION_FALLBACK = {
+  'bear-01': { greet: '嗨！今天在島上散步感覺很有精神呢。', reply: '是呀，有空再一起去海邊逛逛吧！' },
+  'bear-02': { greet: '慢慢走、吹吹海風，今天也是舒服的一天呢。', reply: '對呀，走累了就一起坐下來歇歇腳吧。' },
+  'bear-03': { greet: '嗨嗨！這座島今天的光線和顏色都好溫柔喔。', reply: '真的呢，待會兒也去看看步道旁的小花吧！' },
+  'bear-04': { greet: '你好……在這裡剛好遇見真開心。', reply: '嗯……一起安靜聽一會兒海聲吧。' },
+  'bear-05': { greet: '嗨嗨！我正邁開小碎步在島上探險喔！', reply: '哈哈，太好了，等一下也一起看看風景吧！' }
+};
 
 let residentSchedulesCache;
+let residentInteractionsCache;
 
 export function setResidentSchedules(schedules) {
   residentSchedulesCache = schedules ?? null;
 }
 
-export function getResidentSchedules() {
-  if (residentSchedulesCache !== undefined) return residentSchedulesCache;
+export function setResidentInteractions(interactions) {
+  residentInteractionsCache = interactions ?? null;
+}
+
+function readCharacterAssetJson(filename) {
   try {
     const getBuiltin = globalThis.process?.getBuiltinModule;
     if (typeof getBuiltin === 'function') {
       const fs = getBuiltin('node:fs');
       const url = getBuiltin('node:url');
       if (fs && url) {
-        const raw = fs.readFileSync(new url.URL('../assets/characters/schedules.json', import.meta.url), 'utf8');
-        residentSchedulesCache = JSON.parse(raw);
-        return residentSchedulesCache;
+        const raw = fs.readFileSync(new url.URL('../assets/characters/' + filename, import.meta.url), 'utf8');
+        return JSON.parse(raw);
       }
     }
   } catch {
-    residentSchedulesCache = null;
+    return null;
   }
+  return null;
+}
+
+export function getResidentSchedules() {
+  if (residentSchedulesCache !== undefined) return residentSchedulesCache;
+  residentSchedulesCache = readCharacterAssetJson('schedules.json');
   return residentSchedulesCache ?? null;
+}
+
+export function getResidentInteractions() {
+  if (residentInteractionsCache !== undefined) return residentInteractionsCache;
+  residentInteractionsCache = readCharacterAssetJson('interactions.json');
+  return residentInteractionsCache ?? null;
 }
 
 export function normalizeScheduleMinutes(minutes) {
@@ -1233,3 +1261,193 @@ export const FOUNTAIN_FORTUNES = [
   { id: 'friendship', label: '吉・暖心茶話籤', tip: '小熊們今天心情特別好，帶著手作點心拜訪朋友會收到滿滿笑容喔！' },
   { id: 'explore', label: '吉・環島漫步籤', tip: '陽光灑在環島步道上，今天很適合帶明信片相機拍下喜歡的角落。' }
 ];
+
+export function residentPairKey(bearA, bearB) {
+  if (!VALID_BEAR_IDS.has(bearA) || !VALID_BEAR_IDS.has(bearB) || bearA === bearB) return null;
+  return bearA < bearB ? `${bearA}:${bearB}` : `${bearB}:${bearA}`;
+}
+
+export function encounterTimingFor(interactionsOverride) {
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const cooldownMinutes = Number.isFinite(data?.cooldownMinutes) && data.cooldownMinutes > 0
+    ? data.cooldownMinutes
+    : DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+  const encounterDistance = Number.isFinite(data?.encounterDistance) && data.encounterDistance > 0
+    ? data.encounterDistance
+    : DEFAULT_ENCOUNTER_DISTANCE;
+  const turnDurationSeconds = Number.isFinite(data?.turnDurationSeconds) && data.turnDurationSeconds > 0
+    ? data.turnDurationSeconds
+    : DEFAULT_ENCOUNTER_TURN_SECONDS;
+  return { cooldownMinutes, encounterDistance, turnDurationSeconds };
+}
+
+export function encounterBucket(state, cooldownMinutes = DEFAULT_ENCOUNTER_COOLDOWN_MINUTES) {
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = normalizeScheduleMinutes(state?.minutes);
+  const mins = Number.isFinite(cooldownMinutes) && cooldownMinutes > 0 ? cooldownMinutes : DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+  return {
+    day,
+    minutes,
+    bucket: Math.floor(minutes / mins),
+    totalMinutes: (day - 1) * 1440 + minutes
+  };
+}
+
+export function isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes = DEFAULT_ENCOUNTER_COOLDOWN_MINUTES) {
+  if (!pairKey || !cooldownMap) return false;
+  const prev = cooldownMap instanceof Map
+    ? cooldownMap.get(pairKey)
+    : (Object.hasOwn(cooldownMap, pairKey) ? cooldownMap[pairKey] : null);
+  if (!prev || !Number.isFinite(prev.minutes)) return false;
+  const mins = Number.isFinite(cooldownMinutes) && cooldownMinutes > 0 ? cooldownMinutes : DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const prevDay = Number.isInteger(prev.day) && prev.day >= 1 ? prev.day : 1;
+  const curM = normalizeScheduleMinutes(state?.minutes);
+  const prevM = normalizeScheduleMinutes(prev.minutes);
+  if (day === prevDay) {
+    return ((curM - prevM + 1440) % 1440) < mins;
+  }
+  if (day > prevDay) {
+    const elapsed = (day - prevDay) * 1440 + (curM - prevM);
+    return elapsed >= 0 && elapsed < mins;
+  }
+  return false;
+}
+
+export function canResidentInteract(bearId, state, context = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  if (context.talkingBearId === bearId || context.playerBearId === bearId) return false;
+  if (context.isSeated || context.isSleeping || context.isTransitioning) return false;
+  const act = residentActivityFor(bearId, state, context.schedules);
+  if (act.source === 'night' || act.idleType === 'sleep') return false;
+  if (act.source === 'mayor' || act.seated) return false;
+  return true;
+}
+
+function normalizeExchangeLines(exchange, bearA, bearB) {
+  if (!exchange || !Array.isArray(exchange.lines)) return null;
+  const validLines = exchange.lines
+    .filter(item => item
+      && (item.speaker === bearA || item.speaker === bearB)
+      && typeof item.text === 'string'
+      && item.text.trim().length > 0)
+    .slice(0, 2)
+    .map(item => ({ speaker: item.speaker, text: item.text.trim() }));
+  return validLines.length >= 2 ? validLines : null;
+}
+
+export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride) {
+  const pairKey = residentPairKey(bearA, bearB);
+  if (!pairKey) return null;
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const { cooldownMinutes, turnDurationSeconds } = encounterTimingFor(data);
+  const { day, minutes, bucket } = encounterBucket(state, cooldownMinutes);
+  const period = periodFromMinutes(minutes);
+  const weather = ['sunny', 'cloudy', 'rain'].includes(state?.weather) ? state.weather : 'sunny';
+
+  const pairs = data && typeof data.pairs === 'object' && data.pairs !== null ? data.pairs : null;
+  const rawList = pairs && Object.hasOwn(pairs, pairKey) && Array.isArray(pairs[pairKey]) ? pairs[pairKey] : [];
+  const validExchanges = rawList
+    .map(ex => ({
+      weather: typeof ex?.weather === 'string' ? ex.weather : null,
+      period: typeof ex?.period === 'string' ? ex.period : null,
+      lines: normalizeExchangeLines(ex, bearA, bearB)
+    }))
+    .filter(ex => ex.lines);
+
+  const contextMatched = validExchanges.filter(ex =>
+    (ex.weather || ex.period)
+    && (!ex.weather || ex.weather === weather)
+    && (!ex.period || ex.period === period)
+  );
+  const general = validExchanges.filter(ex => !ex.weather && !ex.period);
+  const pool = contextMatched.length ? contextMatched : (general.length ? general : validExchanges);
+
+  if (pool.length) {
+    const hash = [...pairKey].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
+    const chosen = pool[(day + bucket + hash) % pool.length];
+    return { pairKey, day, minutes, bucket, weather, period, turnDurationSeconds, lines: chosen.lines };
+  }
+
+  // Safe fallback when interaction asset data is missing or incomplete
+  const [firstId, secondId] = (day + bucket) % 2 === 0 ? [bearA, bearB] : [bearB, bearA];
+  const fbMap = data && typeof data.fallback === 'object' && data.fallback !== null ? data.fallback : null;
+  const firstGreet = (fbMap && Object.hasOwn(fbMap, firstId) && typeof fbMap[firstId]?.greet === 'string' && fbMap[firstId].greet.trim())
+    || SAFE_INTERACTION_FALLBACK[firstId]?.greet
+    || '嗨！今天在島上遇見真開心。';
+  const secondReply = (fbMap && Object.hasOwn(fbMap, secondId) && typeof fbMap[secondId]?.reply === 'string' && fbMap[secondId].reply.trim())
+    || SAFE_INTERACTION_FALLBACK[secondId]?.reply
+    || '是呀，一起慢慢散步吧！';
+  return {
+    pairKey,
+    day,
+    minutes,
+    bucket,
+    weather,
+    period,
+    turnDurationSeconds,
+    lines: [
+      { speaker: firstId, text: firstGreet },
+      { speaker: secondId, text: secondReply }
+    ]
+  };
+}
+
+export function evaluateResidentEncounter(candidates, state, options = {}) {
+  if (!Array.isArray(candidates) || candidates.length < 2) return null;
+  const {
+    currentRoom = null,
+    talkingBearId = null,
+    playerBearId = state?.player ?? null,
+    cooldownMap = null,
+    floorScale = 1,
+    schedules = undefined,
+    interactions = undefined
+  } = options;
+  const timing = encounterTimingFor(interactions);
+  const distanceThreshold = Number.isFinite(options.distanceThreshold) && options.distanceThreshold > 0
+    ? options.distanceThreshold
+    : timing.encounterDistance;
+  const cooldownMinutes = Number.isFinite(options.cooldownMinutes) && options.cooldownMinutes > 0
+    ? options.cooldownMinutes
+    : timing.cooldownMinutes;
+
+  const eligible = candidates
+    .filter(c => c
+      && VALID_BEAR_IDS.has(c.bearId)
+      && typeof c.room === 'string'
+      && (!currentRoom || c.room === currentRoom)
+      && Number.isFinite(c.x)
+      && Number.isFinite(c.y)
+      && canResidentInteract(c.bearId, state, {
+        talkingBearId,
+        playerBearId,
+        isSeated: Boolean(c.isSeated),
+        isSleeping: Boolean(c.isSleeping),
+        isTransitioning: Boolean(c.isTransitioning),
+        schedules
+      }))
+    .sort((a, b) => (a.bearId < b.bearId ? -1 : a.bearId > b.bearId ? 1 : 0));
+
+  for (let i = 0; i < eligible.length; i++) {
+    for (let j = i + 1; j < eligible.length; j++) {
+      const a = eligible[i];
+      const b = eligible[j];
+      if (a.room !== b.room) continue;
+      const dist = Math.hypot(a.x - b.x, (a.y - b.y) * floorScale);
+      if (dist > distanceThreshold) continue;
+      const pairKey = residentPairKey(a.bearId, b.bearId);
+      if (!pairKey || isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes)) continue;
+      const dialogue = pickEncounterDialogue(a.bearId, b.bearId, state, interactions);
+      if (!dialogue) continue;
+      return {
+        ...dialogue,
+        bearA: a.bearId,
+        bearB: b.bearId,
+        room: a.room,
+        distance: dist
+      };
+    }
+  }
+  return null;
+}
