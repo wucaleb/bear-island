@@ -16,7 +16,12 @@
 4. 本機狀態檔（`~/.local/state/bear-island-auto-dev/processed.json`）尚未記錄已派發
 5. 目前開啟中的 PR 尚未連結該 Issue（如 `#N` 或 `issue-N`）
 
-每次執行最多只派發 **編號最小** 的 1 張合格 Issue，並呼叫 `/home/caleb/.gemini/antigravity/bin/agentapi new-conversation` 在獨立 `git worktree` 開發後開 PR（**絕不直接修改 `main`、絕不自動 Merge**）。
+每次執行最多只派發 **編號最小** 的 1 張合格 Issue，並呼叫 `/home/caleb/.gemini/antigravity/bin/agentapi new-conversation` 在獨立 `git worktree` 開發後開 PR（**絕不直接修改 `main`、絕不繞過 CI 硬合併**）。
+
+## PR 自動合併流程（Auto-Merge）
+
+1. Worker 完成驗證並開出 PR 後，會執行 `bear-island-gh auto-merge <PR 編號或網址>`，透過本機既有 Token（`~/.config/bear-island-bot/token`）呼叫 GitHub API 啟用 auto-merge（僅採 merge commit，不使用 squash 或 rebase），待 CI 全數通過後由 GitHub 自動合併進 `main`。
+2. 若 `bear-island-gh auto-merge` 失敗（例如 PAT 權限不足、repo 尚未開啟 Allow auto-merge 或 Ruleset / 分支保護條件未符合），不會硬合併也不會直推 `main`，而是保持 PR 開啟並在 PR 留言寫明失敗原因，留待人工處理。
 
 ## 安全規範
 
