@@ -69,6 +69,7 @@ const custom = {
   bestTrackRun: 19.2,
   trackRuns: [{ bearId: 'bear-03', name: '紅毛熊美美', time: 19.2, rivalName: '胖胖', won: true, day: 7 }],
   marathonRuns: [{ bearId: 'bear-03', name: '紅毛熊美美', time: 21.4, rivalName: '', won: false, day: 6 }],
+  marathonCount: 6,
   bestBeachScore: 14,
   fishCaught: ['anchovy', 'sea-bream'],
   badges: 3,
@@ -125,6 +126,8 @@ assert.equal(reloaded.badges, 3);
 assert.deepEqual(reloaded.dailyGoals, { day: 7, done: ['walk', 'fish'], bonusClaimed: false });
 assert.deepEqual(reloaded.friendship, { 'bear-01': 4, 'bear-02': 2 });
 assert.equal(reloaded.ongoingElectionDay, 2);
+assert.equal(reloaded.marathonCount, 6);
+assert.equal(reloaded.bestRun, 21.4);
 assert.equal(reloaded.election.mayorId, 'bear-01');
 assert.equal(reloaded.electionHistory.length, 1);
 
@@ -219,6 +222,7 @@ const illegalStore = memStore({
     libraryReadDay: 1.5,
     dailyEventDay: 'today',
     trackRuns: [{ time: -1 }, null, { bearId: 'unknown', name: '', time: 20.14, day: -2 }],
+    marathonCount: -4,
     election: { mayorId: 'bear-99', mayorName: 'Ghost' },
     electionHistory: [{ mayorId: 'bear-02', mayorName: '胖胖', term: 1, winnerVotes: -3, winnerRate: 150 }]
   })
@@ -247,6 +251,7 @@ assert.equal(illegalLoaded.ongoingElectionDay, 0);
 assert.equal(illegalLoaded.wishDay, 0);
 assert.equal(illegalLoaded.libraryReadDay, 0);
 assert.equal(illegalLoaded.dailyEventDay, 0);
+assert.equal(illegalLoaded.marathonCount, 0);
 assert.equal(illegalLoaded.trackRuns.length, 1);
 assert.equal(illegalLoaded.trackRuns[0].bearId, 'bear-01');
 assert.equal(illegalLoaded.trackRuns[0].name, '小熊選手');
@@ -383,5 +388,27 @@ try {
   if (prevLocalStorage === undefined) delete globalThis.localStorage;
   else globalThis.localStorage = prevLocalStorage;
 }
+
+// 9. Legacy walk challenge save compatibility (infers marathonCount from legacy bestRun/marathonRuns without losing records)
+const legacyBestOnly = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, player: 'bear-02', bestRun: 25.8, day: 3 })
+}));
+assert.equal(legacyBestOnly.bestRun, 25.8);
+assert.equal(legacyBestOnly.marathonRuns.length, 1);
+assert.equal(legacyBestOnly.marathonCount, 1);
+
+const legacyMultiRuns = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    player: 'bear-01',
+    bestRun: 22.1,
+    marathonRuns: [
+      { bearId: 'bear-01', name: '小濤', time: 22.1, day: 2 },
+      { bearId: 'bear-01', name: '小濤', time: 24.3, day: 1 }
+    ]
+  })
+}));
+assert.equal(legacyMultiRuns.marathonCount, 2);
+assert.equal(legacyMultiRuns.bestRun, 22.1);
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, and album tests passed.');

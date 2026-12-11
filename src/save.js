@@ -127,7 +127,7 @@ export const freshSave = () => ({
   discovered: [], minutes: 495, timeScale: 1, weather: 'sunny', tomorrowWeather: 'cloudy',
   sound: false, music: 'canon', guide: false, fireplaceWarm: true,
   outdoor: null, day: 1, treasures: [], foundToday: [], bestRun: null, bestTrackRun: null,
-  trackRuns: [], marathonRuns: [],
+  trackRuns: [], marathonRuns: [], marathonCount: 0,
   bestBeachScore: 0, fishCaught: [], badges: 0,
   dailyGoals: { day: 1, done: [], bonusClaimed: false },
   bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], keepsakes: [],
@@ -158,6 +158,7 @@ export function readSave(storage = globalThis.localStorage) {
     if (Array.isArray(raw.foundToday)) state.foundToday = [...new Set(raw.foundToday.filter(x => typeof x === 'string'))];
     if (Number.isFinite(raw.bestRun) && raw.bestRun > 0) state.bestRun = raw.bestRun;
     if (Number.isFinite(raw.bestTrackRun) && raw.bestTrackRun > 0) state.bestTrackRun = raw.bestTrackRun;
+    if (Number.isInteger(raw.marathonCount) && raw.marathonCount >= 0) state.marathonCount = raw.marathonCount;
     state.trackRuns = sanitizeRunRecords(raw.trackRuns);
     state.marathonRuns = sanitizeRunRecords(raw.marathonRuns);
     if (!state.trackRuns.length && state.bestTrackRun) {
@@ -166,6 +167,8 @@ export function readSave(storage = globalThis.localStorage) {
     if (!state.marathonRuns.length && state.bestRun) {
       state.marathonRuns = sanitizeRunRecords([{ bearId: state.player ?? 'bear-01', name: '玩家最佳紀錄', time: state.bestRun, day: state.day }]);
     }
+    const inferredMarathonCount = Math.max(state.marathonRuns.length, state.bestRun ? 1 : 0);
+    if (state.marathonCount < inferredMarathonCount) state.marathonCount = inferredMarathonCount;
     if (Number.isInteger(raw.bestBeachScore) && raw.bestBeachScore > 0) state.bestBeachScore = raw.bestBeachScore;
     if (Number.isInteger(raw.badges) && raw.badges >= 0) state.badges = raw.badges;
     if (raw.dailyGoals && typeof raw.dailyGoals === 'object') {

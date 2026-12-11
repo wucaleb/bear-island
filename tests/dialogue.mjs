@@ -22,9 +22,16 @@ import {
   pickRandomCatch,
   pickFishingLine,
   countCaughtFish,
-  periodFromMinutes
+  periodFromMinutes,
+  MARATHON_CHECKPOINT_INDICES,
+  createWalkChallengeSession,
+  advanceWalkChallenge,
+  recordWalkChallengeCompletion,
+  walkChallengeStats,
+  formatWalkChallengeStatus,
+  pickWalkChallengeCongrats
 } from '../src/activities.js';
-import { freshSave } from '../src/save.js';
+import { freshSave, readSave, writeSave } from '../src/save.js';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
 const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/interactions.json', import.meta.url), 'utf8'));
@@ -406,4 +413,92 @@ assert.doesNotThrow(() => {
 assert.equal(countCaughtFish(['anchovy', 'sea-bream']), 0);
 assert.equal(countCaughtFish(['anchovy', 'salt-sardine', 'salt-sardine', 'coral-bream']), 2);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, and fishing weather/period tests passed!');
+// 7. Walk challenge (環島散步挑戰): sequential checkpoints, incomplete non-recording, save round-trip & data-driven congrats
+const scenery = JSON.parse(fs.readFileSync(new URL('../assets/scenery/island.json', import.meta.url), 'utf8'));
+const walkData = JSON.parse(fs.readFileSync(new URL('../assets/characters/walk-challenge.json', import.meta.url), 'utf8'));
+
+// Asset integrity check
+for (const w of FISHING_WEATHERS) {
+  assert.ok(typeof walkData.weatherNotes?.[w] === 'string' && walkData.weatherNotes[w].trim().length > 0);
+}
+for (const p of FISHING_PERIODS) {
+  assert.ok(typeof walkData.periodNotes?.[p] === 'string' && walkData.periodNotes[p].trim().length > 0);
+}
+for (const bear of residents) {
+  const bEntry = walkData.bears?.[bear.id];
+  assert.ok(bEntry, `Missing walk challenge congrats for ${bear.id}`);
+  for (const w of FISHING_WEATHERS) {
+    assert.ok(Array.isArray(bEntry.weather?.[w]) && bEntry.weather[w].length >= 2, `${bear.id} missing weather congrats for ${w}`);
+  }
+  for (const p of FISHING_PERIODS) {
+    assert.ok(typeof bEntry.period?.[p] === 'string' && bEntry.period[p].trim().length > 0, `${bear.id} missing period congrats for ${p}`);
+  }
+}
+
+// Sequential checkpoint enforcement & incomplete non-recording
+const walkSession = createWalkChallengeSession(scenery.marathon, MARATHON_CHECKPOINT_INDICES);
+assert.ok(walkSession && walkSession.checkpoints.length === 5);
+assert.match(formatWalkChallengeStatus(freshSave()), /尚未完圈/);
+
+// Visiting checkpoints #2..#5 out of order must not advance step 0
+for (let outIdx = 1; outIdx < walkSession.checkpoints.length; outIdx++) {
+  const [ox, oy] = walkSession.checkpoints[outIdx].point;
+  const outRes = advanceWalkChallenge(walkSession, ox, oy, 1.5);
+  assert.equal(outRes.status, 'progress', `Out-of-order checkpoint ${outIdx} must not advance step 0`);
+  assert.equal(walkSession.step, 0);
+}
+
+// Incomplete challenge state must not pollute save stats
+const walkState = { ...freshSave(), player: 'bear-01', day: 2, weather: 'sunny', minutes: 540 };
+assert.deepEqual(walkChallengeStats(walkState), { count: 0, bestTime: null });
+
+// Walk through checkpoints 1..4 -> checkpoint status, then checkpoint 5 -> completed
+for (let i = 0; i < 4; i++) {
+  const [cx, cy] = walkSession.checkpoints[i].point;
+  const stepRes = advanceWalkChallenge(walkSession, cx, cy, 4.0);
+  assert.equal(stepRes.status, 'checkpoint');
+  assert.equal(stepRes.step, i + 1);
+  assert.equal(walkChallengeStats(walkState).count, 0, 'Must not record before final checkpoint');
+}
+const [endX, endY] = walkSession.checkpoints[4].point;
+const doneRes = advanceWalkChallenge(walkSession, endX, endY, 5.2);
+assert.equal(doneRes.status, 'completed');
+assert.equal(doneRes.step, 5);
+assert.equal(doneRes.finalTime, 27.2);
+
+const rec1 = recordWalkChallengeCompletion(walkState, { bearId: 'bear-01', name: '小濤', time: doneRes.finalTime, day: 2 });
+assert.deepEqual(rec1, { count: 1, bestTime: 27.2, finalTime: 27.2, isRecord: true });
+assert.match(formatWalkChallengeStatus(walkState), /已完成 1 圈.*27\.2 秒/);
+
+// Additional completions (including slower time & >5 runs) increment count while keeping bestRun
+for (const [t, expectedBest] of [[31.5, 27.2], [24.8, 24.8], [29.0, 24.8], [26.3, 24.8], [28.4, 24.8]]) {
+  recordWalkChallengeCompletion(walkState, { bearId: 'bear-01', name: '小濤', time: t, day: 3 });
+  assert.equal(walkState.bestRun, expectedBest);
+}
+assert.equal(walkState.marathonCount, 6);
+assert.equal(walkState.marathonRuns.length, 5, 'Leaderboard run history caps at 5 while marathonCount tracks all laps');
+
+// Round-trip save write & read preserves count, bestRun, and runs
+const walkMem = new Map();
+const walkStorage = {
+  getItem: k => (walkMem.has(k) ? walkMem.get(k) : null),
+  setItem: (k, v) => { walkMem.set(k, String(v)); }
+};
+assert.equal(writeSave(walkState, walkStorage), true);
+const walkReloaded = readSave(walkStorage);
+assert.equal(walkReloaded.marathonCount, 6);
+assert.equal(walkReloaded.bestRun, 24.8);
+assert.equal(walkReloaded.marathonRuns.length, 5);
+
+// Data-driven congratulation lines vary by weather & period, exclude player, and fall back safely
+const congratsSunnyMorning = pickWalkChallengeCongrats({ ...walkReloaded, weather: 'sunny', minutes: 510 });
+const congratsRainNight = pickWalkChallengeCongrats({ ...walkReloaded, weather: 'rain', minutes: 1290 });
+assert.notEqual(congratsSunnyMorning.bearId, 'bear-01', 'Congratulating bear should be another island bear');
+assert.notEqual(congratsSunnyMorning.line, congratsRainNight.line);
+assert.notEqual(congratsSunnyMorning.atmosphereLine, congratsRainNight.atmosphereLine);
+assert.doesNotThrow(() => {
+  const fb = pickWalkChallengeCongrats({ weather: 'typhoon', minutes: NaN, player: 'bear-99' }, { dialogues: null });
+  assert.ok(fb.speakerName && fb.line && fb.atmosphereLine);
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, and walk challenge tests passed!');

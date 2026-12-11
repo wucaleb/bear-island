@@ -502,8 +502,10 @@ export function residentDialogue(resident, state, options = {}) {
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
     lines.push('對了，今天突然好想吃 ' + wish.shopName + ' 的 ' + wish.icon + ' ' + wish.name + ' 呢～');
-  } else if (state.bestRun && (state.day + id.charCodeAt(id.length - 1)) % 3 === 0) {
-    lines.push('聽說你跑完環島慢跑只花了 ' + state.bestRun.toFixed(1) + ' 秒，好厲害！下次也想幫你加油。');
+  } else if (((state.marathonCount ?? 0) > 0 || state.bestRun) && (state.day + id.charCodeAt(id.length - 1)) % 3 === 0) {
+    const countPart = (state.marathonCount ?? 0) > 0 ? '已經完成 ' + state.marathonCount + ' 圈環島散步挑戰' : '完成一圈環島散步';
+    const bestPart = state.bestRun ? '（最快 ' + state.bestRun.toFixed(1) + ' 秒）' : '';
+    lines.push('聽說你' + countPart + bestPart + '了！沿途吹海風看風景是不是很療癒呀？');
   } else if ((state.treasures?.length ?? 0) >= 3 && (minutes % 2 < 1)) {
     lines.push('你的手札已經收集了 ' + state.treasures.length + ' 種島上小物了呢，每一樣都好有紀念價值！');
   } else {
@@ -1137,6 +1139,7 @@ const SAFE_INTERACTION_FALLBACK = {
 let residentSchedulesCache;
 let residentInteractionsCache;
 let residentLocationDialoguesCache;
+let walkChallengeDialoguesCache;
 
 export function setResidentSchedules(schedules) {
   residentSchedulesCache = schedules ?? null;
@@ -1148,6 +1151,10 @@ export function setResidentInteractions(interactions) {
 
 export function setResidentLocationDialogues(locationDialogues) {
   residentLocationDialoguesCache = locationDialogues ?? null;
+}
+
+export function setWalkChallengeDialogues(dialogues) {
+  walkChallengeDialoguesCache = dialogues ?? null;
 }
 
 function readCharacterAssetJson(filename) {
@@ -1183,6 +1190,12 @@ export function getResidentLocationDialogues() {
   if (residentLocationDialoguesCache !== undefined) return residentLocationDialoguesCache;
   residentLocationDialoguesCache = readCharacterAssetJson('location-dialogues.json');
   return residentLocationDialoguesCache ?? null;
+}
+
+export function getWalkChallengeDialogues() {
+  if (walkChallengeDialoguesCache !== undefined) return walkChallengeDialoguesCache;
+  walkChallengeDialoguesCache = readCharacterAssetJson('walk-challenge.json');
+  return walkChallengeDialoguesCache ?? null;
 }
 
 export function normalizeScheduleMinutes(minutes) {
@@ -1800,4 +1813,160 @@ export function evaluateResidentEncounter(candidates, state, options = {}) {
     }
   }
   return null;
+}
+
+const WALK_CHALLENGE_BEAR_IDS = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
+
+const SAFE_WALK_CHALLENGE_FALLBACK = {
+  weatherNotes: {
+    sunny: '陽光把整條環島步道照得暖洋洋的，每一步都像走在繪本裡。',
+    cloudy: '微涼的雲影替海岸步道遮出柔和光線，沿路吹風散步格外輕鬆。',
+    rain: '細雨替草地與石板路添了一層水彩光澤，慢慢走完這圈更有成就感。'
+  },
+  periodNotes: {
+    morning: '清晨微風裡帶著草木香氣，真是美好的一天開端！',
+    afternoon: '午後陽光與海浪節奏剛剛好，邊散步邊聽見島上的日常聲音。',
+    evening: '暮色把燈塔與屋頂染成暖橘色，走完這圈剛好趕上溫柔黃昏。',
+    night: '夜燈與星光沿著步道一路亮起，安靜完成夜間散步別有一番滋味。'
+  },
+  bears: {
+    'bear-01': { name: '小濤', line: '好厲害，順利走完 5 個環島檢查點了！下次也一起邊吹海風邊散步吧！' },
+    'bear-02': { name: '胖胖', line: '慢慢走完一圈真是太幸福了，先坐下來喝口茶歇歇腳吧。' },
+    'bear-03': { name: '紅毛熊美美', line: '沿路的光影跟小花都像水彩畫一樣美對吧？恭喜你走完一圈喔！' },
+    'bear-04': { name: '哈瑞寶小熊', line: '……嗯，照著自己的節奏走完一整圈，真令人安心。' },
+    'bear-05': { name: 'zion', line: '哇！5 個檢查點全都集滿啦！環島散步大冒險超級成功！' }
+  }
+};
+
+/** Create sequential 5-checkpoint walk challenge session state from route points. */
+export function createWalkChallengeSession(marathonPoints, checkpointDefs = MARATHON_CHECKPOINT_INDICES) {
+  if (!Array.isArray(marathonPoints) || !Array.isArray(checkpointDefs) || !checkpointDefs.length) return null;
+  const checkpoints = [];
+  for (const cp of checkpointDefs) {
+    const pt = marathonPoints[cp?.index];
+    if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return null;
+    checkpoints.push({ ...cp, point: [pt[0], pt[1]] });
+  }
+  return { step: 0, elapsed: 0, checkpoints };
+}
+
+/** Advance walk challenge sequentially; skips out-of-order checkpoints until the current target is reached. */
+export function advanceWalkChallenge(session, x, y, dt = 0, threshold = 28) {
+  if (!session || !Array.isArray(session.checkpoints) || !session.checkpoints.length) {
+    return { status: 'invalid' };
+  }
+  const total = session.checkpoints.length;
+  if (!Number.isInteger(session.step) || session.step < 0 || session.step >= total) {
+    return { status: 'invalid' };
+  }
+  const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  session.elapsed = (Number.isFinite(session.elapsed) && session.elapsed >= 0 ? session.elapsed : 0) + safeDt;
+  const cp = session.checkpoints[session.step];
+  if (!cp || !Array.isArray(cp.point) || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return { status: 'progress', step: session.step, total, checkpoint: cp, nextCheckpoint: cp, elapsed: session.elapsed };
+  }
+  const dist = Math.hypot(x - cp.point[0], y - cp.point[1]);
+  if (dist >= threshold) {
+    return { status: 'progress', step: session.step, total, checkpoint: cp, nextCheckpoint: cp, elapsed: session.elapsed };
+  }
+  session.step += 1;
+  if (session.step >= total) {
+    const rounded = Math.round(session.elapsed * 10) / 10;
+    const finalTime = rounded > 0 ? rounded : 0.1;
+    return { status: 'completed', step: session.step, total, checkpoint: cp, nextCheckpoint: null, elapsed: session.elapsed, finalTime };
+  }
+  const nextCheckpoint = session.checkpoints[session.step];
+  return { status: 'checkpoint', step: session.step, total, checkpoint: cp, nextCheckpoint, elapsed: session.elapsed };
+}
+
+/** Derive consistent walk challenge completion count and best time from save state (backward-compatible). */
+export function walkChallengeStats(state) {
+  const bestTime = Number.isFinite(state?.bestRun) && state.bestRun > 0 ? Math.round(state.bestRun * 10) / 10 : null;
+  const runCount = Array.isArray(state?.marathonRuns) ? state.marathonRuns.length : 0;
+  const rawCount = Number.isInteger(state?.marathonCount) && state.marathonCount >= 0 ? state.marathonCount : 0;
+  const count = Math.max(rawCount, runCount, bestTime ? 1 : 0);
+  return { count, bestTime };
+}
+
+/** Format cozy walk challenge summary string for notebook / HUD views. */
+export function formatWalkChallengeStatus(state) {
+  const { count, bestTime } = walkChallengeStats(state);
+  if (count <= 0) return '🐾 環島散步挑戰：尚未完圈（5 個檢查點）';
+  return bestTime
+    ? '🐾 環島散步挑戰：已完成 ' + count + ' 圈（最佳 ' + bestTime.toFixed(1) + ' 秒）'
+    : '🐾 環島散步挑戰：已完成 ' + count + ' 圈';
+}
+
+/** Record a completed 5-checkpoint walk challenge into existing save state without clobbering prior history. */
+export function recordWalkChallengeCompletion(state, entry = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const rawTime = Number(entry.time);
+  if (!Number.isFinite(rawTime) || rawTime <= 0) return null;
+  const finalTime = Math.max(0.1, Math.round(rawTime * 10) / 10);
+  const bearId = VALID_BEAR_IDS.has(entry.bearId) ? entry.bearId : (VALID_BEAR_IDS.has(state.player) ? state.player : 'bear-01');
+  const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : '小熊選手';
+  const day = Number.isInteger(entry.day) && entry.day >= 1 ? entry.day : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+
+  const priorStats = walkChallengeStats(state);
+  state.marathonRuns = recordLeaderboardRun(state.marathonRuns, { bearId, name, time: finalTime, day });
+  const isRecord = !priorStats.bestTime || finalTime < priorStats.bestTime;
+  if (isRecord) state.bestRun = finalTime;
+  else if (!state.bestRun && priorStats.bestTime) state.bestRun = priorStats.bestTime;
+  state.marathonCount = priorStats.count + 1;
+  return {
+    count: state.marathonCount,
+    bestTime: state.bestRun,
+    finalTime,
+    isRecord
+  };
+}
+
+/** Pick data-driven walk challenge congratulation dialogue based on weather and time-of-day. */
+export function pickWalkChallengeCongrats(state = {}, options = {}) {
+  const data = options?.dialogues !== undefined ? options.dialogues : getWalkChallengeDialogues();
+  const weather = ['sunny', 'cloudy', 'rain'].includes(state?.weather) ? state.weather : 'sunny';
+  const period = Number.isFinite(state?.minutes)
+    ? periodFromMinutes(state.minutes)
+    : (['morning', 'afternoon', 'evening', 'night'].includes(options?.period) ? options.period : 'morning');
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const count = walkChallengeStats(state).count;
+  const variant = Number.isInteger(options?.variant) ? Math.abs(options.variant) : 0;
+
+  const candidates = WALK_CHALLENGE_BEAR_IDS.filter(id => id !== state?.player);
+  const poolBears = candidates.length ? candidates : WALK_CHALLENGE_BEAR_IDS;
+  const bearId = VALID_BEAR_IDS.has(options?.bearId)
+    ? options.bearId
+    : poolBears[(day + count + variant) % poolBears.length];
+
+  const bearsMap = data && typeof data.bears === 'object' && data.bears !== null && Object.hasOwn(data.bears, bearId)
+    ? data.bears[bearId]
+    : null;
+  const fbBear = SAFE_WALK_CHALLENGE_FALLBACK.bears[bearId];
+  const speakerName = (typeof bearsMap?.name === 'string' && bearsMap.name.trim()) ? bearsMap.name.trim() : fbBear.name;
+
+  const weatherPool = Array.isArray(bearsMap?.weather?.[weather])
+    ? bearsMap.weather[weather].filter(s => typeof s === 'string' && s.trim())
+    : [];
+  const periodLine = typeof bearsMap?.period?.[period] === 'string' && bearsMap.period[period].trim()
+    ? bearsMap.period[period].trim()
+    : null;
+  const weatherPick = weatherPool.length ? weatherPool[(day + count + variant) % weatherPool.length].trim() : null;
+
+  const line = (weatherPick && periodLine)
+    ? ((day + count + variant) % 2 === 0 ? weatherPick + ' ' + periodLine : periodLine + ' ' + weatherPick)
+    : (weatherPick ?? periodLine ?? fbBear.line);
+
+  const weatherNote = (data?.weatherNotes && Object.hasOwn(data.weatherNotes, weather) && typeof data.weatherNotes[weather] === 'string' && data.weatherNotes[weather].trim())
+    || SAFE_WALK_CHALLENGE_FALLBACK.weatherNotes[weather];
+  const periodNote = (data?.periodNotes && Object.hasOwn(data.periodNotes, period) && typeof data.periodNotes[period] === 'string' && data.periodNotes[period].trim())
+    || SAFE_WALK_CHALLENGE_FALLBACK.periodNotes[period];
+
+  return {
+    bearId,
+    speakerName,
+    weather,
+    period,
+    line,
+    atmosphereLine: weatherNote + ' ' + periodNote
+  };
 }
