@@ -44,6 +44,9 @@ jobs:
       - name: Run dialogue test suite
         run: node tests/dialogue.mjs
 
+      - name: Run schedule test suite
+        run: node tests/schedule.mjs
+
       - name: Build offline bundle and verify inline JS
         run: |
           python3 build-offline.py

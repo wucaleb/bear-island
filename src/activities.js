@@ -448,6 +448,9 @@ export function residentDialogue(resident, state) {
   const greeting = pairGreetings[id]?.[playerId] ?? resident.dialogue?.[0] ?? '嗨，今天也在島上散步嗎？';
   lines.push(greeting);
 
+  const act = residentActivityFor(id, state);
+  if (act?.dialogue && act.source !== 'mayor') lines.push(act.dialogue);
+
   const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
 
@@ -752,30 +755,274 @@ export const INDOOR_BEAR_VISITS = {
   'bear-05': { room: 'grocer', point: [380, 235], facing: 'right' }
 };
 
+export const BEAR_HOMES = {
+  'bear-01': 'home-2',
+  'bear-02': 'home',
+  'bear-03': 'home-3',
+  'bear-04': 'home-4',
+  'bear-05': 'home-2'
+};
+
+const OUTDOOR_ROOMS = new Set(['island', 'park', 'beach']);
+
+const RAIN_SHELTER_FALLBACK = {
+  'bear-01': { room: 'cafe', point: [540, 225], facing: 'left', activity: '在海濱咖啡廳躲雨喝熱飲' },
+  'bear-02': { room: 'bakery', point: [280, 248], facing: 'right', activity: '在晨光麵包店磚窯旁躲雨' },
+  'bear-03': { room: 'home-3', point: [550, 215], facing: 'left', activity: '在花葉木屋的玻璃植栽房躲雨' },
+  'bear-04': { room: 'home-4', point: [280, 200], facing: 'right', activity: '在書香木屋壁爐旁躲雨看書' },
+  'bear-05': { room: 'grocer', point: [380, 235], facing: 'right', activity: '在潮風雜貨店躲雨' }
+};
+
+const HOME_FALLBACK_POINTS = {
+  'bear-01': { point: [360, 225], facing: 'down' },
+  'bear-02': { point: [260, 200], facing: 'down' },
+  'bear-03': { point: [250, 205], facing: 'down' },
+  'bear-04': { point: [610, 210], facing: 'down' },
+  'bear-05': { point: [610, 220], facing: 'down' }
+};
+
+let residentSchedulesCache;
+
+export function setResidentSchedules(schedules) {
+  residentSchedulesCache = schedules ?? null;
+}
+
+export function getResidentSchedules() {
+  if (residentSchedulesCache !== undefined) return residentSchedulesCache;
+  try {
+    const getBuiltin = globalThis.process?.getBuiltinModule;
+    if (typeof getBuiltin === 'function') {
+      const fs = getBuiltin('node:fs');
+      const url = getBuiltin('node:url');
+      if (fs && url) {
+        const raw = fs.readFileSync(new url.URL('../assets/characters/schedules.json', import.meta.url), 'utf8');
+        residentSchedulesCache = JSON.parse(raw);
+        return residentSchedulesCache;
+      }
+    }
+  } catch {
+    residentSchedulesCache = null;
+  }
+  return residentSchedulesCache ?? null;
+}
+
+export function normalizeScheduleMinutes(minutes) {
+  if (!Number.isFinite(minutes)) return 495;
+  return ((minutes % 1440) + 1440) % 1440;
+}
+
+function periodFromMinutes(m) {
+  if (m >= 330 && m < 720) return 'morning';
+  if (m >= 720 && m < 1020) return 'afternoon';
+  if (m >= 1020 && m < 1200) return 'evening';
+  return 'night';
+}
+
+function isValidPoint(pt) {
+  return Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]);
+}
+
+function isValidSlot(slot) {
+  if (!slot || typeof slot !== 'object') return false;
+  if (typeof slot.room !== 'string' || !slot.room) return false;
+  if (!Number.isFinite(slot.start) || !Number.isFinite(slot.end)) return false;
+  if (slot.start < 0 || slot.start > 1440 || slot.end < 0 || slot.end > 1440 || slot.start === slot.end) return false;
+  const hasPt = isValidPoint(slot.point);
+  const hasPts = Array.isArray(slot.points) && slot.points.length > 0 && slot.points.every(isValidPoint);
+  return hasPt || hasPts;
+}
+
+function slotCoversMinute(slot, m) {
+  return slot.start < slot.end
+    ? (m >= slot.start && m < slot.end)
+    : (m >= slot.start || m < slot.end);
+}
+
+export function matchScheduleSlot(slots, minutes) {
+  if (!Array.isArray(slots)) return null;
+  const m = normalizeScheduleMinutes(minutes);
+  for (const slot of slots) {
+    if (isValidSlot(slot) && slotCoversMinute(slot, m)) return slot;
+  }
+  return null;
+}
+
+export function validateScheduleSlots(slots, validRooms = null) {
+  const errors = [];
+  if (!Array.isArray(slots) || slots.length < 4) {
+    return { valid: false, errors: ['Expected at least 4 schedule slots'] };
+  }
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
+    if (!isValidSlot(slot)) {
+      errors.push(`Slot ${i} is malformed`);
+      continue;
+    }
+    if (typeof slot.activity !== 'string' || !slot.activity.trim()) {
+      errors.push(`Slot ${i} (${slot.period ?? '?'}) missing activity description`);
+    }
+    if (validRooms && slot.room !== 'island' && !validRooms.has(slot.room)) {
+      errors.push(`Slot ${i} references unknown room "${slot.room}"`);
+    }
+  }
+  if (!errors.length) {
+    for (let m = 0; m < 1440; m++) {
+      let hits = 0;
+      for (const slot of slots) {
+        if (slotCoversMinute(slot, m)) hits++;
+      }
+      if (hits !== 1) {
+        errors.push(`Minute ${m} matched ${hits} slots (expected 1)`);
+        break;
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function getBearScheduleEntry(schedules, bearId) {
+  if (!schedules || typeof schedules !== 'object' || typeof bearId !== 'string') return null;
+  const root = schedules.bears && typeof schedules.bears === 'object' ? schedules.bears : schedules;
+  if (!Object.hasOwn(root, bearId)) return null;
+  const entry = root[bearId];
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
 export function currentMayorId(state) {
   const valid = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
   const id = state?.election?.mayorId;
   return valid.includes(id) ? id : 'bear-02';
 }
 
-export function indoorVisitForBear(bearId, state) {
-  if (bearId === currentMayorId(state)) return MAYOR_SEAT;
-  if (bearId === 'bear-02') return { room: 'bakery', point: [280, 248], facing: 'right' };
-  return INDOOR_BEAR_VISITS[bearId] ?? null;
-}
-
-export function residentLocationFor(bearId, state) {
-  if (bearId === currentMayorId(state)) return 'hall-3f';
-  const m = state?.minutes ?? 495;
+export function residentActivityFor(bearId, state, schedulesOverride) {
+  const schedules = schedulesOverride !== undefined ? schedulesOverride : getResidentSchedules();
+  const m = normalizeScheduleMinutes(state?.minutes);
   const rain = state?.weather === 'rain';
   const lateNight = m >= 1200 || m < 330;
-  if (rain || lateNight) {
-    return indoorVisitForBear(bearId, state)?.room ?? 'island';
+  const entry = getBearScheduleEntry(schedules, bearId);
+  const slot = matchScheduleSlot(entry?.slots, m);
+
+  if (lateNight) {
+    const homeRoom = Object.hasOwn(BEAR_HOMES, bearId) ? BEAR_HOMES[bearId] : null;
+    const nightSlot = (slot && slot.room === homeRoom ? slot : null)
+      ?? (Array.isArray(entry?.slots) ? entry.slots.find(s => isValidSlot(s) && s.period === 'night' && s.room === homeRoom) : null);
+    const fb = HOME_FALLBACK_POINTS[bearId];
+    const room = homeRoom ?? (nightSlot?.room || 'island');
+    return {
+      bearId,
+      period: 'night',
+      label: nightSlot?.label ?? '夜晚',
+      room,
+      point: isValidPoint(nightSlot?.point) ? nightSlot.point : (fb?.point ?? [450, 239]),
+      points: Array.isArray(nightSlot?.points) && nightSlot.points.every(isValidPoint) ? nightSlot.points : null,
+      facing: nightSlot?.facing ?? fb?.facing ?? 'down',
+      activity: typeof nightSlot?.activity === 'string' && nightSlot.activity ? nightSlot.activity : '回到住家歇息準備睡覺',
+      dialogue: typeof nightSlot?.dialogue === 'string' && nightSlot.dialogue ? nightSlot.dialogue : null,
+      source: 'night'
+    };
   }
-  // Gentle daytime visits: retired Pangpang visits Bakery in cloudy morning; Meimei tends Conservatory in sunny afternoon
-  if (bearId === 'bear-02' && state?.weather === 'cloudy' && m >= 360 && m < 630) return 'bakery';
-  if (bearId === 'bear-03' && state?.weather === 'sunny' && m >= 840 && m < 1040) return 'home-3';
-  return 'island';
+
+  if (bearId === currentMayorId(state)) {
+    return {
+      bearId,
+      period: slot?.period ?? periodFromMinutes(m),
+      label: slot?.label ?? '執勤中',
+      room: MAYOR_SEAT.room,
+      point: MAYOR_SEAT.point,
+      talkPoint: MAYOR_SEAT.talkPoint,
+      points: null,
+      facing: MAYOR_SEAT.facing,
+      seated: true,
+      deskClipY: MAYOR_SEAT.deskClipY,
+      activity: '在市政廳 3F 市長辦公室處理島務',
+      dialogue: null,
+      source: 'mayor'
+    };
+  }
+
+  if (rain) {
+    if (slot && !OUTDOOR_ROOMS.has(slot.room)) {
+      return {
+        bearId,
+        period: slot.period ?? periodFromMinutes(m),
+        label: slot.label ?? '室內',
+        room: slot.room,
+        point: isValidPoint(slot.point) ? slot.point : slot.points[0],
+        points: Array.isArray(slot.points) ? slot.points : null,
+        facing: slot.facing ?? 'down',
+        activity: typeof slot.activity === 'string' ? slot.activity : '',
+        dialogue: typeof slot.dialogue === 'string' && slot.dialogue ? slot.dialogue : null,
+        source: 'schedule'
+      };
+    }
+    const rs = entry?.rainShelter;
+    const validShelter = rs && typeof rs === 'object'
+      && typeof rs.room === 'string' && rs.room && !OUTDOOR_ROOMS.has(rs.room)
+      && isValidPoint(rs.point);
+    const shelter = validShelter
+      ? rs
+      : (Object.hasOwn(RAIN_SHELTER_FALLBACK, bearId) ? RAIN_SHELTER_FALLBACK[bearId] : null);
+    if (shelter) {
+      return {
+        bearId,
+        period: slot?.period ?? periodFromMinutes(m),
+        label: slot?.label ?? '雨天',
+        room: shelter.room,
+        point: shelter.point,
+        points: null,
+        facing: shelter.facing ?? 'down',
+        activity: typeof shelter.activity === 'string' ? shelter.activity : '在室內躲雨歇腳',
+        dialogue: typeof shelter.dialogue === 'string' && shelter.dialogue ? shelter.dialogue : null,
+        source: 'rain'
+      };
+    }
+  }
+
+  if (slot) {
+    return {
+      bearId,
+      period: slot.period ?? periodFromMinutes(m),
+      label: slot.label ?? '',
+      room: slot.room,
+      point: isValidPoint(slot.point) ? slot.point : slot.points[0],
+      points: Array.isArray(slot.points) ? slot.points : null,
+      facing: slot.facing ?? 'down',
+      activity: typeof slot.activity === 'string' ? slot.activity : '',
+      dialogue: typeof slot.dialogue === 'string' && slot.dialogue ? slot.dialogue : null,
+      source: 'schedule'
+    };
+  }
+
+  return {
+    bearId,
+    period: periodFromMinutes(m),
+    label: '散步',
+    room: 'island',
+    point: null,
+    points: null,
+    facing: 'down',
+    activity: '',
+    dialogue: null,
+    source: 'fallback'
+  };
+}
+
+export function indoorVisitForBear(bearId, state, schedulesOverride) {
+  const act = residentActivityFor(bearId, state, schedulesOverride);
+  if (act.source === 'mayor') return MAYOR_SEAT;
+  if (act.room !== 'island') {
+    return {
+      room: act.room,
+      point: act.point ?? [450, 239],
+      facing: act.facing ?? 'down',
+      ...(act.points ? { points: act.points } : {})
+    };
+  }
+  return null;
+}
+
+export function residentLocationFor(bearId, state, schedulesOverride) {
+  return residentActivityFor(bearId, state, schedulesOverride).room;
 }
 
 export const MAYOR_POLICY_FALLBACK = ['park', 'festival'];
