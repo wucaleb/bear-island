@@ -385,10 +385,50 @@ export function dailyEventForDay(day = 1, state = null) {
   };
 }
 
-export function residentDialogue(resident, state) {
-  const id = resident.id;
-  const playerId = state.player;
-  const minutes = state.minutes ?? 495;
+export function pickLocationLine(bearId, roomId, state, locationDialoguesOverride) {
+  if (!VALID_BEAR_IDS.has(bearId) || typeof roomId !== 'string' || !roomId) return null;
+  const data = locationDialoguesOverride !== undefined ? locationDialoguesOverride : getResidentLocationDialogues();
+  if (!data || typeof data !== 'object') return null;
+
+  let raw = null;
+  const bearsMap = data.bears && typeof data.bears === 'object' ? data.bears : null;
+  if (bearsMap && Object.hasOwn(bearsMap, bearId)) {
+    const byRoom = bearsMap[bearId];
+    if (byRoom && typeof byRoom === 'object' && Object.hasOwn(byRoom, roomId)) {
+      raw = byRoom[roomId];
+    }
+  }
+  if (!raw) {
+    const roomsMap = data.rooms && typeof data.rooms === 'object' ? data.rooms : null;
+    if (roomsMap && Object.hasOwn(roomsMap, roomId)) {
+      const byBear = roomsMap[roomId];
+      if (byBear && typeof byBear === 'object' && Object.hasOwn(byBear, bearId)) {
+        raw = byBear[bearId];
+      }
+    }
+  }
+  if (!raw) return null;
+
+  let choices = [];
+  if (typeof raw === 'string') {
+    if (raw.trim()) choices = [raw.trim()];
+  } else if (Array.isArray(raw)) {
+    choices = raw.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
+  } else if (typeof raw === 'object' && Array.isArray(raw.lines)) {
+    choices = raw.lines.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
+  }
+  if (!choices.length) return null;
+
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
+
+export function residentDialogue(resident, state, options = {}) {
+  const id = resident?.id;
+  const playerId = state?.player;
+  const minutes = state?.minutes ?? 495;
   const period = minutes >= 330 && minutes < 600 ? 'morning'
     : minutes >= 600 && minutes < 1020 ? 'day'
     : minutes >= 1020 && minutes < 1180 ? 'sunset'
@@ -448,8 +488,13 @@ export function residentDialogue(resident, state) {
   const greeting = pairGreetings[id]?.[playerId] ?? resident.dialogue?.[0] ?? '嗨，今天也在島上散步嗎？';
   lines.push(greeting);
 
-  const act = residentActivityFor(id, state);
+  const act = residentActivityFor(id, state, options?.schedules);
   if (act?.dialogue && act.source !== 'mayor') lines.push(act.dialogue);
+
+  const hasExplicitRoom = Boolean(options && Object.hasOwn(options, 'room') && options.room !== undefined);
+  const roomId = hasExplicitRoom ? options.room : (act?.room ?? residentLocationFor(id, state, options?.schedules));
+  const locationLine = pickLocationLine(id, roomId, state, options?.locationDialogues);
+  if (locationLine) lines.push(locationLine);
 
   const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
@@ -798,6 +843,7 @@ const SAFE_INTERACTION_FALLBACK = {
 
 let residentSchedulesCache;
 let residentInteractionsCache;
+let residentLocationDialoguesCache;
 
 export function setResidentSchedules(schedules) {
   residentSchedulesCache = schedules ?? null;
@@ -805,6 +851,10 @@ export function setResidentSchedules(schedules) {
 
 export function setResidentInteractions(interactions) {
   residentInteractionsCache = interactions ?? null;
+}
+
+export function setResidentLocationDialogues(locationDialogues) {
+  residentLocationDialoguesCache = locationDialogues ?? null;
 }
 
 function readCharacterAssetJson(filename) {
@@ -834,6 +884,12 @@ export function getResidentInteractions() {
   if (residentInteractionsCache !== undefined) return residentInteractionsCache;
   residentInteractionsCache = readCharacterAssetJson('interactions.json');
   return residentInteractionsCache ?? null;
+}
+
+export function getResidentLocationDialogues() {
+  if (residentLocationDialoguesCache !== undefined) return residentLocationDialoguesCache;
+  residentLocationDialoguesCache = readCharacterAssetJson('location-dialogues.json');
+  return residentLocationDialoguesCache ?? null;
 }
 
 export function normalizeScheduleMinutes(minutes) {
