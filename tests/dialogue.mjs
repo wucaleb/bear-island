@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { weatherLines, pickWeatherLine, residentDialogue } from '../src/activities.js';
+import {
+  weatherLines,
+  pickWeatherLine,
+  residentDialogue,
+  residentPairKey,
+  canResidentInteract,
+  isEncounterOnCooldown,
+  pickEncounterDialogue,
+  evaluateResidentEncounter,
+  DEFAULT_ENCOUNTER_COOLDOWN_MINUTES
+} from '../src/activities.js';
 import { freshSave } from '../src/save.js';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
+const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/interactions.json', import.meta.url), 'utf8'));
 const weathers = ['sunny', 'cloudy', 'rain'];
 
 assert.equal(residents.length, 5, 'Expected 5 bears in residents.json');
@@ -83,4 +94,142 @@ const campaignLines = residentDialogue(xiaotao, campaignState);
 assert.match(campaignLines[0], /政見差異/);
 assert.ok(campaignLines.some(l => Object.values(weatherLines.cloudy['bear-01']).flat().includes(l)), 'Ongoing election dialogue still includes cloudy line');
 
-console.log('Weather dialogue variants, invalid-weather safety, and priority ordering tests passed!');
+// 5. Resident-to-resident encounter data integrity, determinism, cooldown, do-not-disturb, and fallback safety
+for (let i = 0; i < residents.length; i++) {
+  for (let j = i + 1; j < residents.length; j++) {
+    const key = residentPairKey(residents[i].id, residents[j].id);
+    assert.ok(key && Array.isArray(interactions.pairs?.[key]) && interactions.pairs[key].length >= 2, `Missing encounter exchanges for ${key}`);
+    for (const ex of interactions.pairs[key]) {
+      assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 2, `Exchange in ${key} must have at least 2 turns`);
+      for (const turn of ex.lines) {
+        assert.ok(turn.speaker === residents[i].id || turn.speaker === residents[j].id, `Invalid speaker ${turn.speaker} in ${key}`);
+        assert.ok(typeof turn.text === 'string' && turn.text.trim().length > 0, `Blank text in ${key}`);
+      }
+    }
+  }
+}
+
+// Deterministic pairing & dialogue selection across clients regardless of candidate order
+const cafeRainState = { ...freshSave(), player: 'bear-05', weather: 'rain', day: 2, minutes: 780 };
+const cafeCandidatesA = [
+  { bearId: 'bear-04', room: 'cafe', x: 520, y: 223 },
+  { bearId: 'bear-01', room: 'cafe', x: 540, y: 225 }
+];
+const cafeCandidatesB = [
+  { bearId: 'bear-01', room: 'cafe', x: 540, y: 225 },
+  { bearId: 'bear-04', room: 'cafe', x: 520, y: 223 }
+];
+const encA = evaluateResidentEncounter(cafeCandidatesA, cafeRainState, { currentRoom: 'cafe' });
+const encB = evaluateResidentEncounter(cafeCandidatesB, { ...cafeRainState }, { currentRoom: 'cafe' });
+assert.ok(encA && encB, 'Close bears in cafe on rainy afternoon should trigger encounter');
+assert.deepEqual(encA, encB, 'Encounter matching and dialogue must be deterministic for identical minutes/day/weather');
+assert.equal(encA.pairKey, 'bear-01:bear-04');
+assert.equal(encA.lines.length, 2);
+
+const sunnyPick = pickEncounterDialogue('bear-01', 'bear-04', { ...cafeRainState, weather: 'sunny' });
+const rainPick = pickEncounterDialogue('bear-01', 'bear-04', cafeRainState);
+assert.notDeepEqual(sunnyPick.lines, rainPick.lines, 'Weather should influence encounter dialogue selection');
+
+// Cooldown prevents repeat triggers within cooldown window (including across bucket boundary & midnight)
+const cooldownMap = new Map([[encA.pairKey, { day: encA.day, minutes: encA.minutes }]]);
+assert.equal(isEncounterOnCooldown(encA.pairKey, cafeRainState, cooldownMap), true);
+assert.equal(
+  evaluateResidentEncounter(cafeCandidatesA, { ...cafeRainState, minutes: 780 + 20 }, { currentRoom: 'cafe', cooldownMap }),
+  null,
+  'Must not re-trigger within cooldown window'
+);
+assert.equal(
+  evaluateResidentEncounter(cafeCandidatesA, { ...cafeRainState, minutes: 780 + DEFAULT_ENCOUNTER_COOLDOWN_MINUTES - 1 }, { currentRoom: 'cafe', cooldownMap }),
+  null,
+  'Must stay on cooldown until full cooldownMinutes elapse'
+);
+const afterCooldown = evaluateResidentEncounter(
+  cafeCandidatesA,
+  { ...cafeRainState, minutes: 780 + DEFAULT_ENCOUNTER_COOLDOWN_MINUTES },
+  { currentRoom: 'cafe', cooldownMap }
+);
+assert.ok(afterCooldown, 'Encounter should be allowed again after cooldown expires');
+
+// Midnight wrap cooldown check (same day wrap & day increment)
+const lateCooldown = new Map([['bear-01:bear-03', { day: 1, minutes: 1430 }]]);
+assert.equal(isEncounterOnCooldown('bear-01:bear-03', { day: 1, minutes: 10 }, lateCooldown), true, 'Same-day midnight wrap keeps cooldown');
+assert.equal(isEncounterOnCooldown('bear-01:bear-03', { day: 2, minutes: 10 }, lateCooldown), true, 'Cross-day within 45m keeps cooldown');
+assert.equal(isEncounterOnCooldown('bear-01:bear-03', { day: 2, minutes: 40 }, lateCooldown), false, 'Cross-day past 45m clears cooldown');
+
+// Do-not-disturb guards: night sleep, mayor office hours, player dialogue, seated, different rooms, too far
+const nightSleepState = { ...freshSave(), player: 'bear-02', weather: 'sunny', day: 1, minutes: 1260 };
+assert.equal(canResidentInteract('bear-01', nightSleepState), false, 'Sleeping bear must not interact at night');
+assert.equal(canResidentInteract('bear-05', nightSleepState), false, 'Sleeping bear-05 must not interact at night');
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-01', room: 'home-2', x: 715, y: 197 },
+      { bearId: 'bear-05', room: 'home-2', x: 715, y: 197 }
+    ],
+    nightSleepState,
+    { currentRoom: 'home-2' }
+  ),
+  null,
+  'Roommates sleeping in home-2 at night must not trigger encounter'
+);
+
+const mayorOfficeState = { ...freshSave(), player: 'bear-05', weather: 'sunny', day: 1, minutes: 600 };
+assert.equal(canResidentInteract('bear-02', mayorOfficeState), false, 'Mayor on office duty must not trigger resident encounter');
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-02', room: 'hall-3f', x: 447, y: 174 },
+      { bearId: 'bear-03', room: 'hall-3f', x: 455, y: 185 }
+    ],
+    mayorOfficeState,
+    { currentRoom: 'hall-3f' }
+  ),
+  null,
+  'Seated mayor in hall-3f during office hours must not trigger encounter'
+);
+
+assert.equal(
+  evaluateResidentEncounter(cafeCandidatesA, cafeRainState, { currentRoom: 'cafe', talkingBearId: 'bear-01' }),
+  null,
+  'Must not trigger encounter while player is talking to one of the bears'
+);
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-01', room: 'cafe', x: 540, y: 225 },
+      { bearId: 'bear-04', room: 'cafe', x: 540, y: 225, isSeated: true }
+    ],
+    cafeRainState,
+    { currentRoom: 'cafe' }
+  ),
+  null,
+  'Seated bear must not be interrupted by encounter'
+);
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-01', room: 'cafe', x: 540, y: 225 },
+      { bearId: 'bear-04', room: 'cafe', x: 640, y: 225 }
+    ],
+    cafeRainState,
+    { currentRoom: 'cafe' }
+  ),
+  null,
+  'Bears outside encounter distance must not trigger encounter'
+);
+
+// Missing or malformed interaction data falls back safely without crashing
+for (const broken of [null, undefined, {}, { pairs: null }, { pairs: { 'bear-01:bear-04': [{ lines: [] }, null] } }]) {
+  assert.doesNotThrow(() => {
+    const fb = pickEncounterDialogue('bear-01', 'bear-04', cafeRainState, broken);
+    assert.ok(fb && Array.isArray(fb.lines) && fb.lines.length === 2);
+    assert.ok(fb.lines.every(l => typeof l.text === 'string' && l.text.trim().length > 0));
+    const ev = evaluateResidentEncounter(cafeCandidatesA, cafeRainState, { currentRoom: 'cafe', interactions: broken });
+    assert.ok(ev && ev.lines.length === 2);
+  });
+}
+assert.equal(residentPairKey('bear-01', 'bear-01'), null);
+assert.equal(residentPairKey('__proto__', 'bear-01'), null);
+assert.equal(pickEncounterDialogue('bear-01', 'bear-01', cafeRainState), null);
+
+console.log('Weather dialogue variants, invalid-weather safety, priority ordering, and resident encounter tests passed!');

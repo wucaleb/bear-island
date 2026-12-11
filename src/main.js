@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer } from './multiplayer.js?v=67';
 
@@ -27,13 +27,15 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
-    data('assets/characters/residents.json'), data('assets/characters/schedules.json'), data('assets/plants/canopies.json'),
+    data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
+    data('assets/characters/interactions.json').catch(() => null), data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'), data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
   setResidentSchedules(schedules);
+  setResidentInteractions(interactions);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -170,6 +172,8 @@ async function start() {
       this.showRoute = false;
       this.lighthousePulseUntil = 0;
       this.talkingResident = null;
+      this.activeEncounters = [];
+      this.residentEncounterCooldowns = new Map();
       this.stepProgress = 0;
       this.marathon = null;
       this.walkTarget = null;
@@ -548,6 +552,7 @@ async function start() {
             || resident.data.id === this.companion?.bear?.id
             || remoteOnIsland.has(resident.data.id);
           if (hiddenByRole) {
+            this.cancelResidentEncounter(resident);
             resident.enteringRoom = null;
             resident.route = [];
             resident.targetRoom = act.room;
@@ -557,6 +562,7 @@ async function start() {
             continue;
           }
           if (resident.slotKey !== nextKey || resident.targetRoom !== act.room) {
+            this.cancelResidentEncounter(resident);
             const nextPatrol = act.room === 'island' && act.points?.length ? act.points : resident.data.activity;
             if (act.room === 'island') {
               if (resident.targetRoom !== 'island' && !resident.sprite.visible) {
@@ -633,6 +639,7 @@ async function start() {
           if (existing.indoorVisit?.seated || !exitPt || r.id === selected?.id || r.id === this.companion?.bear?.id) {
             this.hideWalkerVisuals(existing);
           } else if (!existing.leaving && this.isWalkerVisible(existing)) {
+            this.cancelResidentEncounter(existing);
             existing.leaving = true;
             existing.patrol = null;
             if (existing.seatState && existing.seatState.phase !== 'rise') {
@@ -1040,6 +1047,7 @@ async function start() {
       this.remoteSleepOverlay.setVisible(false);
       this.current = destination;
       this.talkingResident = null;
+      this.activeEncounters = [];
       this.route.setVisible((this.showRoute || Boolean(this.marathon)) && destination === map);
       const [width,height] = destination.size;
       const separateArea = destination !== map;
@@ -1216,8 +1224,51 @@ async function start() {
       walker.shadow?.setAlpha(1).setVisible(true);
     }
 
+    positionWalkerBubble(walker, text) {
+      if (!walker?.sprite?.visible || !walker.pos) {
+        walker?.bubble?.setVisible(false);
+        return;
+      }
+      if (!walker.bubble) {
+        walker.bubble = this.makeBubbleText(964);
+        this.world.push(walker.bubble);
+      }
+      if (walker.bubbleText !== text) {
+        walker.bubbleText = text;
+        this.setBubbleContent(walker.bubble, text);
+      }
+      const zoom = Math.max(0.5, this.cameras.main.zoom || 1);
+      const bubbleScale = 0.52 / zoom;
+      const visibleHeight = Math.max(
+        18,
+        walker.sprite.displayHeight * (walker.profile.bodyHeight ?? walker.profile.frameHeight) / walker.profile.frameHeight
+      );
+      walker.bubble
+        .setPosition(walker.pos.x, walker.pos.y * this.floorScale - visibleHeight - 7 / zoom)
+        .setScale(bubbleScale)
+        .setVisible(!this.ui?.paused);
+    }
+
+    cancelResidentEncounter(walker) {
+      const enc = walker?.encounter;
+      if (!enc) return;
+      for (const participant of enc.bears ?? []) {
+        if (participant.encounter === enc) participant.encounter = null;
+        participant.bubble?.setVisible(false);
+        if (participant.vel) {
+          participant.vel.x = 0;
+          participant.vel.y = 0;
+        }
+      }
+      if (this.activeEncounters) {
+        const idx = this.activeEncounters.indexOf(enc);
+        if (idx !== -1) this.activeEncounters.splice(idx, 1);
+      }
+    }
+
     hideWalkerVisuals(walker) {
       if (!walker) return;
+      this.cancelResidentEncounter(walker);
       walker.leaving = false;
       walker.route = [];
       walker.patrol = null;
@@ -1228,6 +1279,7 @@ async function start() {
       walker.seatedSprite?.setVisible(false);
       walker.seatShadow?.setVisible(false);
       walker.sleepSprite?.setVisible(false);
+      walker.bubble?.setVisible(false);
     }
 
     isSeatSlotBusy(itemName, slotIndex, excludeWalkerId = null) {
@@ -1427,6 +1479,7 @@ async function start() {
     }
 
     transitionRoomWalker(walker, visit, nextKey) {
+      this.cancelResidentEncounter(walker);
       walker.indoorVisit = visit;
       walker.slotKey = nextKey;
       walker.leaving = false;
@@ -4004,6 +4057,7 @@ async function start() {
           return;
         }
         this.talkingResident = resident;
+        this.cancelResidentEncounter(resident);
         if (!indoorVisit?.seated && !resident.seatState && !resident.sleepState && sprite.setFrame) {
           const face = faceAlong(this.position.x - sprite.x,this.position.y * this.floorScale - sprite.y,'down');
           sprite.setFrame(profile.idle[face]);
@@ -4094,7 +4148,103 @@ async function start() {
       if (!this.ui.perform()) this.ui.notify('走近門口、家具或小熊即可互動。');
     }
 
+    updateResidentEncounters(time, dt) {
+      if (!this.activeEncounters) this.activeEncounters = [];
+      for (let i = this.activeEncounters.length - 1; i >= 0; i--) {
+        const enc = this.activeEncounters[i];
+        const [a, b] = enc.bears;
+        const stillValid = a && b
+          && this.isWalkerVisible(a) && this.isWalkerVisible(b)
+          && a !== this.talkingResident && b !== this.talkingResident
+          && !a.seatState && !b.seatState
+          && !a.sleepState && !b.sleepState
+          && !a.indoorVisit?.seated && !b.indoorVisit?.seated
+          && !a.enteringRoom && !b.enteringRoom
+          && !a.leaving && !b.leaving;
+        if (!stillValid) {
+          this.cancelResidentEncounter(a);
+          continue;
+        }
+        if (dt > 0) {
+          enc.elapsed += dt;
+          if (enc.elapsed >= enc.turnSeconds) {
+            enc.elapsed = 0;
+            enc.turnIndex += 1;
+            if (enc.turnIndex >= enc.lines.length) {
+              this.cancelResidentEncounter(a);
+              a.pauseUntil = time + 400;
+              b.pauseUntil = time + 400;
+              continue;
+            }
+          }
+        }
+        const activeLine = enc.lines[enc.turnIndex];
+        for (const w of enc.bears) {
+          if (activeLine && w.data.id === activeLine.speaker) {
+            this.positionWalkerBubble(w, activeLine.text);
+          } else {
+            w.bubble?.setVisible(false);
+          }
+        }
+      }
+
+      if (this.ui?.paused || dt <= 0 || !this.current || (this.current.id === 'park' && this.trackRace)) return;
+      const busyIds = new Set();
+      if (this.talkingResident?.data?.id) busyIds.add(this.talkingResident.data.id);
+      const candidates = [];
+      for (const w of this.walkers ?? []) {
+        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || busyIds.has(w.data.id)) continue;
+        candidates.push({
+          bearId: w.data.id,
+          room: this.current.id,
+          x: w.pos.x,
+          y: w.pos.y,
+          isSeated: Boolean(w.seatState || w.indoorVisit?.seated),
+          isSleeping: Boolean(w.sleepState),
+          isTransitioning: Boolean(w.enteringRoom || w.leaving)
+        });
+      }
+      if (candidates.length < 2) return;
+      const match = evaluateResidentEncounter(candidates, state, {
+        currentRoom: this.current.id,
+        talkingBearId: this.talkingResident?.data?.id ?? null,
+        playerBearId: state.player,
+        cooldownMap: this.residentEncounterCooldowns,
+        floorScale: this.floorScale
+      });
+      if (!match) return;
+      const walkerA = this.walkers.find(w => w.data.id === match.bearA);
+      const walkerB = this.walkers.find(w => w.data.id === match.bearB);
+      if (!walkerA || !walkerB) return;
+
+      this.residentEncounterCooldowns.set(match.pairKey, { day: match.day, minutes: match.minutes });
+      walkerA.facing = faceAlong(walkerB.pos.x - walkerA.pos.x, (walkerB.pos.y - walkerA.pos.y) * this.floorScale, walkerA.facing ?? 'down');
+      walkerB.facing = faceAlong(walkerA.pos.x - walkerB.pos.x, (walkerA.pos.y - walkerB.pos.y) * this.floorScale, walkerB.facing ?? 'down');
+      walkerA.vel.x = walkerA.vel.y = 0;
+      walkerB.vel.x = walkerB.vel.y = 0;
+      walkerA.walkDistance = 0;
+      walkerB.walkDistance = 0;
+
+      const enc = {
+        pairKey: match.pairKey,
+        bears: [walkerA, walkerB],
+        lines: match.lines,
+        turnIndex: 0,
+        elapsed: 0,
+        turnSeconds: match.turnDurationSeconds
+      };
+      walkerA.encounter = enc;
+      walkerB.encounter = enc;
+      this.activeEncounters.push(enc);
+      const firstLine = enc.lines[0];
+      if (firstLine) {
+        const firstSpeaker = firstLine.speaker === walkerA.data.id ? walkerA : walkerB;
+        this.positionWalkerBubble(firstSpeaker, firstLine.text);
+      }
+    }
+
     animateResidents(time, dt = 0) {
+      this.updateResidentEncounters(time, dt);
       const indoors = isIndoors(this.current);
       const {speed,pauseSeconds} = residentSchedule(state, indoors);
       const strideScale = this.current === map ? 0.83 : 1;
@@ -4117,6 +4267,12 @@ async function start() {
           const face = faceAlong(this.position.x - pos.x,(this.position.y - pos.y) * this.floorScale,walker.facing ?? 'down');
           walker.facing = face;
           sprite.setFrame(profile.idle[face]);
+          return;
+        }
+        if (walker.encounter) {
+          const footY = pos.y * this.floorScale;
+          shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+          sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(profile.idle[walker.facing ?? 'down']);
           return;
         }
         if (dt <= 0) {
