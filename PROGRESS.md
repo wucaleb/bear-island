@@ -1,6 +1,6 @@
-# V0.2 開發進度
+# V0.5 開發進度
 
-## 原版基準
+## 原版基準（V0.1–V0.2）
 
 - 比對兩份解壓目錄的遊戲入口，沿用既有伺服器的 `bear-island` 目錄。
 - 在編輯前將原始專案完整複製到工作區備份；原版 ZIP 保留。另保存 V0.1 的既有 Chromium 實機截圖作比較。
@@ -33,12 +33,13 @@
 - 原版 ZIP 與改善前的 Chromium 截圖保留。室內、生活與探索功能完成後另存一份階段 ZIP 到工作區。
 - 最終專案 ZIP 包含單檔版、模組化原始碼與素材、測試和開發文件。最終桌面島景、雨夜手機與住宅截圖已在對話的瀏覽器測試中擷取。瀏覽器檔案匯出授權未取得，V0.2 截圖以對話擷取為準。
 
-## 已知範圍與下一步
+## 已知範圍與限制（持續追蹤）
 
 - 原版島圖延用，海面、道路與森林用分層、粒子和原圖局部處理。市政廳與商店街的大型建築仍在同張底圖，正式交件後再逐棟拆分，補屋簷、樹幹與家具的前景圖層。
-- 三間室內可玩。其他四棟住宅和正式五隻小熊的素材、專屬動作及房間等待交件。居民目前是循環散步與短句，沒有完整作息。環島只有可走路線，未開發賽事。
-- 環境音是暫時合成音。已驗證開關和保存，音色與揚聲器效果需實機試聽。尚未實測 iOS／Android 實機上的手勢、效能及本機檔案存檔。
-- 下一階段先換第一棟正式住宅及一隻正式角色，完成獨立遮擋與坐／睡動畫，再依同一規格擴充其餘四位居民。優先在實體手機測試觸控與存檔，並用單一前景分頁重新量測效能。
+- 目前已有 15 個連通場景（13 間室內＋2 處戶外）、5 間裝潢住宅與 5 隻可玩小熊；不過居民尚無完整作息（僅有基本散步循環、依晴雨／日夜切換位置與短句）。環島目前有可走路線、5 檢查點慢跑計時與排行榜，尚未開發環島多人或正式完整賽事。
+- 環境音與輕音樂為 Web Audio 暫時合成音。已驗證開關和保存，音色與揚聲器效果需實機試聽。尚未實測 iOS／Android 實機上的手勢、效能及本機檔案存檔。
+- 效能觀察僅為 V0.2 時於 Codex 內嵌瀏覽器以 1050 × 680 桌面模擬（多預覽分頁並存）取樣 120 影格約 21 FPS（95 百分位約 67 ms），非實體裝置數據；V0.5 尚未於單一前景分頁或實機重新量測。
+- 後續優先在實體手機測試觸控、音訊與存檔，並用單一前景分頁重新量測效能；待正式建築切圖交件後，再補齊逐棟獨立遮擋圖層。
 
 ## V0.2 室內比例調整
 
@@ -146,3 +147,30 @@
 
 - 用帶肩膀、手臂、軀幹和短腿的完整側躺圖取代裁切的頭和爪子。五張床校準被緣，以原被子布紋覆蓋腹部及腿，並依床面做小幅隆起。
 - Chromium 桌面實測小濤在五張床走近、入睡、醒來和安全存檔；另抽驗哈瑞寶原有睡覺流程。手機尺寸離線版實測海風木屋與植栽房的觸控入睡和重開。地圖與移動測試通過。
+
+## V0.5 開發進度：選戰 V2.1、賽跑榜、哈瑞寶重製、zion 與 25 個睡覺場景
+
+- **5 隻可玩小熊與造型統一**：新增第 5 隻可玩小熊 `bear-05` zion（`sizeScale: 0.65`，與小濤同住 `home-2` 海風木屋），配備肖像、四向站姿、坐姿（`front`／`frontLeft`）與睡姿圖；重製 `bear-04` 哈瑞寶小熊（`sizeScale: 0.9`）的高畫質站姿、坐姿、睡姿與肖像，並移除原有的 `seatOriginalAbove` 肩頸拼接。
+- **25 個 2D 睡覺場景**：五間住宅（`home`、`home-2`、`home-3`、`home-4`、`home-5`）的床鋪 `bed.overlays` 皆補齊五隻小熊（`bear-01`–`bear-05`）專屬的 `sleep-2d-<room>-<bear>.webp` 畫面，合計 25 組睡覺場景。
+- **小熊島選戰（Election V2.1）**：於 `src/election.js`、`src/election-ui.js` 與 `assets/election/campaign.json` 實作完整 3 天選戰流程，含 3 位候選人（小濤、紅毛熊美美、哈瑞寶小熊）、6 位附肖像與好惡政見的島民、6 項政見、每日焦點事件、重複活動遞減機制與開票揭曉；`src/save.js` 保存歷任島長與當選政見效果，並連動市政廳 3F 市長座位與公告內容。
+- **賽跑榜與島嶼生活整合**：於 `src/activities.js`、`src/interface.js` 與 `src/main.js` 實作操場雙圈競速（`startTrackRace`）、環島 5 檢查點慢跑計時、`RACE_BENCHMARKS` 五熊標竿紀錄與個人前 5 名賽跑榜（`buildRaceLeaderboard`），並於手札整合今日島嶼心願、友誼點心袋、明信片相簿、釣魚與收藏圖鑑及歷任島長紀錄。
+
+## CI、多人連線同步與天氣對話擴充（PR #2、#4、#5、#7）
+
+- **GitHub Actions CI（PR #2）**：`.github/workflows/test.yml` 於 `pull_request` 及 `push` 至 `main` 時執行全專案 JS 語法檢查、`world`、`movement`、`multiplayer`、`election`、`dialogue` 五項測試，以及 `build-offline.py` 單檔打包與內嵌 JS 語法驗證。
+- **多人世界同步修正（PR #4）**：`src/main.js` 的 `onWorldSync` 在遠端玩家同步天氣與時段並更新狀態後，補齊呼叫 `syncResidentVisibility()`，使島上居民顯示與在線狀態一致。
+- **天氣對話擴充（PR #5）**：`src/activities.js` 的 `weatherLines` 擴充為 5 隻小熊在 `sunny`、`cloudy`、`rain` 各擁有多句對白與 `indoors`／`night` 變體，並新增 `tests/dialogue.mjs` 驗證變體覆蓋率、無效天氣防呆與 `residentDialogue` 優先順序。
+- **Auto-Dev 自動巡檢工具（PR #7）**：新增 `tools/auto-dev-watch.sh`、`tools/README.md`、`tools/examples/` 排程範本與本機測試 `tests/auto-dev-watch.mjs`（用於驗證輪詢接單腳本，未納入 `.github/workflows/test.yml` CI 步驟）。
+
+## V0.5 自動化驗證項目
+
+| 範圍 | 指令與驗證內容 |
+|---|---|
+| JavaScript 語法 | `node --check` 檢查 `server.mjs`、`src/*.js`、`src/*.mjs`、`tests/*.mjs`（納入 CI） |
+| 場景與角色資料 | `node tests/world.mjs` 檢查 15 個連通場景（13 間室內＋2 處戶外）、13 個頂層入口、5 隻可玩小熊與坐／睡姿素材、建築碰撞、A* 尋路與環島 43 段路線（納入 CI） |
+| 移動與步伐 | `node tests/movement.mjs` 檢查起步、煞停、碰撞、斜向速度、步伐推進與坐姿重心轉移（納入 CI） |
+| 多人連線 | `node tests/multiplayer.mjs` 檢查 HTTP 靜態服務、`/health`、WebSocket 位置／坐姿同步、房號隔離、聊天廣播與離線清理（納入 CI） |
+| 島長選戰 | `node tests/election.mjs` 檢查候選人／島民／政見資料、3 天競選與重複遞減、存檔相容性、歷任紀錄與市長位置連動（納入 CI） |
+| 天氣對話 | `node tests/dialogue.mjs` 檢查 5 隻小熊晴／陰／雨多句與室內／夜間變體、無效天氣防呆及對話優先順序（納入 CI） |
+| 單檔打包 | `python3 build-offline.py` 產出 `bear-island-dev-offline.html` 並以 `node --check` 驗證內嵌 JS（納入 CI） |
+| 自動巡檢腳本 | `node tests/auto-dev-watch.mjs` 檢查 `tools/auto-dev-watch.sh` 篩選規則、dry-run 與狀態寫入（本機工具測試，見 `tools/README.md`） |
