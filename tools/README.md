@@ -15,8 +15,9 @@
 3. 具備 `auto-dev` 標籤
 4. 本機狀態檔（`~/.local/state/bear-island-auto-dev/processed.json`）尚未記錄已派發
 5. 目前開啟中的 PR 尚未連結該 Issue（如 `#N` 或 `issue-N`）
+6. **目前沒有任何開啟中（未合併／未關閉）且對應 `auto-dev` Issue 的 PR**（PR title/body/head ref 含該 `auto-dev` Issue 編號，或 head ref 為 `issue-<num>` 形式；只要前一張 `auto-dev` PR 仍開著，本輪會等待並於 log 寫明等待哪張 PR，不接下一張新 Issue，避免分支衝突）
 
-每次執行最多只派發 **編號最小** 的 1 張合格 Issue，並呼叫 `/home/caleb/.gemini/antigravity/bin/agentapi new-conversation` 在獨立 `git worktree` 開發後開 PR（**絕不直接修改 `main`、絕不繞過 CI 硬合併**）。
+每次執行最多只派發 **編號最小** 的 1 張合格 Issue，並呼叫 `/home/caleb/.gemini/antigravity/bin/agentapi new-conversation` 在獨立 `git worktree` 開發後開 PR（**絕不直接修改 `main`、絕不繞過 CI 硬合併**）。若因既有 `auto-dev` PR 未合併而等待，`--dry-run` 也會印出等待原因且不假裝派發。
 
 ## PR 自動合併流程（Auto-Merge）
 

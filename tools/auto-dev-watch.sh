@@ -4,7 +4,7 @@ set -euo pipefail
 # Bear Island auto-dev Issue watcher
 # Polls wucaleb/bear-island every 10 minutes (via systemd timer, cron, or Antigravity schedule).
 # Only dispatches open Issues authored by ALLOWED_AUTHOR carrying the REQUIRED_LABEL ("auto-dev"),
-# with no linked open PR and not already recorded in the local state file.
+# with no linked open PR, no other open auto-dev PR waiting to merge, and not already recorded in the local state file.
 # Never modifies `main`, never force-merges PRs (only enables GitHub auto-merge via bear-island-gh), and never logs secrets.
 
 OWNER="${BEAR_ISLAND_OWNER:-wucaleb}"
@@ -147,10 +147,64 @@ if sf.is_file():
     except Exception:
         dispatched = {}
 
+open_pulls = [
+    pr for pr in pulls
+    if pr.get("state", "open") == "open" and not pr.get("merged_at")
+]
+
 pr_texts = [
     f"{pr.get('title') or ''}\n{pr.get('body') or ''}\n{(pr.get('head') or {}).get('ref') or ''}"
-    for pr in pulls
+    for pr in open_pulls
 ]
+
+auto_dev_issue_nums = set()
+non_auto_dev_issue_nums = set()
+for it in issues:
+    if "pull_request" in it:
+        continue
+    num = it.get("number")
+    if num is None:
+        continue
+    author = (it.get("user") or {}).get("login") or ""
+    labels = [lb.get("name") for lb in (it.get("labels") or []) if lb.get("name")]
+    if author == allowed_author and required_label in labels:
+        auto_dev_issue_nums.add(num)
+    else:
+        non_auto_dev_issue_nums.add(num)
+
+dispatched_issue_nums = {int(k) for k in dispatched.keys() if str(k).isdigit()}
+candidate_auto_dev_nums = auto_dev_issue_nums | (dispatched_issue_nums - non_auto_dev_issue_nums)
+
+blocking_prs = []
+head_issue_re = re.compile(r"(?<!\d)issue-(\d+)(?!\d)", re.IGNORECASE)
+
+for pr in open_pulls:
+    pr_title = pr.get("title") or ""
+    pr_body = pr.get("body") or ""
+    head_ref = (pr.get("head") or {}).get("ref") or ""
+    pr_text = f"{pr_title}\n{pr_body}\n{head_ref}"
+
+    matched_issues = set()
+    for inum in candidate_auto_dev_nums:
+        pat = re.compile(rf"(?<!\d)(?:#|issue-){inum}(?!\d)", re.IGNORECASE)
+        if pat.search(pr_text):
+            matched_issues.add(inum)
+
+    for m in head_issue_re.finditer(head_ref):
+        inum = int(m.group(1))
+        if inum not in non_auto_dev_issue_nums:
+            matched_issues.add(inum)
+
+    if matched_issues:
+        blocking_prs.append({
+            "number": pr.get("number"),
+            "title": pr_title,
+            "head_ref": head_ref,
+            "url": pr.get("html_url") or "",
+            "issues": sorted(matched_issues),
+        })
+
+blocking_prs.sort(key=lambda x: (x["number"] or 0))
 
 eligible = []
 skipped = []
@@ -175,7 +229,7 @@ for it in issues:
     if str(num) in dispatched:
         skipped.append({"number": num, "reason": "already dispatched in local state"})
         continue
-    pat = re.compile(rf"(?<!\d)(?:#|issue-){num}(?!\d)")
+    pat = re.compile(rf"(?<!\d)(?:#|issue-){num}(?!\d)", re.IGNORECASE)
     if any(pat.search(txt) for txt in pr_texts):
         skipped.append({"number": num, "reason": "already linked to an open PR"})
         continue
@@ -189,17 +243,39 @@ for it in issues:
     })
 
 eligible.sort(key=lambda x: x["number"])
-selected = eligible[0] if eligible else None
+selected = None if blocking_prs else (eligible[0] if eligible else None)
 
 print(json.dumps({
     "selected": selected,
     "eligible_count": len(eligible),
+    "blocking_prs": blocking_prs,
     "skipped": skipped if verbose else [],
 }, ensure_ascii=False))
 EOF
 )
 
 SELECTED_NUM=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["selected"]["number"] if d["selected"] else "")' "$SELECT_JSON")
+BLOCKING_SUMMARY=$(python3 - "$SELECT_JSON" <<'EOF'
+import json, sys
+d = json.loads(sys.argv[1])
+prs = d.get("blocking_prs") or []
+if not prs:
+    sys.exit(0)
+parts = []
+for pr in prs:
+    issues = ", ".join(f"#{n}" for n in (pr.get("issues") or []))
+    title = pr.get("title") or ""
+    if title and issues:
+        parts.append(f"PR #{pr['number']} ({title}, {issues})")
+    elif title:
+        parts.append(f"PR #{pr['number']} ({title})")
+    elif issues:
+        parts.append(f"PR #{pr['number']} ({issues})")
+    else:
+        parts.append(f"PR #{pr['number']}")
+print("; ".join(parts))
+EOF
+)
 
 if [[ "$VERBOSE" -eq 1 ]]; then
   python3 - "$SELECT_JSON" <<'EOF'
@@ -208,6 +284,15 @@ d = json.loads(sys.argv[1])
 for s in d.get("skipped", []):
     print(f"[skip] #{s['number']}: {s['reason']}")
 EOF
+fi
+
+if [[ -n "$BLOCKING_SUMMARY" ]]; then
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] Waiting for open auto-dev $BLOCKING_SUMMARY; skipping dispatch."
+  else
+    log_msg "Waiting for open auto-dev $BLOCKING_SUMMARY; skipping dispatch."
+  fi
+  exit 0
 fi
 
 if [[ -z "$SELECTED_NUM" ]]; then
