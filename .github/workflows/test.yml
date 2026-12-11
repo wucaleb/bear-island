@@ -47,6 +47,9 @@ jobs:
       - name: Run schedule test suite
         run: node tests/schedule.mjs
 
+      - name: Run save test suite
+        run: node tests/save.mjs
+
       - name: Build offline bundle and verify inline JS
         run: |
           python3 build-offline.py

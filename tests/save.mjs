@@ -1,0 +1,386 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  freshSave,
+  readSave,
+  writeSave,
+  resolveSaveLocation,
+  sanitizeElectionSave,
+  sanitizeRunRecords,
+  sanitizeElectionHistory,
+  readAlbum,
+  saveAlbumPhoto,
+  deleteAlbumPhoto
+} from '../src/save.js';
+import { walkable } from '../src/collision.mjs';
+
+const SAVE_KEY = 'bear-island.dev.v02';
+const ALBUM_KEY = 'bear-island.album.v1';
+
+const readJson = rel => JSON.parse(fs.readFileSync(new URL('../assets/' + rel, import.meta.url), 'utf8'));
+const map = readJson('maps/island.json');
+const roomIds = readJson('interiors/rooms.json');
+const rooms = roomIds.map(id => readJson('interiors/' + id + '.json'));
+const roomById = new Map(rooms.map(room => [room.id, room]));
+
+const memStore = (initial = {}) => {
+  const store = new Map(Object.entries(initial));
+  return {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    rawMap: store
+  };
+};
+
+// 1. Fresh save baseline & round-trip writeSave -> readSave
+const defaults = freshSave();
+assert.equal(defaults.version, 1);
+assert.equal(defaults.room, 'island');
+assert.equal(defaults.x, null);
+assert.equal(defaults.y, null);
+assert.equal(defaults.player, null);
+assert.equal(defaults.minutes, 495);
+assert.equal(defaults.weather, 'sunny');
+assert.equal(defaults.tomorrowWeather, 'cloudy');
+assert.equal(defaults.music, 'canon');
+assert.equal(defaults.day, 1);
+
+const roundTripStore = memStore();
+const custom = {
+  ...freshSave(),
+  room: 'bakery',
+  x: 450,
+  y: 239,
+  player: 'bear-03',
+  discovered: ['hall', 'bakery', 'bakery'],
+  minutes: 0,
+  timeScale: 0.45,
+  weather: 'rain',
+  tomorrowWeather: 'sunny',
+  sound: true,
+  music: 'auto',
+  guide: true,
+  fireplaceWarm: false,
+  outdoor: [587, 296],
+  day: 7,
+  treasures: ['pine-cone', 'shell'],
+  foundToday: ['shell'],
+  bestRun: 21.4,
+  bestTrackRun: 19.2,
+  trackRuns: [{ bearId: 'bear-03', name: '紅毛熊美美', time: 19.2, rivalName: '胖胖', won: true, day: 7 }],
+  marathonRuns: [{ bearId: 'bear-03', name: '紅毛熊美美', time: 21.4, rivalName: '', won: false, day: 6 }],
+  bestBeachScore: 14,
+  fishCaught: ['anchovy', 'sea-bream'],
+  badges: 3,
+  dailyGoals: { day: 7, done: ['walk', 'fish'], bonusClaimed: false },
+  bag: ['honey-croissant', 'chamomile-tea'],
+  shopClaimedToday: ['bakery'],
+  friendship: { 'bear-01': 4.8, 'bear-02': 2 },
+  giftedToday: ['bear-01'],
+  keepsakes: ['keep-01'],
+  lettersRead: ['letter-1'],
+  trackWinToday: true,
+  wishDay: 7,
+  wishText: '大吉',
+  wishLuck: '吉',
+  libraryReadDay: 7,
+  ongoingElectionDay: 2,
+  dailyEventDay: 7,
+  election: {
+    term: 2,
+    electedDay: 5,
+    mayorId: 'bear-01',
+    mayorName: '小濤',
+    mayorPolicies: ['festival', 'cafe', 'transit'],
+    activeEffects: ['慶典加倍'],
+    winnerVotes: 4,
+    winnerRate: 67,
+    avgSupport: 65,
+    playerId: 'bear-01',
+    playerWon: true,
+    standings: [{ id: 'bear-01', name: '小濤', votes: 4, rate: 67, avgSupport: 65 }]
+  },
+  electionHistory: []
+};
+assert.equal(writeSave(custom, roundTripStore), true);
+const reloaded = readSave(roundTripStore);
+assert.equal(reloaded.room, 'bakery');
+assert.equal(reloaded.x, 450);
+assert.equal(reloaded.y, 239);
+assert.equal(reloaded.player, 'bear-03');
+assert.deepEqual(reloaded.discovered, ['hall', 'bakery']);
+assert.equal(reloaded.minutes, 0);
+assert.equal(reloaded.timeScale, 0.45);
+assert.equal(reloaded.weather, 'rain');
+assert.equal(reloaded.tomorrowWeather, 'sunny');
+assert.equal(reloaded.sound, true);
+assert.equal(reloaded.music, 'auto');
+assert.equal(reloaded.guide, true);
+assert.equal(reloaded.fireplaceWarm, false);
+assert.deepEqual(reloaded.outdoor, [587, 296]);
+assert.equal(reloaded.day, 7);
+assert.equal(reloaded.bestBeachScore, 14);
+assert.equal(reloaded.badges, 3);
+assert.deepEqual(reloaded.dailyGoals, { day: 7, done: ['walk', 'fish'], bonusClaimed: false });
+assert.deepEqual(reloaded.friendship, { 'bear-01': 4, 'bear-02': 2 });
+assert.equal(reloaded.ongoingElectionDay, 2);
+assert.equal(reloaded.election.mayorId, 'bear-01');
+assert.equal(reloaded.electionHistory.length, 1);
+
+// 2. Empty storage, private-browsing/storage errors & quota failures
+assert.deepEqual(readSave(memStore()), freshSave());
+const throwingStorage = {
+  getItem() { throw new Error('SecurityError'); },
+  setItem() { throw new Error('QuotaExceededError'); }
+};
+assert.deepEqual(readSave(throwingStorage), freshSave());
+assert.deepEqual(readSave(null), freshSave());
+assert.equal(writeSave(custom, throwingStorage), false);
+
+// 3. Corrupt JSON & non-object JSON payloads safely recover to freshSave
+for (const badPayload of [
+  '',
+  '{broken json',
+  '{"version":1,"room":',
+  'null',
+  '123',
+  '"string"',
+  'true',
+  '[]'
+]) {
+  const s = memStore({ [SAVE_KEY]: badPayload });
+  assert.deepEqual(readSave(s), freshSave(), `Corrupt payload ${badPayload} must fall back to freshSave`);
+}
+
+// 4. Legacy / unknown / mismatched version numbers safely reset to freshSave
+for (const legacyPayload of [
+  { room: 'bakery', x: 450, y: 239, day: 12 },
+  { version: 0, room: 'cafe', day: 5 },
+  { version: 0.2, room: 'hall', day: 3 },
+  { version: '1', room: 'bakery', day: 9 },
+  { version: 2, room: 'park', day: 99 },
+  { version: null, room: 'beach' }
+]) {
+  const s = memStore({ [SAVE_KEY]: JSON.stringify(legacyPayload) });
+  assert.deepEqual(readSave(s), freshSave(), `Version ${String(legacyPayload.version)} must reset safely`);
+}
+
+// 5. Missing fields / partial v1 save fills in defaults without crashing
+const partialStore = memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'cafe', day: 4 })
+});
+const partialLoaded = readSave(partialStore);
+assert.equal(partialLoaded.room, 'cafe');
+assert.equal(partialLoaded.day, 4);
+assert.equal(partialLoaded.x, null);
+assert.equal(partialLoaded.y, null);
+assert.equal(partialLoaded.minutes, 495);
+assert.equal(partialLoaded.weather, 'sunny');
+assert.equal(partialLoaded.tomorrowWeather, 'cloudy');
+assert.equal(partialLoaded.music, 'canon');
+assert.deepEqual(partialLoaded.dailyGoals, { day: 1, done: [], bonusClaimed: false });
+
+const partialGoalStore = memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 6,
+    dailyGoals: { done: ['fish', 123, 'fish', null], bonusClaimed: 1 }
+  })
+});
+const partialGoalLoaded = readSave(partialGoalStore);
+assert.deepEqual(partialGoalLoaded.dailyGoals, { day: 6, done: ['fish'], bonusClaimed: true });
+
+// 6. Illegal field values (weather, time, timeScale, music, player, room, day, collections, election)
+const illegalStore = memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    room: '',
+    player: 'bear-99',
+    x: 'not-a-number',
+    y: null,
+    minutes: -30,
+    timeScale: 5,
+    weather: 'typhoon',
+    tomorrowWeather: 'snow',
+    music: 'heavy-metal',
+    sound: 'yes',
+    guide: 1,
+    fireplaceWarm: 'no',
+    outdoor: [100],
+    day: 0,
+    discovered: ['hall', 42, 'hall', null],
+    bag: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 99],
+    friendship: ['not-an-object', 5],
+    bestBeachScore: -5,
+    badges: -2,
+    ongoingElectionDay: 9,
+    wishDay: -1,
+    libraryReadDay: 1.5,
+    dailyEventDay: 'today',
+    trackRuns: [{ time: -1 }, null, { bearId: 'unknown', name: '', time: 20.14, day: -2 }],
+    election: { mayorId: 'bear-99', mayorName: 'Ghost' },
+    electionHistory: [{ mayorId: 'bear-02', mayorName: '胖胖', term: 1, winnerVotes: -3, winnerRate: 150 }]
+  })
+});
+const illegalLoaded = readSave(illegalStore);
+assert.equal(illegalLoaded.room, 'island');
+assert.equal(illegalLoaded.player, null);
+assert.equal(illegalLoaded.x, null);
+assert.equal(illegalLoaded.y, null);
+assert.equal(illegalLoaded.minutes, 495, 'Negative minutes falls back to 495');
+assert.equal(illegalLoaded.timeScale, 1);
+assert.equal(illegalLoaded.weather, 'sunny');
+assert.equal(illegalLoaded.tomorrowWeather, 'cloudy');
+assert.equal(illegalLoaded.music, 'canon');
+assert.equal(illegalLoaded.sound, false);
+assert.equal(illegalLoaded.guide, false);
+assert.equal(illegalLoaded.fireplaceWarm, true);
+assert.equal(illegalLoaded.outdoor, null);
+assert.equal(illegalLoaded.day, 1);
+assert.deepEqual(illegalLoaded.discovered, ['hall']);
+assert.deepEqual(illegalLoaded.bag, ['a', 'b', 'c', 'd', 'e', 'f']);
+assert.deepEqual(illegalLoaded.friendship, {});
+assert.equal(illegalLoaded.bestBeachScore, 0);
+assert.equal(illegalLoaded.badges, 0);
+assert.equal(illegalLoaded.ongoingElectionDay, 0);
+assert.equal(illegalLoaded.wishDay, 0);
+assert.equal(illegalLoaded.libraryReadDay, 0);
+assert.equal(illegalLoaded.dailyEventDay, 0);
+assert.equal(illegalLoaded.trackRuns.length, 1);
+assert.equal(illegalLoaded.trackRuns[0].bearId, 'bear-01');
+assert.equal(illegalLoaded.trackRuns[0].name, '小熊選手');
+assert.equal(illegalLoaded.trackRuns[0].time, 20.1);
+assert.equal(illegalLoaded.trackRuns[0].day, 1);
+// Valid fallback from sanitized electionHistory when primary election is corrupt
+assert.equal(illegalLoaded.election.mayorId, 'bear-02');
+assert.equal(illegalLoaded.election.term, 2);
+assert.equal(illegalLoaded.election.winnerVotes, 0);
+assert.equal(illegalLoaded.election.winnerRate, 100);
+
+// Illegal minutes boundary checks (>= 1440 or NaN/Infinity fall back to 495; [0, 1440) preserved)
+for (const badMin of [-1, -0.01, 1440, 2000, '08:00', null]) {
+  const s = memStore({ [SAVE_KEY]: JSON.stringify({ version: 1, minutes: badMin }) });
+  assert.equal(readSave(s).minutes, 495, `Illegal minutes ${String(badMin)} must fall back to 495`);
+}
+for (const okMin of [0, 495, 1439.9]) {
+  const s = memStore({ [SAVE_KEY]: JSON.stringify({ version: 1, minutes: okMin }) });
+  assert.equal(readSave(s).minutes, okMin, `Valid minutes ${okMin} should be preserved`);
+}
+
+// Friendship clamping & prototype pollution guard
+const friendStore = memStore({
+  [SAVE_KEY]: '{"version":1,"friendship":{"bear-01":99,"bear-02":-2,"bear-03":3.7,"__proto__":5}}'
+});
+const friendLoaded = readSave(friendStore);
+assert.equal(friendLoaded.friendship['bear-01'], 5);
+assert.equal(friendLoaded.friendship['bear-02'], undefined);
+assert.equal(friendLoaded.friendship['bear-03'], 3);
+assert.equal(({}).polluted, undefined);
+
+// 7. Unknown room & invalid/unwalkable coordinates -> safe spawn resolution
+assert.equal(walkable(map, ...map.spawn), true, 'Island spawn must be walkable');
+for (const room of rooms) {
+  assert.equal(walkable(room, ...room.spawn), true, `${room.id} spawn must be walkable`);
+}
+
+// 7a. Unknown room (even if saved x/y happens to be walkable on island) falls back to island spawn
+const unknownRoomState = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'deleted-room', x: map.spawn[0], y: map.spawn[1] })
+}));
+const unknownResolved = resolveSaveLocation(unknownRoomState, map, roomById, walkable);
+assert.equal(unknownResolved.destination, map);
+assert.deepEqual(unknownResolved.point, map.spawn);
+assert.equal(unknownResolved.fallback, 'unknown-room');
+
+// 7b. Island save with unwalkable sea / wall / out-of-bounds / missing coords falls back to map.spawn
+for (const badCoords of [
+  [10, 10],
+  [432, 210],
+  [-50, -50],
+  [9999, 9999],
+  [null, null],
+  [453, null]
+]) {
+  const s = readSave(memStore({
+    [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', x: badCoords[0], y: badCoords[1] })
+  }));
+  const res = resolveSaveLocation(s, map, roomById, walkable);
+  assert.equal(res.destination, map);
+  assert.deepEqual(res.point, map.spawn, `Island coords ${JSON.stringify(badCoords)} must recover to map.spawn`);
+  assert.equal(res.fallback, 'unsafe-point');
+}
+
+// 7c. Known room ('bakery') with valid walkable point preserves exact position; unwalkable falls back to bakery.spawn
+const bakery = roomById.get('bakery');
+const validBakeryState = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'bakery', x: 193, y: 253 })
+}));
+const validBakeryResolved = resolveSaveLocation(validBakeryState, map, roomById, walkable);
+assert.equal(validBakeryResolved.destination, bakery);
+assert.deepEqual(validBakeryResolved.point, [193, 253]);
+assert.equal(validBakeryResolved.fallback, null);
+
+const badBakeryState = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'bakery', x: 20, y: 20 })
+}));
+const badBakeryResolved = resolveSaveLocation(badBakeryState, map, roomById, walkable);
+assert.equal(badBakeryResolved.destination, bakery);
+assert.deepEqual(badBakeryResolved.point, bakery.spawn);
+assert.equal(badBakeryResolved.fallback, 'unsafe-point');
+
+// 8. Sanitizer edge cases & album recovery under corrupt / quota-full storage
+assert.equal(sanitizeElectionSave(null), null);
+assert.equal(sanitizeElectionSave({ mayorId: 'bear-01', mayorName: '' }), null);
+assert.deepEqual(sanitizeRunRecords('not-an-array'), []);
+assert.deepEqual(sanitizeElectionHistory('not-an-array'), []);
+
+const prevLocalStorage = globalThis.localStorage;
+try {
+  // Corrupt album JSON
+  globalThis.localStorage = memStore({ [ALBUM_KEY]: '{broken' });
+  assert.deepEqual(readAlbum(), []);
+
+  // Non-array album JSON
+  globalThis.localStorage = memStore({ [ALBUM_KEY]: '{"id":"1"}' });
+  assert.deepEqual(readAlbum(), []);
+
+  // Normal album save, cap at 6, deduplicate by id, delete
+  const albumMem = memStore();
+  globalThis.localStorage = albumMem;
+  for (let i = 1; i <= 7; i++) {
+    saveAlbumPhoto({ id: 'p' + i, dataUrl: 'data:image/png;base64,AA' });
+  }
+  assert.equal(readAlbum().length, 6);
+  assert.equal(readAlbum()[0].id, 'p7');
+  saveAlbumPhoto({ id: 'p2', dataUrl: 'data:image/png;base64,BB' });
+  assert.equal(readAlbum()[0].id, 'p2');
+  assert.equal(readAlbum().length, 6);
+  const afterDelete = deleteAlbumPhoto('p2');
+  assert.equal(afterDelete.some(item => item.id === 'p2'), false);
+
+  // Quota-limited album storage trims oldest entries instead of crashing
+  let storedAlbum = JSON.stringify([
+    { id: 'old1', dataUrl: 'data:1' },
+    { id: 'old2', dataUrl: 'data:2' }
+  ]);
+  globalThis.localStorage = {
+    getItem: k => (k === ALBUM_KEY ? storedAlbum : null),
+    setItem: (k, v) => {
+      if (JSON.parse(v).length > 2) throw new Error('QuotaExceededError');
+      storedAlbum = v;
+    }
+  };
+  const trimmed = saveAlbumPhoto({ id: 'new3', dataUrl: 'data:3' });
+  assert.equal(trimmed.length, 2);
+  assert.equal(trimmed[0].id, 'new3');
+
+  // Always throwing album storage returns null safely
+  globalThis.localStorage = throwingStorage;
+  assert.equal(saveAlbumPhoto({ id: 'x', dataUrl: 'data:x' }), null);
+  assert.deepEqual(deleteAlbumPhoto('x'), []);
+} finally {
+  if (prevLocalStorage === undefined) delete globalThis.localStorage;
+  else globalThis.localStorage = prevLocalStorage;
+}
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, and album tests passed.');
