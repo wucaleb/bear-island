@@ -120,6 +120,7 @@ assert.equal(reloaded.fireplaceWarm, false);
 assert.deepEqual(reloaded.outdoor, [587, 296]);
 assert.equal(reloaded.day, 7);
 assert.equal(reloaded.bestBeachScore, 14);
+assert.deepEqual(reloaded.fishCaught, ['anchovy', 'sea-bream']);
 assert.equal(reloaded.badges, 3);
 assert.deepEqual(reloaded.dailyGoals, { day: 7, done: ['walk', 'fish'], bonusClaimed: false });
 assert.deepEqual(reloaded.friendship, { 'bear-01': 4, 'bear-02': 2 });
