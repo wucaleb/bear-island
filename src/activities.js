@@ -944,6 +944,7 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
   const m = normalizeScheduleMinutes(state?.minutes);
   const rain = state?.weather === 'rain';
   const lateNight = m >= 1200 || m < 330;
+  const mayorOfficeHours = m >= 480 && m < 1020;
   const entry = getBearScheduleEntry(schedules, bearId);
   const slot = matchScheduleSlot(entry?.slots, m);
 
@@ -973,7 +974,7 @@ export function residentActivityFor(bearId, state, schedulesOverride) {
     };
   }
 
-  if (bearId === currentMayorId(state)) {
+  if (bearId === currentMayorId(state) && mayorOfficeHours) {
     return {
       bearId,
       period: slot?.period ?? periodFromMinutes(m),
