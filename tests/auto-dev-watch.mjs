@@ -84,7 +84,80 @@ const baseEnv = {
   BEAR_ISLAND_GH_BIN: fakeGhPath
 };
 
-// 1. Dry-run selects lowest eligible wucaleb + auto-dev issue (#13) and leaves state file uncreated
+// 1. When an open PR linked to an auto-dev issue (#12 -> PR #99) exists:
+//    - dry-run --verbose still shows filtering reasons and prints waiting reason (must NOT pretend to dispatch #13)
+//    - real run waits on PR #99, writes wait log, and does NOT call agentapi or write processed.json
+const dryBlockedOut = execFileSync(
+  scriptPath,
+  ['--dry-run', '--verbose', '--fixture', fixturePath],
+  { env: baseEnv, encoding: 'utf8' }
+);
+assert.match(dryBlockedOut, /\[skip\] #10: author=someone-else/);
+assert.match(dryBlockedOut, /\[skip\] #11: missing label 'auto-dev'/);
+assert.match(dryBlockedOut, /\[skip\] #12: already linked to an open PR/);
+assert.match(dryBlockedOut, /\[dry-run\] Waiting for open auto-dev PR #99/);
+assert.doesNotMatch(dryBlockedOut, /Would dispatch/);
+assert.equal(fs.existsSync(path.join(stateHome, 'bear-island-auto-dev', 'processed.json')), false, 'Dry-run must not write processed.json');
+assert.equal(fs.existsSync(fakeAgentLog), false, 'Dry-run must not call agentapi');
+
+const blockedRunOut = execFileSync(
+  scriptPath,
+  ['--fixture', fixturePath],
+  { env: baseEnv, encoding: 'utf8' }
+);
+assert.match(blockedRunOut, /Waiting for open auto-dev PR #99/);
+assert.doesNotMatch(blockedRunOut, /Dispatching Issue/);
+assert.equal(fs.existsSync(path.join(stateHome, 'bear-island-auto-dev', 'processed.json')), false, 'Blocked run must not write processed.json');
+assert.equal(fs.existsSync(fakeAgentLog), false, 'Blocked run must not call agentapi');
+const watchLog = fs.readFileSync(path.join(stateHome, 'bear-island-auto-dev', 'watch.log'), 'utf8');
+assert.match(watchLog, /Waiting for open auto-dev PR #99/);
+
+// 1b. Open PR with issue-<num> head ref (even if issue is not in open issues list) also blocks dispatch
+const headRefFixturePath = path.join(tmpDir, 'fixture-headref.json');
+fs.writeFileSync(headRefFixturePath, JSON.stringify({
+  issues: fixture.issues.filter((it) => it.number !== 12),
+  pulls: [
+    {
+      number: 100,
+      state: 'open',
+      title: 'chore: pending work',
+      body: 'WIP',
+      head: { ref: 'issue-99' }
+    }
+  ]
+}, null, 2));
+const dryHeadRefOut = execFileSync(
+  scriptPath,
+  ['--dry-run', '--fixture', headRefFixturePath],
+  { env: baseEnv, encoding: 'utf8' }
+);
+assert.match(dryHeadRefOut, /\[dry-run\] Waiting for open auto-dev PR #100/);
+assert.doesNotMatch(dryHeadRefOut, /Would dispatch/);
+
+// 2. Once auto-dev PR #99 is merged/closed (leaving only an unrelated non-auto-dev PR #98),
+//    watcher resumes and selects lowest eligible issue (#13)
+const resumedFixture = {
+  issues: fixture.issues.map((it) => (it.number === 12 ? { ...it, state: 'closed' } : it)),
+  pulls: [
+    {
+      number: 99,
+      state: 'closed',
+      merged_at: '2026-12-12T00:00:00Z',
+      title: 'fix: handle #12',
+      body: 'Closes #12',
+      head: { ref: 'fix/issue-12' }
+    },
+    {
+      number: 98,
+      state: 'open',
+      title: 'docs: clarify #11',
+      body: 'Related to #11',
+      head: { ref: 'docs-clarify' }
+    }
+  ]
+};
+fs.writeFileSync(fixturePath, JSON.stringify(resumedFixture, null, 2));
+
 const dryOut = execFileSync(
   scriptPath,
   ['--dry-run', '--verbose', '--fixture', fixturePath],
@@ -92,12 +165,12 @@ const dryOut = execFileSync(
 );
 assert.match(dryOut, /\[skip\] #10: author=someone-else/);
 assert.match(dryOut, /\[skip\] #11: missing label 'auto-dev'/);
-assert.match(dryOut, /\[skip\] #12: already linked to an open PR/);
+assert.match(dryOut, /\[skip\] #12: state=closed/);
 assert.match(dryOut, /\[dry-run\] Would dispatch Issue #13: Lowest eligible auto-dev issue/);
 assert.equal(fs.existsSync(path.join(stateHome, 'bear-island-auto-dev', 'processed.json')), false, 'Dry-run must not write processed.json');
 assert.equal(fs.existsSync(fakeAgentLog), false, 'Dry-run must not call agentapi');
 
-// 2. Real dispatch with fake agentapi picks #13 once, then records it in processed.json
+// 3. Real dispatch with fake agentapi picks #13 once, then records it in processed.json
 const run1 = execFileSync(
   scriptPath,
   ['--fixture', fixturePath],
@@ -113,7 +186,7 @@ const stateJson = JSON.parse(fs.readFileSync(path.join(stateHome, 'bear-island-a
 assert.ok(stateJson.dispatched['13'], 'Issue #13 should be persisted in processed.json');
 assert.equal(stateJson.dispatched['14'], undefined, 'Only 1 issue (#13) should be dispatched per run');
 
-// 3. Re-running skips #13 (already dispatched) and picks next eligible #14 in dry-run
+// 4. Re-running skips #13 (already dispatched) and picks next eligible #14 in dry-run
 const dryOut2 = execFileSync(
   scriptPath,
   ['--dry-run', '--verbose', '--fixture', fixturePath],
@@ -122,7 +195,7 @@ const dryOut2 = execFileSync(
 assert.match(dryOut2, /\[skip\] #13: already dispatched in local state/);
 assert.match(dryOut2, /\[dry-run\] Would dispatch Issue #14: Higher eligible auto-dev issue/);
 
-// 4. Resetting #13 allows it to become eligible again
+// 5. Resetting #13 allows it to become eligible again
 execFileSync(scriptPath, ['--reset', '13'], { env: baseEnv, encoding: 'utf8' });
 const dryOut3 = execFileSync(
   scriptPath,
@@ -132,4 +205,4 @@ const dryOut3 = execFileSync(
 assert.match(dryOut3, /\[dry-run\] Would dispatch Issue #13/);
 
 fs.rmSync(tmpDir, { recursive: true, force: true });
-console.log('Auto-dev watcher filtering, dry-run, deduplication, and reset tests passed!');
+console.log('Auto-dev watcher filtering, open-PR blocking, dry-run, deduplication, and reset tests passed!');
