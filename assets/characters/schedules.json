@@ -4,7 +4,9 @@
     "bear-01": {
       "rainShelter": {
         "room": "cafe",
+        "idleType": "walk",
         "point": [540, 225],
+        "points": [[540, 225], [638, 221], [360, 225]],
         "facing": "left",
         "activity": "在海濱咖啡廳躲雨喝熱飲，聽雨滴敲打窗邊",
         "dialogue": "外頭下著雨，先躲進海濱咖啡廳喝杯溫熱的可可聽雨聲吧！"
@@ -51,8 +53,10 @@
           "start": 1200,
           "end": 330,
           "room": "home-2",
-          "point": [360, 225],
-          "facing": "down",
+          "idleType": "sleep",
+          "bedName": "條紋日床",
+          "point": [715, 197],
+          "facing": "up",
           "activity": "回到海風木屋歇息，準備蓋被子睡覺",
           "dialogue": "跑完一整天回到海風木屋最舒服了，聽著窗外浪聲準備蓋被子睡覺囉。"
         }
@@ -61,7 +65,9 @@
     "bear-02": {
       "rainShelter": {
         "room": "bakery",
+        "idleType": "walk",
         "point": [280, 248],
+        "points": [[280, 248], [193, 253], [450, 252], [660, 253]],
         "facing": "right",
         "activity": "在晨光麵包店磚窯旁躲雨，順便等剛出爐的麵包",
         "dialogue": "下雨天待在暖烘烘的麵包店裡，聞著肉桂捲香氣就覺得好安心。"
@@ -73,7 +79,9 @@
           "start": 330,
           "end": 720,
           "room": "bakery",
+          "idleType": "walk",
           "point": [280, 248],
+          "points": [[280, 248], [193, 253], [450, 252], [660, 253]],
           "facing": "right",
           "activity": "在晨光麵包店聞著剛出爐的麵包香喝早茶",
           "dialogue": "早安呀！晨光麵包店剛開爐，點一份熱呼呼的麵包配早茶最幸福了。"
@@ -95,7 +103,13 @@
           "start": 1020,
           "end": 1200,
           "room": "harbor",
-          "point": [270, 232],
+          "idleType": "sit",
+          "seatName": "候船長椅",
+          "seatSlot": 0,
+          "point": [184, 222],
+          "points": [[270, 232], [450, 239], [676, 240]],
+          "cycleMinutes": 72,
+          "sitShare": 0.58,
           "facing": "down",
           "activity": "在港口候船室聽海浪與繫船繩輕敲碼頭的聲音",
           "dialogue": "傍晚來到南岸港口候船室看海面反光，連風吹起來都特別溫柔呢。"
@@ -106,8 +120,10 @@
           "start": 1200,
           "end": 330,
           "room": "home",
-          "point": [260, 200],
-          "facing": "down",
+          "idleType": "sleep",
+          "bedName": "藍條紋布團",
+          "point": [196, 182],
+          "facing": "up",
           "activity": "回到小熊住宅的榻榻米和室休息準備睡覺",
           "dialogue": "夜深了，回到小熊住宅鋪好藍染布團，泡完熱茶就能安心睡到清晨啦。"
         }
@@ -116,7 +132,9 @@
     "bear-03": {
       "rainShelter": {
         "room": "home-3",
+        "idleType": "walk",
         "point": [550, 215],
+        "points": [[550, 215], [687, 186], [396, 176], [340, 228]],
         "facing": "left",
         "activity": "回到花葉木屋的玻璃植栽房躲雨並照顧盆栽",
         "dialogue": "外面在下雨呢，待在玻璃植栽房聽雨點打在屋頂、看看小花最療癒了。"
@@ -139,7 +157,9 @@
           "start": 720,
           "end": 1020,
           "room": "home-3",
+          "idleType": "walk",
           "point": [550, 215],
+          "points": [[550, 215], [687, 186], [396, 176], [340, 228]],
           "facing": "left",
           "activity": "在花葉木屋的玻璃植栽房替花草澆水修葉",
           "dialogue": "午後陽光穿過花葉木屋的玻璃拱窗，照得每盆花草都暖呼呼的！"
@@ -162,8 +182,10 @@
           "start": 1200,
           "end": 330,
           "room": "home-3",
-          "point": [250, 205],
-          "facing": "down",
+          "idleType": "sleep",
+          "bedName": "藤編日床",
+          "point": [183, 188],
+          "facing": "up",
           "activity": "回到花葉木屋整理花瓣書籤並準備就寢",
           "dialogue": "夜晚的花葉木屋好安靜，伴著淡淡花香鑽進藤編日床裡好安心喔。"
         }
@@ -172,8 +194,14 @@
     "bear-04": {
       "rainShelter": {
         "room": "home-4",
-        "point": [280, 200],
-        "facing": "right",
+        "idleType": "sit",
+        "seatName": "高背閱讀椅",
+        "seatSlot": 0,
+        "point": [219, 187],
+        "points": [[280, 200], [323, 184], [463, 179]],
+        "cycleMinutes": 76,
+        "sitShare": 0.62,
+        "facing": "down",
         "activity": "在書香木屋壁爐旁安靜躲雨看書",
         "dialogue": "下雨時待在書香木屋裡聽著火光和雨聲翻書，覺得心裡很平靜……"
       },
@@ -184,8 +212,14 @@
           "start": 330,
           "end": 720,
           "room": "home-4",
-          "point": [280, 200],
-          "facing": "right",
+          "idleType": "sit",
+          "seatName": "高背閱讀椅",
+          "seatSlot": 0,
+          "point": [219, 187],
+          "points": [[280, 200], [323, 184], [463, 179]],
+          "cycleMinutes": 76,
+          "sitShare": 0.62,
+          "facing": "down",
           "activity": "在書香木屋壁爐旁安靜翻閱晨間讀物",
           "dialogue": "早安……早晨安靜待在書香木屋翻幾頁舊書，心情會變得好輕鬆喔。"
         },
@@ -195,8 +229,14 @@
           "start": 720,
           "end": 1020,
           "room": "cafe",
-          "point": [540, 225],
-          "facing": "left",
+          "idleType": "sit",
+          "seatName": "海窗座位",
+          "seatSlot": 0,
+          "point": [110, 214],
+          "points": [[220, 222], [440, 225], [638, 221]],
+          "cycleMinutes": 80,
+          "sitShare": 0.65,
+          "facing": "right",
           "activity": "在海濱咖啡廳窗邊靜靜看海喝熱茶",
           "dialogue": "下午來到海濱咖啡廳捧著熱飲看海灣的光影，是我最喜歡的安靜時光。"
         },
@@ -217,8 +257,10 @@
           "start": 1200,
           "end": 330,
           "room": "home-4",
-          "point": [610, 210],
-          "facing": "down",
+          "idleType": "sleep",
+          "bedName": "窗下暖橘日床",
+          "point": [736, 187],
+          "facing": "up",
           "activity": "回到書香木屋壁爐旁歇息準備睡覺",
           "dialogue": "夜深了，回到書香木屋點一盞暖燈，在壁爐微光裡慢慢睡著吧。"
         }
@@ -227,7 +269,9 @@
     "bear-05": {
       "rainShelter": {
         "room": "grocer",
+        "idleType": "walk",
         "point": [380, 235],
+        "points": [[380, 235], [211, 235], [470, 242], [668, 236]],
         "facing": "right",
         "activity": "在潮風雜貨店躲雨，踮腳看亮晶晶的糖果罐",
         "dialogue": "外面在下雨，剛好來潮風雜貨店看看彩色水果糖罐和迷你貝殼！"
@@ -239,7 +283,9 @@
           "start": 330,
           "end": 720,
           "room": "grocer",
+          "idleType": "walk",
           "point": [380, 235],
+          "points": [[380, 235], [211, 235], [470, 242], [668, 236]],
           "facing": "right",
           "activity": "在潮風雜貨店探險看編織提籃與水果糖罐",
           "dialogue": "早安！潮風雜貨店的玻璃罐對小小的我來說就像水晶城堡一樣大喔！"
@@ -261,7 +307,9 @@
           "start": 1020,
           "end": 1200,
           "room": "lighthouse",
+          "idleType": "walk",
           "point": [340, 235],
+          "points": [[340, 235], [200, 235], [450, 240], [627, 234]],
           "facing": "left",
           "activity": "在海角燈室抬頭仰望準備點亮的菲涅爾透鏡",
           "dialogue": "傍晚跑來海角燈室看巨大的玻璃透鏡！亮起來的時候好像大星星喔！"
@@ -272,8 +320,10 @@
           "start": 1200,
           "end": 330,
           "room": "home-2",
-          "point": [610, 220],
-          "facing": "down",
+          "idleType": "sleep",
+          "bedName": "條紋日床",
+          "point": [715, 197],
+          "facing": "up",
           "activity": "回到海風木屋爬上條紋日床準備睡覺",
           "dialogue": "晚上回到海風木屋和小濤哥哥一起休息，條紋被子軟綿綿的好舒服喔！"
         }

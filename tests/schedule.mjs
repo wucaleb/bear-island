@@ -5,6 +5,7 @@ import {
   residentLocationFor,
   indoorVisitForBear,
   residentDialogue,
+  residentSchedule,
   validateScheduleSlots,
   matchScheduleSlot,
   normalizeScheduleMinutes,
@@ -45,6 +46,10 @@ for (const bear of residents) {
     assert.ok(world, `${bear.id} ${slot.period} unknown room ${slot.room}`);
     const pts = slot.points ?? [slot.point];
     assert.ok(pts.length >= 1, `${bear.id} ${slot.period} must have at least one coordinate`);
+    if (slot.point) {
+      assert.equal(walkable(world, ...slot.point), true, `${bear.id} ${slot.period} point ${slot.point} not walkable in ${slot.room}`);
+      assert.ok(findPath(world, world.spawn, slot.point).length >= 1, `${bear.id} ${slot.period} point unreachable from spawn in ${slot.room}`);
+    }
     for (let i = 0; i < pts.length; i++) {
       assert.equal(walkable(world, ...pts[i]), true, `${bear.id} ${slot.period} point ${pts[i]} not walkable in ${slot.room}`);
       if (pts.length > 1) {
@@ -57,13 +62,38 @@ for (const bear of residents) {
     }
     const pathFromSpawn = findPath(world, world.spawn, pts[0]);
     assert.ok(pathFromSpawn.length >= 1, `${bear.id} ${slot.period} target unreachable from spawn in ${slot.room}`);
+
+    if (slot.idleType === 'sit') {
+      const seatItem = (world.interactions ?? []).find(it => it.kind === 'rest' && (!slot.seatName || it.name === slot.seatName) && (it.seat || it.seats?.length));
+      assert.ok(seatItem, `${bear.id} ${slot.period} sit slot missing rest interaction in ${slot.room}`);
+      const slotCount = seatItem.seats?.length ?? 1;
+      assert.ok((slot.seatSlot ?? 0) < slotCount, `${bear.id} ${slot.period} seatSlot out of range`);
+    }
+    if (slot.idleType === 'sleep') {
+      const bedItem = (world.interactions ?? []).find(it => it.kind === 'sleep' && it.bed && (!slot.bedName || it.name === slot.bedName));
+      assert.ok(bedItem, `${bear.id} ${slot.period} sleep slot missing bed interaction in ${slot.room}`);
+      assert.equal(walkable(world, ...bedItem.point), true, `${bear.id} ${slot.period} bed point not walkable in ${slot.room}`);
+      assert.ok(bedItem.bed.overlays?.[bear.id], `${bear.id} missing sleep overlay in ${slot.room}`);
+    }
   }
 
-  // Rain shelter must be a valid walkable indoor room
+  // Rain shelter must be a valid walkable indoor room (all idle points & seats valid)
   assert.ok(entry.rainShelter, `${bear.id} missing rainShelter`);
   assert.equal(outdoorAreas.has(entry.rainShelter.room), false, `${bear.id} rainShelter must be indoors`);
   const shelterWorld = rooms[entry.rainShelter.room];
   assert.ok(shelterWorld && walkable(shelterWorld, ...entry.rainShelter.point), `${bear.id} rainShelter point not walkable`);
+  assert.ok(findPath(shelterWorld, shelterWorld.spawn, entry.rainShelter.point).length >= 1, `${bear.id} rainShelter point unreachable from spawn`);
+  const shelterPts = entry.rainShelter.points ?? [entry.rainShelter.point];
+  for (let i = 0; i < shelterPts.length; i++) {
+    assert.equal(walkable(shelterWorld, ...shelterPts[i]), true, `${bear.id} rainShelter point ${shelterPts[i]} not walkable`);
+    if (shelterPts.length > 1) {
+      assert.equal(clearSegment(shelterWorld, shelterPts[i], shelterPts[(i + 1) % shelterPts.length]), true, `${bear.id} rainShelter segment ${i} blocked`);
+    }
+  }
+  if (entry.rainShelter.idleType === 'sit') {
+    const seatItem = (shelterWorld.interactions ?? []).find(it => it.kind === 'rest' && (!entry.rainShelter.seatName || it.name === entry.rainShelter.seatName) && (it.seat || it.seats?.length));
+    assert.ok(seatItem, `${bear.id} rainShelter sit missing rest interaction in ${entry.rainShelter.room}`);
+  }
 }
 
 // 2. Deterministic schedule lookup for given minutes (sunny non-mayor state)
@@ -130,16 +160,59 @@ assert.equal(residentLocationFor('bear-01', { ...mayorPangpangState(800), weathe
 assert.equal(residentLocationFor('bear-03', nonMayorState(1080, 'sunny')), 'park');
 assert.equal(residentLocationFor('bear-03', nonMayorState(1080, 'rain')), 'home-3');
 
-// 4. Night override: every bear (including current mayor!) returns to their own home
+// 4. Night override: every bear (including current mayor!) returns to their own home and sleeps at walkable bedside point
 for (const nightMin of [0, 180, 329, 1200, 1260, 1439]) {
   for (const bear of residents) {
     const sunnyNight = { ...freshSave(), minutes: nightMin, weather: 'sunny' };
     const rainNight = { ...freshSave(), minutes: nightMin, weather: 'rain' };
-    assert.equal(residentLocationFor(bear.id, sunnyNight), bear.home, `${bear.id} should be home at night (${nightMin})`);
-    assert.equal(residentLocationFor(bear.id, rainNight), bear.home, `${bear.id} should be home on rainy night (${nightMin})`);
+    const homeRoom = rooms[bear.home];
+    const bedItem = (homeRoom.interactions ?? []).find(it => it.kind === 'sleep' && it.bed);
+    assert.ok(bedItem, `${bear.home} must have a bed interaction`);
+    for (const st of [sunnyNight, rainNight]) {
+      const act = residentActivityFor(bear.id, st);
+      assert.equal(act.room, bear.home, `${bear.id} should be home at night (${nightMin})`);
+      assert.equal(act.idleType, 'sleep', `${bear.id} night idleType must be sleep (${nightMin})`);
+      assert.deepEqual(act.point, bedItem.point, `${bear.id} night point must be bedside walkable point`);
+      assert.equal(walkable(homeRoom, ...act.point), true, `${bear.id} night bedside point must be walkable`);
+      const visit = indoorVisitForBear(bear.id, st);
+      assert.equal(visit?.idleType, 'sleep');
+      assert.deepEqual(visit?.point, bedItem.point);
+    }
     assert.equal(BEAR_HOMES[bear.id], bear.home);
   }
 }
+
+// 4b. Indoor idle phase determinism & gentle indoor pacing
+const sitCycleCases = [
+  ['bear-04', 330, 720, 'home-4', '高背閱讀椅'],
+  ['bear-04', 720, 1020, 'cafe', '海窗座位'],
+  ['bear-02', 1020, 1200, 'harbor', '候船長椅']
+];
+for (const [bearId, start, end, expectedRoom, expectedSeat] of sitCycleCases) {
+  const seenTypes = new Set();
+  for (let m = start; m < end; m += 10) {
+    const st = { ...nonMayorState(m, 'sunny'), player: 'bear-05' };
+    const act1 = residentActivityFor(bearId, st);
+    const act2 = residentActivityFor(bearId, { ...st });
+    assert.deepEqual(act1, act2, `${bearId} at ${m} must be deterministic across clients`);
+    assert.equal(act1.room, expectedRoom);
+    seenTypes.add(act1.idleType);
+    if (act1.idleType === 'sit') {
+      assert.equal(act1.seatName, expectedSeat);
+      assert.equal(walkable(rooms[expectedRoom], ...act1.point), true);
+    } else if (act1.idleType === 'walk') {
+      assert.ok(Array.isArray(act1.points) && act1.points.length >= 2);
+      assert.equal(walkable(rooms[expectedRoom], ...act1.point), true);
+    }
+  }
+  assert.ok(seenTypes.has('sit') && seenTypes.has('walk'), `${bearId} in ${expectedRoom} should alternate between sitting and walking`);
+}
+
+// Indoor pacing is gentler (slower speed, longer pause) than outdoor pacing
+const outdoorTiming = residentSchedule({ minutes: 495, weather: 'sunny' }, false);
+const indoorTiming = residentSchedule({ minutes: 495, weather: 'sunny' }, true);
+assert.ok(indoorTiming.speed < outdoorTiming.speed, 'Indoor speed should be slower than outdoor speed');
+assert.ok(indoorTiming.pauseSeconds > outdoorTiming.pauseSeconds, 'Indoor pause should be longer than outdoor pause');
 
 // 5. Mayor office-hours (08:00-17:00) vs off-duty schedule, rain, night, and dialogue priority
 for (const officeMin of [480, 495, 800, 1019]) {
@@ -248,4 +321,30 @@ assert.equal(validateScheduleSlots([
   { period: 'night', start: 1200, end: 330, room: 'home-2', point: [360, 225], activity: 'd' }
 ]).valid, false, 'Schedule with gap must fail validation');
 
-console.log('Resident daily schedule coverage, walkability, rain/night overrides, dialogue integration, and fallback safety tests passed!');
+assert.equal(validateScheduleSlots([
+  { period: 'morning', start: 330, end: 720, room: 'bakery', idleType: 'bad-type', point: [280, 248], activity: 'a' },
+  { period: 'afternoon', start: 720, end: 1020, room: 'island', point: [450, 360], activity: 'b' },
+  { period: 'evening', start: 1020, end: 1200, room: 'island', point: [450, 360], activity: 'c' },
+  { period: 'night', start: 1200, end: 330, room: 'home-2', point: [715, 197], activity: 'd' }
+]).valid, false, 'Invalid idleType must fail validation');
+
+// Single-point fallback without idleType or points works cleanly without throwing
+const singlePointFallback = {
+  bears: {
+    'bear-02': {
+      slots: [
+        { period: 'morning', start: 330, end: 720, room: 'bakery', point: [280, 248], activity: 'a' },
+        { period: 'afternoon', start: 720, end: 1020, room: 'island', point: [476, 359], activity: 'b' },
+        { period: 'evening', start: 1020, end: 1200, room: 'harbor', point: [270, 232], activity: 'c' },
+        { period: 'night', start: 1200, end: 330, room: 'home', point: [196, 182], activity: 'd' }
+      ]
+    }
+  }
+};
+const fallbackAct = residentActivityFor('bear-02', { ...nonMayorState(495, 'sunny'), player: 'bear-01' }, singlePointFallback);
+assert.equal(fallbackAct.room, 'bakery');
+assert.equal(fallbackAct.idleType, 'walk');
+assert.deepEqual(fallbackAct.point, [280, 248]);
+assert.equal(fallbackAct.points, null);
+
+console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, and fallback safety tests passed!');
