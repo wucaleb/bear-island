@@ -12,7 +12,17 @@ import {
   isEncounterOnCooldown,
   pickEncounterDialogue,
   evaluateResidentEncounter,
-  DEFAULT_ENCOUNTER_COOLDOWN_MINUTES
+  DEFAULT_ENCOUNTER_COOLDOWN_MINUTES,
+  FISH_CATALOG,
+  FISHING_WEATHERS,
+  FISHING_PERIODS,
+  FISHING_AMBIENT_LINES,
+  FISHING_BEAR_REACTIONS,
+  fishWeightFor,
+  pickRandomCatch,
+  pickFishingLine,
+  countCaughtFish,
+  periodFromMinutes
 } from '../src/activities.js';
 import { freshSave } from '../src/save.js';
 
@@ -313,4 +323,87 @@ const campaignLighthouseLines = residentDialogue(xiaotao, campaignState, { room:
 assert.match(campaignLighthouseLines[0], /政見差異/);
 assert.ok(campaignLighthouseLines.includes(pickLocationLine('bear-01', 'lighthouse', campaignState)));
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, and resident encounter tests passed!');
+// Fishing: weather & period weights, deterministic selection, full reachability, ambient/bear lines, legacy catalog compatibility
+const validFishIds = new Set(FISH_CATALOG.map(f => f.id));
+assert.equal(FISH_CATALOG.length, 6, 'Expected 6 fish entries in FISH_CATALOG');
+assert.equal(periodFromMinutes(495), 'morning');
+assert.equal(periodFromMinutes(800), 'afternoon');
+assert.equal(periodFromMinutes(1080), 'evening');
+assert.equal(periodFromMinutes(1260), 'night');
+assert.equal(periodFromMinutes(120), 'night');
+
+for (const fish of FISH_CATALOG) {
+  for (const w of FISHING_WEATHERS) {
+    assert.ok(Number.isFinite(fish.weatherWeights?.[w]) && fish.weatherWeights[w] > 0, `${fish.id} missing positive weather weight for ${w}`);
+    assert.ok(typeof fish.catchLines?.weather?.[w] === 'string' && fish.catchLines.weather[w].trim().length > 0, `${fish.id} missing weather catchLine for ${w}`);
+  }
+  for (const p of FISHING_PERIODS) {
+    assert.ok(Number.isFinite(fish.periodWeights?.[p]) && fish.periodWeights[p] > 0, `${fish.id} missing positive period weight for ${p}`);
+    assert.ok(typeof fish.catchLines?.period?.[p] === 'string' && fish.catchLines.period[p].trim().length > 0, `${fish.id} missing period catchLine for ${p}`);
+  }
+}
+
+// Deterministic selection & legal catalog membership for every weather x period
+const reachableFishIds = new Set();
+for (const w of FISHING_WEATHERS) {
+  for (const p of FISHING_PERIODS) {
+    assert.ok(typeof FISHING_AMBIENT_LINES[w]?.[p] === 'string' && FISHING_AMBIENT_LINES[w][p].trim().length > 0, `Missing ambient line for ${w}/${p}`);
+    for (let i = 0; i < 40; i++) {
+      const roll = i / 40;
+      const a = pickRandomCatch(roll, { weather: w, period: p });
+      const b = pickRandomCatch(roll, { weather: w, period: p });
+      assert.equal(a.id, b.id, `pickRandomCatch must be deterministic for ${w}/${p} roll=${roll}`);
+      assert.ok(validFishIds.has(a.id), `Picked fish ${a.id} must be in FISH_CATALOG`);
+      reachableFishIds.add(a.id);
+    }
+  }
+}
+for (const fish of FISH_CATALOG) {
+  assert.ok(reachableFishIds.has(fish.id), `Fish ${fish.id} must be reachable under valid weather/period conditions`);
+}
+
+// Minutes-based period lookup matches explicit period lookup
+assert.equal(
+  pickRandomCatch(0.62, { weather: 'rain', minutes: 1260 }).id,
+  pickRandomCatch(0.62, { weather: 'rain', period: 'night' }).id,
+  'minutes should resolve to matching fishing period'
+);
+
+// Weather & period noticeably adjust weights without locking out any species
+const sardine = FISH_CATALOG.find(f => f.id === 'salt-sardine');
+const squid = FISH_CATALOG.find(f => f.id === 'sea-squid');
+assert.ok(fishWeightFor(sardine, { weather: 'sunny', period: 'morning' }) > fishWeightFor(sardine, { weather: 'rain', period: 'night' }));
+assert.ok(fishWeightFor(squid, { weather: 'rain', period: 'night' }) > fishWeightFor(squid, { weather: 'sunny', period: 'morning' }));
+
+// Bear & ambient fishing lines are deterministic, vary by weather/period, and handle invalid inputs safely
+const lineRainNightA = pickFishingLine(squid, { weather: 'rain', period: 'night', bearId: 'bear-04', day: 2, minutes: 1260 });
+const lineRainNightB = pickFishingLine(squid, { weather: 'rain', period: 'night', bearId: 'bear-04', day: 2, minutes: 1260 });
+const lineSunnyMorning = pickFishingLine(squid, { weather: 'sunny', period: 'morning', bearId: 'bear-04', day: 2, minutes: 495 });
+assert.equal(lineRainNightA, lineRainNightB, 'pickFishingLine must be deterministic');
+assert.notEqual(lineRainNightA, lineSunnyMorning, 'pickFishingLine should vary across weather & period');
+
+for (const bear of residents) {
+  for (const w of FISHING_WEATHERS) {
+    assert.ok(typeof FISHING_BEAR_REACTIONS[bear.id]?.weather?.[w] === 'string' && FISHING_BEAR_REACTIONS[bear.id].weather[w].trim().length > 0);
+  }
+  for (const p of FISHING_PERIODS) {
+    assert.ok(typeof FISHING_BEAR_REACTIONS[bear.id]?.period?.[p] === 'string' && FISHING_BEAR_REACTIONS[bear.id].period[p].trim().length > 0);
+  }
+}
+
+assert.doesNotThrow(() => {
+  for (const badWeather of [undefined, null, '', 'typhoon', '__proto__']) {
+    for (const badPeriod of [undefined, null, '', 'midnight', '__proto__']) {
+      const fish = pickRandomCatch(NaN, { weather: badWeather, period: badPeriod });
+      assert.ok(validFishIds.has(fish.id));
+      const line = pickFishingLine(null, { weather: badWeather, period: badPeriod, bearId: 'bear-99' });
+      assert.ok(typeof line === 'string' && line.trim().length > 0);
+    }
+  }
+});
+
+// Catalog count remains compatible when legacy fish IDs exist in save data
+assert.equal(countCaughtFish(['anchovy', 'sea-bream']), 0);
+assert.equal(countCaughtFish(['anchovy', 'salt-sardine', 'salt-sardine', 'coral-bream']), 2);
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, and fishing weather/period tests passed!');

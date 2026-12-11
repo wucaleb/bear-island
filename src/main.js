@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, periodFromMinutes, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer } from './multiplayer.js?v=67';
 
@@ -2079,14 +2079,25 @@ async function start() {
       }
       const luckBoost = ((state.wishDay === (state.day ?? 1) && state.wishLuck === 'fishing') ? 0.14 : 0)
         + (hasMayorPolicy(state, 'eco') ? 0.12 : 0);
-      const caught = pickRandomCatch(Math.min(0.99, Math.random() + luckBoost));
+      const weather = state.weather ?? 'sunny';
+      const period = periodFromMinutes(state.minutes);
+      const caught = pickRandomCatch(Math.min(0.99, Math.random() + luckBoost), { weather, period });
       this.fishing = null;
       this.trackGraphics?.clear();
       state.fishCaught = state.fishCaught ?? [];
       const isNew = !state.fishCaught.includes(caught.id);
       if (isNew) state.fishCaught.push(caught.id);
+      this._fishingCount = (this._fishingCount ?? 0) + 1;
+      const reactionLine = pickFishingLine(caught, {
+        weather,
+        period,
+        bearId: state.player,
+        day: state.day,
+        minutes: state.minutes,
+        variant: this._fishingCount
+      });
       sound.play(isNew ? 'finish' : 'collect');
-      this.spawnFloatingGlyph(435, 540, caught.icon, '#243a33', '#fff9ec', 26, 2.0);
+      this.spawnFloatingGlyph(435, 540, caught.icon, '#243a33', '#fffaf0', 26, 2.0);
       this.save();
       this.completeDailyGoal('fish');
       const ecoNote = hasMayorPolicy(state, 'eco')
@@ -2097,7 +2108,8 @@ async function start() {
         caught.icon + ' ' + caught.name,
         [
           caught.text,
-          '目前已收集 ' + state.fishCaught.length + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。',
+          reactionLine,
+          '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。',
           ecoNote
         ].filter(Boolean),
         '再拋一竿！',
@@ -2633,7 +2645,10 @@ async function start() {
           this.ui.show(
             '南岸碼頭',
             '碼頭木棧道釣魚點',
-            [item.text, '已釣獲 ' + (state.fishCaught?.length ?? 0) + '／' + FISH_CATALOG.length + ' 種海域釣獲。拋竿後看到浮標冒出「！」時按 Space 拉起喔！'],
+            [
+              item.text,
+              '已釣獲 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲。不同天氣與早午晚都有不一樣的魚兒靠岸，拋竿後看到浮標冒出「！」時按 Space 拉起喔！'
+            ],
             '拋竿釣魚 🎣',
             () => this.startFishing()
           );
@@ -2705,7 +2720,7 @@ async function start() {
             '市長辦公桌 · 島嶼榮譽總覽',
             [
               item.text,
-              '🏅 心願徽章：' + (state.badges ?? 0) + ' 枚 · 🎣 釣魚：' + (state.fishCaught?.length ?? 0) + '/6 · 💎 收藏：' + (state.treasures?.length ?? 0) + '/12 · 目前時間流速：' + curScale.label
+              '🏅 心願徽章：' + (state.badges ?? 0) + ' 枚 · 🎣 釣魚：' + countCaughtFish(state.fishCaught) + '/' + FISH_CATALOG.length + ' · 💎 收藏：' + (state.treasures?.length ?? 0) + '/12 · 目前時間流速：' + curScale.label
             ],
             '切換為「' + nextScale.label + '」',
             () => {

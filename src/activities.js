@@ -439,7 +439,7 @@ export function residentDialogue(resident, state, options = {}) {
   const mayorId = currentMayorId(state);
   if (id === mayorId) {
     const badges = state.badges ?? 0;
-    const fishes = state.fishCaught?.length ?? 0;
+    const fishes = countCaughtFish(state.fishCaught);
     if (state.election) {
       lines.push(
         '歡迎來到市長辦公室！我是第 ' + state.election.term + ' 屆小熊島長 ' + resident.name
@@ -738,23 +738,316 @@ export function distanceToTrack(metrics, x, y) {
   return best;
 }
 
+export const FISHING_WEATHERS = ['sunny', 'cloudy', 'rain'];
+export const FISHING_PERIODS = ['morning', 'afternoon', 'evening', 'night'];
+
 export const FISH_CATALOG = [
-  { id: 'salt-sardine', icon: '🐟', name: '海鹽小沙丁', rarity: 'common', weight: 30, text: '銀藍色的小沙丁魚在木樁間閃閃發亮，跟港口浪花一樣輕快。' },
-  { id: 'coral-bream', icon: '🐠', name: '珊瑚小鯛魚', rarity: 'common', weight: 28, text: '帶著粉橘條紋的溫柔海魚，最喜歡繞著南岸碼頭的木柱轉圈。' },
-  { id: 'sea-squid', icon: '🦑', name: '透明小花枝', rarity: 'uncommon', weight: 18, text: '微微發光的淺藍小花枝，在清澈港水裡像一顆小燈籠。' },
-  { id: 'conch-shell', icon: '🐚', name: '潮聲大海螺', rarity: 'uncommon', weight: 14, text: '附著在深水木樁旁的美麗螺旋海螺，貼近耳邊聽見溫柔浪聲。' },
-  { id: 'bottle-note', icon: '🍾', name: '舊時光漂流瓶', rarity: 'rare', weight: 6, text: '軟木塞封緊的玻璃瓶，紙條寫著：「願你今天也平安順心 ✿」' },
-  { id: 'puffer-bear', icon: '🐡', name: '圓滾滾刺豚君', rarity: 'rare', weight: 4, text: '氣鼓鼓浮上水面的圓球小河豚，連小熊都忍不住笑出來！' }
+  {
+    id: 'salt-sardine',
+    icon: '🐟',
+    name: '海鹽小沙丁',
+    rarity: 'common',
+    weight: 30,
+    weatherWeights: { sunny: 1.35, cloudy: 1.1, rain: 0.65 },
+    periodWeights: { morning: 1.45, afternoon: 1.15, evening: 0.85, night: 0.55 },
+    text: '銀藍色的小沙丁魚在木樁間閃閃發亮，跟港口浪花一樣輕快。',
+    catchLines: {
+      weather: {
+        sunny: '陽光把海鹽小沙丁的銀鱗照得亮晶晶的，水花都跟著閃耀起來！',
+        cloudy: '微陰的海面上，小沙丁魚貼著木樁成群游過，非常好釣呢。',
+        rain: '雨滴在港口激起小圈漣漪，小沙丁魚也好奇地游近浮標旁。'
+      },
+      period: {
+        morning: '清晨的港水透亮又清爽，剛拋竿就遇見元氣滿滿的小沙丁！',
+        afternoon: '午後暖風吹過木棧道，海鹽小沙丁沿著日光遊得特別輕快。',
+        evening: '夕陽把海水染成橘金色，小沙丁魚在浪尖一閃一閃地跳上來。',
+        night: '夜裡港燈照亮水邊，這條還沒睡的小沙丁魚靜靜咬上了魚餌。'
+      }
+    }
+  },
+  {
+    id: 'coral-bream',
+    icon: '🐠',
+    name: '珊瑚小鯛魚',
+    rarity: 'common',
+    weight: 28,
+    weatherWeights: { sunny: 1.4, cloudy: 1.0, rain: 0.65 },
+    periodWeights: { morning: 1.0, afternoon: 1.45, evening: 1.1, night: 0.6 },
+    text: '帶著粉橘條紋的溫柔海魚，最喜歡繞著南岸碼頭的木柱轉圈。',
+    catchLines: {
+      weather: {
+        sunny: '大太陽把海水照得暖洋洋的，粉橘色的小鯛魚顏色格外鮮明！',
+        cloudy: '柔柔的雲影下，珊瑚小鯛魚慢悠悠地繞著碼頭木柱出來打招呼。',
+        rain: '雨天躲在棧道下的珊瑚小鯛魚，輕輕拉了一下浮標就上鉤啦。'
+      },
+      period: {
+        morning: '早安！珊瑚小鯛魚趁著早潮在木樁邊悠閒散步呢。',
+        afternoon: '下午的海水最溫暖了，珊瑚小鯛魚喜歡在陽光底下晃來晃去。',
+        evening: '粉橘條紋和小熊島的黃昏晚霞簡直一模一樣，好配喔！',
+        night: '深夜水面安靜下來，珊瑚小鯛魚的鱗片在燈影下泛著柔和微光。'
+      }
+    }
+  },
+  {
+    id: 'sea-squid',
+    icon: '🦑',
+    name: '透明小花枝',
+    rarity: 'uncommon',
+    weight: 18,
+    weatherWeights: { sunny: 0.6, cloudy: 1.25, rain: 1.55 },
+    periodWeights: { morning: 0.55, afternoon: 0.7, evening: 1.4, night: 1.75 },
+    text: '微微發光的淺藍小花枝，在清澈港水裡像一顆小燈籠。',
+    catchLines: {
+      weather: {
+        sunny: '晴朗白天很少見的透明小花枝，居然悄悄躲在碼頭影子裡呢！',
+        cloudy: '陰涼的海水特別合花枝胃口，微微發藍的身影輕輕飄上來了。',
+        rain: '細雨天光線柔和，透明小花枝像帶著小雨傘一樣浮到水面！'
+      },
+      period: {
+        morning: '趁著清晨最後一抹涼意，遇見了還沒沉回深水的小花枝。',
+        afternoon: '午後躲在木棧道陰影處乘涼的小花枝，被輕輕拉了起來。',
+        evening: '天色剛暗下來，小花枝身上的淡藍微光就開始一閃一閃了！',
+        night: '夜晚的港口是小花枝的散步時間，水裡亮起像小燈籠一樣的光點！'
+      }
+    }
+  },
+  {
+    id: 'conch-shell',
+    icon: '🐚',
+    name: '潮聲大海螺',
+    rarity: 'uncommon',
+    weight: 14,
+    weatherWeights: { sunny: 0.7, cloudy: 1.35, rain: 1.45 },
+    periodWeights: { morning: 1.1, afternoon: 0.85, evening: 1.4, night: 1.15 },
+    text: '附著在深水木樁旁的美麗螺旋海螺，貼近耳邊聽見溫柔浪聲。',
+    catchLines: {
+      weather: {
+        sunny: '晴天海浪輕拍木樁，居然順手把漂亮的螺旋大海螺釣上來了。',
+        cloudy: '多雲的海潮慢慢推進港灣，帶來了飽滿又溫潤的潮聲大海螺。',
+        rain: '雨天的海潮特別有節奏，大海螺裡頭好像正哼著下雨的海浪歌。'
+      },
+      period: {
+        morning: '早潮退去前留下的潮聲大海螺，螺紋還沾著冰涼晨露呢。',
+        afternoon: '午後釣起沉甸甸的海螺，貼近耳朵能聽見整個下午的海風聲。',
+        evening: '傍晚漲潮時分，海螺順著溫熱的晚浪輕輕靠上碼頭邊。',
+        night: '靜靜的夜裡釣起大海螺，連螺殼裡的回音都特別清晰溫柔。'
+      }
+    }
+  },
+  {
+    id: 'bottle-note',
+    icon: '🍾',
+    name: '舊時光漂流瓶',
+    rarity: 'rare',
+    weight: 6,
+    weatherWeights: { sunny: 0.75, cloudy: 1.25, rain: 1.65 },
+    periodWeights: { morning: 0.85, afternoon: 0.8, evening: 1.5, night: 1.35 },
+    text: '軟木塞封緊的玻璃瓶，紙條寫著：「願你今天也平安順心 ✿」',
+    catchLines: {
+      weather: {
+        sunny: '陽光穿過透亮的瓶身，像是遠方朋友寄來的一份晴天祝福。',
+        cloudy: '灰藍的海面上漂來這只玻璃瓶，替陰天多添了一點暖心故事。',
+        rain: '雨聲伴著遠方漂來的玻璃瓶靠岸，打開字條覺得心裡暖呼呼的！'
+      },
+      period: {
+        morning: '一早就在碼頭收到海浪送來的漂流瓶，今天一定會有好事發生。',
+        afternoon: '悠閒的午後居然釣到這只舊時光漂流瓶，像讀到一封午安信。',
+        evening: '暮色裡閃著琥珀光的漂流瓶隨著晚潮靠岸，寫滿溫柔祝願。',
+        night: '星光與港燈下拾起的漂流瓶，像是大海寫給夜晚散步者的晚安信。'
+      }
+    }
+  },
+  {
+    id: 'puffer-bear',
+    icon: '🐡',
+    name: '圓滾滾刺豚君',
+    rarity: 'rare',
+    weight: 4,
+    weatherWeights: { sunny: 1.25, cloudy: 1.4, rain: 0.8 },
+    periodWeights: { morning: 0.8, afternoon: 1.5, evening: 1.3, night: 0.9 },
+    text: '氣鼓鼓浮上水面的圓球小河豚，連小熊都忍不住笑出來！',
+    catchLines: {
+      weather: {
+        sunny: '在好天氣曬太陽的刺豚君，一被釣起就鼓成圓滾滾的小太陽！',
+        cloudy: '陰天微涼的海風吹過，刺豚君悠哉浮出水面鼓起圓臉蛋！',
+        rain: '淋著小雨也要探頭看世界的小刺豚，鼓起圓肚皮的樣子超可愛！'
+      },
+      period: {
+        morning: '早起散步遇見剛醒來的刺豚君，圓嘟嘟地打了個哈欠。',
+        afternoon: '下午吃飽飽的刺豚君圓滾滾浮上來，跟小熊的圓肚子有得比呢！',
+        evening: '夕陽底下的小刺豚圓呼呼像一顆橘子糖，逗得心情都亮起來了。',
+        night: '夜裡水面噗嚕一聲冒出圓球小刺豚，真是驚喜的睡前彩蛋！'
+      }
+    }
+  }
 ];
 
-export function pickRandomCatch(seedRoll = Math.random()) {
-  const total = FISH_CATALOG.reduce((sum, f) => sum + f.weight, 0);
-  let target = seedRoll * total;
-  for (const f of FISH_CATALOG) {
-    target -= f.weight;
-    if (target <= 0) return f;
+export const FISHING_AMBIENT_LINES = {
+  sunny: {
+    morning: '晴朗的早晨海風輕拂，木棧道晒得暖洋洋的，很適合慢慢甩竿。',
+    afternoon: '陽光把南岸海水映成透亮藍綠色，連魚影都在木樁邊閃閃跳動。',
+    evening: '晴天的黃昏把整片海灣染成暖橘色，邊吹海風邊釣魚好療癒。',
+    night: '滿天星斗映在平靜的晴夜海面上，只有浮標隨著溫柔潮水輕輕點頭。'
+  },
+  cloudy: {
+    morning: '多雲的清晨不刺眼也不悶熱，站在碼頭聽海浪拍岸特別舒服。',
+    afternoon: '厚厚的雲朵替海面遮出柔和光線，水面涼爽，魚兒也游得更從容。',
+    evening: '陰天的傍晚海風帶著淡淡鹽味，燈塔光影慢慢亮起來了。',
+    night: '雲層下的靜謐夜晚，只有港口路燈與浮標在深藍海面輕輕晃動。'
+  },
+  rain: {
+    morning: '細雨灑在早潮海面上沙沙作響，碼頭木板散發著淡淡木頭清香。',
+    afternoon: '撐著心情聽雨落在港灣裡，下雨天的海岸反而有一種安靜的魔力。',
+    evening: '雨絲與傍晚港燈交織成水彩畫，連海浪都比平常更溫柔幾分。',
+    night: '雨夜的南岸碼頭只有雨聲跟海潮聲相伴，是屬於夜釣者的寧靜時光。'
   }
-  return FISH_CATALOG[0];
+};
+
+export const FISHING_BEAR_REACTIONS = {
+  'bear-01': {
+    weather: {
+      sunny: '小濤笑著瞇起眼睛：「晴天的海面一覽無遺，站在碼頭吹風超舒服！」',
+      cloudy: '小濤看著海面說：「多雲的天氣不曬又涼爽，最剛好多釣幾竿了！」',
+      rain: '小濤拍拍身上的雨珠：「下雨天的魚好像特別容易靠岸，幸好我有來碼頭走走！」'
+    },
+    period: {
+      morning: '小濤伸了個懶腰：「早起散步順便釣魚，整天都有好精神了！」',
+      afternoon: '小濤點點頭：「下午的海風剛剛好，釣完再去商店晃晃吧。」',
+      evening: '小濤望著晚霞：「傍晚的海邊風景好溫柔，還好有趕上這個時段！」',
+      night: '小濤輕聲說：「晚上的碼頭好安靜，看海面映著燈光真是小確幸。」'
+    }
+  },
+  'bear-02': {
+    weather: {
+      sunny: '胖胖慢悠悠地說：「晴天在碼頭曬太陽等魚上鉤，慢慢來最幸福了。」',
+      cloudy: '胖胖開心地笑起來：「陰天涼涼的，坐在木棧道邊發呆釣魚剛剛好呢。」',
+      rain: '胖胖聽著雨滴笑說：「下雨天不用趕路，靜靜聽雨聲等浮標動也不錯喔。」'
+    },
+    period: {
+      morning: '胖胖打了個舒坦的哈欠：「清晨海邊空氣真好，慢活的一天從這條魚開始！」',
+      afternoon: '胖胖拍拍肚皮：「下午茶時間前先來海邊走走，感覺收穫滿滿呢。」',
+      evening: '胖胖看著夕陽說：「傍晚的海風最舒服了，釣完剛好可以慢慢走回家。」',
+      night: '胖胖輕聲道：「夜晚的海浪像搖籃曲一樣，再吹一會兒風就回去休息囉。」'
+    }
+  },
+  'bear-03': {
+    weather: {
+      sunny: '紅毛熊美美眼睛發亮：「晴天的海水藍得像水彩顏料一樣，連魚兒都閃閃發亮呢！」',
+      cloudy: '紅毛熊美美柔聲說：「多雲的天色像柔和的畫紙，映著海面的顏色好有詩意。」',
+      rain: '紅毛熊美美微笑著：「雨滴落在海面上像一朵朵透明小花，雨天散步也好浪漫喔！」'
+    },
+    period: {
+      morning: '紅毛熊美美迎著晨光：「清晨金色的陽光灑在木棧道上，今天一定像畫一樣美。」',
+      afternoon: '紅毛熊美美開心地說：「午後的海光溫溫柔柔的，好適合拍張明信片留念！」',
+      evening: '紅毛熊美美仰望天空：「夕陽把雲朵和海浪染成蜜桃粉，這條魚也沾到了晚霞顏色呢。」',
+      night: '紅毛熊美美輕聲感嘆：「星光映在水波上的樣子好細緻，夜裡的港口真迷人。」'
+    }
+  },
+  'bear-04': {
+    weather: {
+      sunny: '哈瑞寶小熊輕聲說：「晴天的海浪聲很清脆……在木棧道待一會兒很安心。」',
+      cloudy: '哈瑞寶小熊微微點頭：「雲把陽光調柔了……這樣看海很舒服。」',
+      rain: '哈瑞寶小熊靜靜聽著：「……嗯，雨落在海水上的聲音，跟翻書一樣安靜。」'
+    },
+    period: {
+      morning: '哈瑞寶小熊輕聲微笑：「早安……清晨的海邊沒什麼人，只有海風。」',
+      afternoon: '哈瑞寶小熊望向遠方：「午後的海面很平靜……剛好整理一下思緒。」',
+      evening: '哈瑞寶小熊看著天色漸暗：「傍晚的光線變暖了……謝謝海送來的這份小禮物。」',
+      night: '哈瑞寶小熊輕聲道：「夜深了……聽完這一陣海潮聲就回去看書吧。」'
+    }
+  },
+  'bear-05': {
+    weather: {
+      sunny: 'zion 跳了一下：「哇！大晴天的魚超有精神！我也可以再釣一條大魚！」',
+      cloudy: 'zion 好奇地探頭：「陰天的水裡藏了好多驚喜耶，超級好玩！」',
+      rain: 'zion 興奮地晃晃耳朵：「下雨天來碼頭探險太酷了！雨滴都在水面跳舞喔！」'
+    },
+    period: {
+      morning: 'zion 元氣滿滿地喊：「早安海邊！今天第一場碼頭大冒險成功！」',
+      afternoon: 'zion 舉起小魚：「下午的碼頭超級熱鬧，連浪花都在幫我加油呢！」',
+      evening: 'zion 望著橘色天空：「哇！夕陽把海水變成橘子汽水了，還釣到寶貝！」',
+      night: 'zion 睜大眼睛：「晚上的海裡居然有亮晶晶的小秘密，夜釣超刺激的！」'
+    }
+  }
+};
+
+function normalizeFishingWeather(weather) {
+  return typeof weather === 'string' && FISHING_WEATHERS.includes(weather) ? weather : null;
+}
+
+function normalizeFishingPeriod(period, minutes) {
+  if (typeof period === 'string') {
+    if (FISHING_PERIODS.includes(period)) return period;
+    if (period === 'day') return 'afternoon';
+    if (period === 'sunset') return 'evening';
+  }
+  if (Number.isFinite(minutes)) return periodFromMinutes(minutes);
+  return null;
+}
+
+export function fishWeightFor(fish, context = {}) {
+  const base = Number.isFinite(fish?.weight) && fish.weight > 0 ? fish.weight : 1;
+  const weather = normalizeFishingWeather(context?.weather);
+  const period = normalizeFishingPeriod(context?.period, context?.minutes);
+  const wMult = weather && fish?.weatherWeights && Object.hasOwn(fish.weatherWeights, weather)
+    ? fish.weatherWeights[weather]
+    : 1;
+  const pMult = period && fish?.periodWeights && Object.hasOwn(fish.periodWeights, period)
+    ? fish.periodWeights[period]
+    : 1;
+  const wSafe = Number.isFinite(wMult) && wMult > 0 ? wMult : 1;
+  const pSafe = Number.isFinite(pMult) && pMult > 0 ? pMult : 1;
+  return base * wSafe * pSafe;
+}
+
+export function pickRandomCatch(seedRoll = Math.random(), context = {}) {
+  const roll = Number.isFinite(seedRoll) ? Math.min(0.999999, Math.max(0, seedRoll)) : 0;
+  const weights = FISH_CATALOG.map(f => fishWeightFor(f, context));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  if (!(total > 0)) return FISH_CATALOG[0];
+  let target = roll * total;
+  for (let i = 0; i < FISH_CATALOG.length; i++) {
+    target -= weights[i];
+    if (target <= 0) return FISH_CATALOG[i];
+  }
+  return FISH_CATALOG[FISH_CATALOG.length - 1];
+}
+
+export function pickFishingLine(fishOrId, context = {}) {
+  const fish = typeof fishOrId === 'string'
+    ? (FISH_CATALOG.find(f => f.id === fishOrId) ?? null)
+    : (fishOrId && typeof fishOrId === 'object' ? fishOrId : null);
+  const weather = normalizeFishingWeather(context?.weather) ?? 'sunny';
+  const period = normalizeFishingPeriod(context?.period, context?.minutes) ?? 'morning';
+  const bearId = typeof context?.bearId === 'string' && VALID_BEAR_IDS.has(context.bearId) ? context.bearId : null;
+
+  const candidates = [];
+  const ambient = FISHING_AMBIENT_LINES[weather]?.[period];
+  if (ambient) candidates.push(ambient);
+  const fishWeatherLine = fish?.catchLines?.weather?.[weather];
+  if (fishWeatherLine) candidates.push(fishWeatherLine);
+  const fishPeriodLine = fish?.catchLines?.period?.[period];
+  if (fishPeriodLine) candidates.push(fishPeriodLine);
+  if (bearId) {
+    const bearReaction = FISHING_BEAR_REACTIONS[bearId];
+    if (bearReaction?.weather?.[weather]) candidates.push(bearReaction.weather[weather]);
+    if (bearReaction?.period?.[period]) candidates.push(bearReaction.period[period]);
+  }
+  if (!candidates.length) {
+    return fish?.text ?? '海風輕輕吹過南岸木棧道，收穫了一段悠閒的海邊時光。';
+  }
+  const day = Number.isInteger(context?.day) && context.day >= 1 ? context.day : 1;
+  const minutes = Number.isFinite(context?.minutes) ? normalizeScheduleMinutes(context.minutes) : 0;
+  const fishIdx = fish ? Math.max(0, FISH_CATALOG.findIndex(f => f.id === fish.id)) : 0;
+  const variant = Number.isInteger(context?.variant) ? Math.abs(context.variant) : 0;
+  const idx = Math.abs(day + Math.floor(minutes / 60) + fishIdx + variant) % candidates.length;
+  return candidates[idx];
+}
+
+export function countCaughtFish(fishCaught) {
+  if (!Array.isArray(fishCaught)) return 0;
+  const caughtSet = new Set(fishCaught.filter(id => typeof id === 'string'));
+  return FISH_CATALOG.filter(f => caughtSet.has(f.id)).length;
 }
 
 export const BEACH_HUNT_SPOTS = [
@@ -897,10 +1190,11 @@ export function normalizeScheduleMinutes(minutes) {
   return ((minutes % 1440) + 1440) % 1440;
 }
 
-function periodFromMinutes(m) {
-  if (m >= 330 && m < 720) return 'morning';
-  if (m >= 720 && m < 1020) return 'afternoon';
-  if (m >= 1020 && m < 1200) return 'evening';
+export function periodFromMinutes(m) {
+  const norm = normalizeScheduleMinutes(m);
+  if (norm >= 330 && norm < 720) return 'morning';
+  if (norm >= 720 && norm < 1020) return 'afternoon';
+  if (norm >= 1020 && norm < 1200) return 'evening';
   return 'night';
 }
 
