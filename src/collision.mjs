@@ -27,9 +27,76 @@ export function clearSegment(map, a, b, radius = 6) {
   return true;
 }
 
-export function findPath(map, start, goal, step = 10) {
-  if (!map?.size) return [goal];
-  if (clearSegment(map, start, goal)) return [goal];
+const MAX_PATH_CACHE_ENTRIES = 256;
+const pathCache = new WeakMap();
+let pathCacheEpoch = 0;
+const pathCacheStats = { calls: 0, hits: 0, misses: 0, invalidations: 0 };
+
+function mixCollisionHash(hash, value) {
+  const num = Number.isFinite(value) ? Math.round(value * 1000) : 0;
+  return (Math.imul(hash ^ (num & 0xffffffff), 16777619)) >>> 0;
+}
+
+function hashPolygons(polygons, h1, h2) {
+  if (!Array.isArray(polygons)) return [h1, h2];
+  h1 = mixCollisionHash(h1, polygons.length);
+  h2 = (Math.imul(h2 + polygons.length + 17, 2654435761)) >>> 0;
+  for (let i = 0; i < polygons.length; i++) {
+    const poly = polygons[i];
+    if (!Array.isArray(poly)) continue;
+    h1 = mixCollisionHash(h1, poly.length);
+    h2 = (Math.imul(h2 + poly.length + 31, 2246822519)) >>> 0;
+    for (let j = 0; j < poly.length; j++) {
+      const pt = poly[j];
+      if (!Array.isArray(pt)) continue;
+      h1 = mixCollisionHash(h1, pt[0]);
+      h1 = mixCollisionHash(h1, pt[1]);
+      h2 = (Math.imul(h2 ^ Math.round((pt[0] ?? 0) * 100), 2246822519)) >>> 0;
+      h2 = (Math.imul(h2 ^ Math.round((pt[1] ?? 0) * 100), 3266489917)) >>> 0;
+    }
+  }
+  return [h1, h2];
+}
+
+export function collisionSignature(map) {
+  if (!map?.size) return 'none';
+  let h1 = 2166136261;
+  let h2 = 1315423911;
+  h1 = mixCollisionHash(h1, map.size[0]);
+  h1 = mixCollisionHash(h1, map.size[1]);
+  h2 = (Math.imul(h2 + (map.size[0] ?? 0), 2654435761)) >>> 0;
+  h2 = (Math.imul(h2 + (map.size[1] ?? 0), 2246822519)) >>> 0;
+  [h1, h2] = hashPolygons(map.land, h1, h2);
+  [h1, h2] = hashPolygons(map.blocks, h1, h2);
+  return `${map.size[0]}x${map.size[1]}:${map.land?.length ?? 0}:${map.blocks?.length ?? 0}:${h1.toString(36)}:${h2.toString(36)}`;
+}
+
+export function invalidatePathCache(map) {
+  if (map && typeof map === 'object') {
+    if (pathCache.delete(map)) pathCacheStats.invalidations++;
+    return;
+  }
+  pathCacheEpoch++;
+  pathCacheStats.invalidations++;
+}
+
+export function getPathCacheStats() {
+  return { ...pathCacheStats };
+}
+
+export function resetPathCacheStats() {
+  pathCacheStats.calls = 0;
+  pathCacheStats.hits = 0;
+  pathCacheStats.misses = 0;
+  pathCacheStats.invalidations = 0;
+}
+
+function clonePath(points) {
+  return points.map(([x, y]) => [x, y]);
+}
+
+function computePath(map, start, goal, step = 10) {
+  if (clearSegment(map, start, goal)) return [[goal[0], goal[1]]];
   const [w, h] = map.size;
   const cols = Math.ceil(w / step);
   const rows = Math.ceil(h / step);
@@ -53,17 +120,19 @@ export function findPath(map, start, goal, step = 10) {
   };
   const sCell = nearestWalkable(...toGrid(start), start) ?? nearestWalkable(...toGrid(start));
   const gCell = nearestWalkable(...toGrid(goal), goal) ?? nearestWalkable(...toGrid(goal));
-  if (!sCell || !gCell) return [goal];
+  if (!sCell || !gCell) return [[goal[0], goal[1]]];
   const [sx, sy] = sCell, [gx, gy] = gCell;
   const total = cols * rows;
   const gScore = new Float32Array(total).fill(Infinity);
   const fScore = new Float32Array(total).fill(Infinity);
   const cameFrom = new Int32Array(total).fill(-1);
   const closed = new Uint8Array(total);
+  const inOpen = new Uint8Array(total);
   const sIdx = sy * cols + sx, gIdx = gy * cols + gx;
   gScore[sIdx] = 0;
   fScore[sIdx] = Math.hypot(gx - sx, gy - sy);
   const open = [sIdx];
+  inOpen[sIdx] = 1;
   const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
 
   while (open.length) {
@@ -78,7 +147,7 @@ export function findPath(map, start, goal, step = 10) {
         raw.push(toWorld(p % cols, Math.floor(p / cols)));
       }
       raw.reverse();
-      if (walkable(map, ...goal)) raw.push(goal);
+      if (walkable(map, ...goal)) raw.push([goal[0], goal[1]]);
       // String-pull smoothing
       const smooth = [];
       let anchor = start;
@@ -92,7 +161,7 @@ export function findPath(map, start, goal, step = 10) {
         anchor = raw[furthest];
         i = furthest + 1;
       }
-      return smooth.length ? smooth : [goal];
+      return smooth.length ? smooth : [[goal[0], goal[1]]];
     }
     closed[cur] = 1;
     const cx = cur % cols, cy = Math.floor(cur / cols);
@@ -108,9 +177,55 @@ export function findPath(map, start, goal, step = 10) {
         cameFrom[nIdx] = cur;
         gScore[nIdx] = tent;
         fScore[nIdx] = tent + Math.hypot(gx - nx, gy - ny);
-        if (!open.includes(nIdx)) open.push(nIdx);
+        if (!inOpen[nIdx]) {
+          open.push(nIdx);
+          inOpen[nIdx] = 1;
+        }
       }
     }
   }
-  return [goal];
+  return [[goal[0], goal[1]]];
+}
+
+export function findPath(map, start, goal, step = 10) {
+  pathCacheStats.calls++;
+  if (!map?.size || !Array.isArray(start) || !Array.isArray(goal)) {
+    pathCacheStats.misses++;
+    return [goal];
+  }
+  const sx = Number(start[0]);
+  const sy = Number(start[1]);
+  const gx = Number(goal[0]);
+  const gy = Number(goal[1]);
+  if (!Number.isFinite(sx) || !Number.isFinite(sy) || !Number.isFinite(gx) || !Number.isFinite(gy)) {
+    pathCacheStats.misses++;
+    return [goal];
+  }
+  const sig = collisionSignature(map);
+  let bucket = pathCache.get(map);
+  if (!bucket) {
+    bucket = { epoch: pathCacheEpoch, sig, entries: new Map() };
+    pathCache.set(map, bucket);
+  } else if (bucket.epoch !== pathCacheEpoch || bucket.sig !== sig) {
+    bucket.entries.clear();
+    bucket.epoch = pathCacheEpoch;
+    bucket.sig = sig;
+    pathCacheStats.invalidations++;
+  }
+  const key = `${sx},${sy}|${gx},${gy}|${step}`;
+  if (bucket.entries.has(key)) {
+    pathCacheStats.hits++;
+    const cached = bucket.entries.get(key);
+    bucket.entries.delete(key);
+    bucket.entries.set(key, cached);
+    return clonePath(cached);
+  }
+  pathCacheStats.misses++;
+  const computed = computePath(map, [sx, sy], [gx, gy], step);
+  if (bucket.entries.size >= MAX_PATH_CACHE_ENTRIES) {
+    const oldestKey = bucket.entries.keys().next().value;
+    if (oldestKey !== undefined) bucket.entries.delete(oldestKey);
+  }
+  bucket.entries.set(key, clonePath(computed));
+  return computed;
 }
