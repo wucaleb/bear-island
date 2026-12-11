@@ -275,50 +275,96 @@ const timeLines = {
   night: '夜深了，路燈和各間木屋的窗光都亮起來了……走累了就回木屋拉起棉被睡到清晨吧。'
 };
 
-export const POLICY_DIALOGUES = {
-  park: {
-    'bear-01': ['新種的花叢讓操場更有活力了，我剛才圍著跑道多跑了半圈！', '公園變得好繽紛，走一走心情也跟著跳起來！'],
-    'bear-02': ['公園樹蔭下的花香真好聞，吹著風坐著差點又睡著了。', '看到操場草地開滿小花，大家散步起來腳步都變慢更舒服啦。'],
-    'bear-03': ['你看公園四角的新花圃！我每天都有順道來看看牠們有沒有喝飽水喔。', '花瓣飄過紅土跑道的時候，整座公園都像會呼吸的水彩畫。'],
-    'bear-04': ['樹蔭旁多了柔軟的花叢，安靜地待在長椅上看花也覺得很安心。', '以前不太常來操場這邊，現在花圃好溫柔，讓我也喜歡來透透氣。'],
-    'bear-05': ['躲在公園新開的花叢後面就像小森林一樣！猜猜看我在哪裡？', '我踩進公園花朵中間剛剛好跟花朵一樣高耶！']
-  },
-  festival: {
-    'bear-01': ['中央廣場掛上慶典旗幟跟燈串啦！白天熱鬧、晚上還會發亮喔！', '只要舉辦市集跟節慶，整座島就會閃閃發光，超期待今晚！'],
-    'bear-02': ['廣場噴泉邊多了彩色小旗子，許願的時候心情特別喜慶呢。', '黃昏燈串亮起來時，我就喜歡拿點心坐在噴泉旁邊欣賞。'],
-    'bear-03': ['慶典花瓣配著廣場的彩旗與燈光，傍晚拍照一定特別夢幻！', '小燈串映在噴泉水面上，就像把晚霞留在了廣場裡一樣。'],
-    'bear-04': ['雖然我很害羞，但遠遠看著廣場上的燈串一盞盞亮起來，心裡暖暖的……', '節慶讓夜晚變得好溫柔，大家在噴泉旁邊許願的樣子真好。'],
-    'bear-05': ['廣場上面的彩色小旗幟好像巨大派對帳篷喔，晚上的燈串也超亮！', '投進噴泉拿雙倍徽章的時候，感覺硬幣跟小小的我一樣閃亮亮！']
-  },
-  cafe: {
-    'bear-01': ['聽說商店街多了現烤點心招待，我今天已經跑去逛一圈了！', '咖啡廳的拿鐵和麵包店可頌都好誘人，記得一天能領兩次喔！'],
-    'bear-02': ['多虧現任島長的咖啡館擴建，我今天早上已經多享用了第二塊肉桂捲呢～', '海濱咖啡廳跟晨光麵包店的香味飄整天，真是島民最幸福的福利！'],
-    'bear-03': ['拿到免費熱茶之後坐在窗邊看海跟花圃，是最棒的下午時光了。', '現在每天可以回咖啡館領兩次招待，我也多分享了一份給附近鄰居喔。'],
-    'bear-04': ['洋甘菊茶的香氣讓人好平靜……能多領一杯溫熱飲品真是太貼心了。', '就算人多的時候，只要捧著暖暖的茶杯坐在角落也很自在。'],
-    'bear-05': ['每天能領兩次免費點心太幸福了！一小塊麵包我都夠吃到晚上呢！', '進麵包店聞到香氣都要抬頭仰望櫃檯，幸好老闆每次都找得到我！']
-  },
-  transit: {
-    'bear-01': ['環島石板路整理得好平坦，沿著路走去碼頭快了好多！', '接駁路線變順之後，跑來跑去送信跟找朋友完全不費力！'],
-    'bear-02': ['道路好走了，就算從西邊散步到東邊沙灘也不覺得累呢。', '順著淺色步道走，感覺海風都在背後輕輕推著我們前進。'],
-    'bear-03': ['現在去花葉木屋和公園的路上順暢多了，花苗都更快送到了！', '沿著平滑的步道散步，可以更從容地欣賞路邊每一朵小花。'],
-    'bear-04': ['把小路跟渡輪班次照顧得這麼好，讓我出門拜訪鄰居時安心好多。', '走到碼頭的路變輕快了，黃昏時不會怕來不及回家看書。'],
-    'bear-05': ['我的小短腿沿著大路全力衝刺，一樣咻咻咻地追上大家囉！', '平坦的石板路讓短短的我走路也超穩，後面還會飄風呢！']
-  },
-  library: {
-    'bear-01': ['聽說市政廳 3F 和書香木屋的書架放了新書摘，我等一下也想翻翻看！', '原來書架上還有航海冒險記錄，讀完居然還能拿徽章耶！'],
-    'bear-02': ['帶本圖書館的小書配紅茶，偶爾動動腦筋也不錯嘛。', '書香木屋的胡桃木書架每天都有不同故事，你去借閱過了嗎？'],
-    'bear-03': ['書香木屋裡有好多島嶼花草和老燈塔的舊書，字裡行間都是溫柔風景。', '市政廳 3F 跟書香木屋的書架都在發亮呢，每天讀一小段很有收穫喔。'],
-    'bear-04': ['每天醒來第一件事就是想看看今天推薦哪一段小熊島書摘……', '安靜翻開胡桃木書架上的舊航海誌，是我最珍惜的島上時光。'],
-    'bear-05': ['書香木屋的繪本快跟我身高一樣大本！翻頁都要兩隻爪爪一起推呢！', '今天有偷偷借閱到精選書摘嗎？故事裡的燈塔好浪漫喔！']
-  },
-  eco: {
-    'bear-01': ['現在退潮的貝殼沙灘一次冒出好多亮晶晶貝殼，撿起來超過癮！', '港口海水好乾淨，感覺連稀有小魚都游來碼頭柱子旁了！'],
-    'bear-02': ['海邊乾乾淨淨的沒有垃圾，海風聞起來只有淡淡的海鹽香。', '剛才經過南岸碼頭，水面清澈得都看得見小魚影子游過去了呢。'],
-    'bear-03': ['海灣生態被好好守護著，沙灘上的貝殼也變得好有朝氣！', '清潔海岸讓潮間帶閃閃發亮，海鷗今天也特別喜歡在碼頭上空盤旋。'],
-    'bear-04': ['夜晚沒有刺眼強光的海灣好安靜……守著貝殼與海浪是最溫柔的政見了。', '看到乾淨的沙灘與碼頭水域，總覺得我們一起把島照顧得很好。'],
-    'bear-05': ['沙灘上出現了 7 顆跟我的圓臉一樣大的閃亮大貝殼，超好玩！', '趴在碼頭木頭邊看清澈的海水，小魚都會跟我打招呼耶！']
-  }
+export const POLICY_DIALOGUES = {};
+
+const VALID_POLICY_IDS = new Set(['park', 'library', 'transit', 'festival', 'cafe', 'eco']);
+const DEFAULT_MAYOR_NAMES = {
+  'bear-01': '小濤',
+  'bear-02': '胖胖',
+  'bear-03': '紅毛熊美美',
+  'bear-04': '哈瑞寶小熊',
+  'bear-05': 'zion'
 };
+
+function cleanPolicyLines(raw) {
+  if (typeof raw === 'string') return raw.trim() ? [raw.trim()] : [];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
+}
+
+function syncPolicyDialogues(campaign) {
+  for (const k of Object.keys(POLICY_DIALOGUES)) delete POLICY_DIALOGUES[k];
+  const byPolicy = campaign?.policyFeedback?.byPolicy;
+  if (!byPolicy || typeof byPolicy !== 'object') return;
+  for (const [pid, byBear] of Object.entries(byPolicy)) {
+    if (!VALID_POLICY_IDS.has(pid) || !byBear || typeof byBear !== 'object') continue;
+    const cleaned = {};
+    for (const [bearId, raw] of Object.entries(byBear)) {
+      if (!VALID_BEAR_IDS.has(bearId)) continue;
+      const lines = cleanPolicyLines(raw);
+      if (lines.length) cleaned[bearId] = lines;
+    }
+    if (Object.keys(cleaned).length) POLICY_DIALOGUES[pid] = cleaned;
+  }
+}
+
+export function pickPolicyFeedbackLine(bearId, state, campaignOverride) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const election = state?.election;
+  const mayorId = election?.mayorId;
+  if (!election || typeof mayorId !== 'string' || !VALID_BEAR_IDS.has(mayorId)) return null;
+
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  if (!campaign || typeof campaign !== 'object') return null;
+  const feedback = campaign.policyFeedback;
+  if (!feedback || typeof feedback !== 'object') return null;
+
+  const candidate = Array.isArray(campaign.candidates)
+    ? campaign.candidates.find(c => c && c.id === mayorId)
+    : null;
+
+  let policies = [];
+  if (Array.isArray(election.mayorPolicies)) {
+    policies = [...new Set(election.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))];
+  } else if (Array.isArray(candidate?.policies)) {
+    policies = [...new Set(candidate.policies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))];
+  }
+  if (!policies.length) return null;
+
+  const pool = [];
+  const byMayor = feedback.byMayor && typeof feedback.byMayor === 'object' && Object.hasOwn(feedback.byMayor, mayorId)
+    ? feedback.byMayor[mayorId]
+    : null;
+  if (byMayor && typeof byMayor === 'object' && Object.hasOwn(byMayor, bearId)) {
+    pool.push(...cleanPolicyLines(byMayor[bearId]));
+  }
+
+  const byPolicy = feedback.byPolicy && typeof feedback.byPolicy === 'object' ? feedback.byPolicy : null;
+  if (byPolicy) {
+    for (const pid of policies) {
+      if (!Object.hasOwn(byPolicy, pid)) continue;
+      const perBear = byPolicy[pid];
+      if (perBear && typeof perBear === 'object' && Object.hasOwn(perBear, bearId)) {
+        pool.push(...cleanPolicyLines(perBear[bearId]));
+      }
+    }
+  }
+
+  const uniquePool = [...new Set(pool)];
+  if (!uniquePool.length) return null;
+
+  const mayorName = (typeof election.mayorName === 'string' && election.mayorName.trim())
+    ? election.mayorName.trim()
+    : (typeof candidate?.name === 'string' && candidate.name.trim()
+      ? candidate.name.trim()
+      : (DEFAULT_MAYOR_NAMES[mayorId] ?? '島長'));
+
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  const idx = Math.abs(day + Math.floor(minutes / 180) + bearOffset) % uniquePool.length;
+  return uniquePool[idx].replace(/\{mayor\}/g, mayorName);
+}
 
 export const LIBRARY_EXCERPTS = [
   '「最早的木造碼頭只停靠一艘小木船，島長胖胖總是在清晨替船夫留一塊剛出爐的可頌。」',
@@ -463,24 +509,8 @@ export function residentDialogue(resident, state, options = {}) {
   } else if (ongoingDay >= 3) {
     lines.push('明天就要正式投票了，你決定好要把神聖的一票交給哪一位小熊候選人了嗎？');
   }
-  if (hasMayorPolicy(state, 'cafe') && (id === 'bear-01' || id === 'bear-02')) {
-    lines.push('多虧了現任島長的咖啡館政見，現在店裡每天都能領兩次免費點心了！');
-  } else if (hasMayorPolicy(state, 'park') && id === 'bear-03') {
-    lines.push('公園花圃開得好漂亮，最近來操場跑步的小熊也越來越多囉。');
-  } else if (hasMayorPolicy(state, 'library') && id === 'bear-04') {
-    lines.push('島嶼藏書架又補進新的推薦書籍了，記得每天去翻一翻增加靈感。');
-  } else {
-    const active = activeMayorPolicies(state);
-    if (active.length) {
-      const idxOffset = Math.max(0, id.charCodeAt(id.length - 1) || 0);
-      const pid = active[((state.day ?? 1) + idxOffset) % active.length];
-      const pool = POLICY_DIALOGUES[pid]?.[id];
-      if (pool?.length) {
-        const variant = ((state.day ?? 1) + Math.floor(minutes / 180)) % pool.length;
-        lines.push(pool[variant]);
-      }
-    }
-  }
+  const policyFeedback = pickPolicyFeedbackLine(id, state, options?.campaign);
+  if (policyFeedback) lines.push(policyFeedback);
   const todayEv = dailyEventForDay(state.day ?? 1, state);
   if (todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue) {
     lines.push(todayEv.residentCue);
@@ -1140,6 +1170,7 @@ let residentSchedulesCache;
 let residentInteractionsCache;
 let residentLocationDialoguesCache;
 let walkChallengeDialoguesCache;
+let campaignDataCache;
 
 export function setResidentSchedules(schedules) {
   residentSchedulesCache = schedules ?? null;
@@ -1157,14 +1188,19 @@ export function setWalkChallengeDialogues(dialogues) {
   walkChallengeDialoguesCache = dialogues ?? null;
 }
 
-function readCharacterAssetJson(filename) {
+export function setCampaignData(campaign) {
+  campaignDataCache = campaign ?? null;
+  syncPolicyDialogues(campaignDataCache);
+}
+
+function readAssetJson(relativePath) {
   try {
     const getBuiltin = globalThis.process?.getBuiltinModule;
     if (typeof getBuiltin === 'function') {
       const fs = getBuiltin('node:fs');
       const url = getBuiltin('node:url');
       if (fs && url) {
-        const raw = fs.readFileSync(new url.URL('../assets/characters/' + filename, import.meta.url), 'utf8');
+        const raw = fs.readFileSync(new url.URL('../' + relativePath, import.meta.url), 'utf8');
         return JSON.parse(raw);
       }
     }
@@ -1172,6 +1208,10 @@ function readCharacterAssetJson(filename) {
     return null;
   }
   return null;
+}
+
+function readCharacterAssetJson(filename) {
+  return readAssetJson('assets/characters/' + filename);
 }
 
 export function getResidentSchedules() {
@@ -1197,6 +1237,14 @@ export function getWalkChallengeDialogues() {
   walkChallengeDialoguesCache = readCharacterAssetJson('walk-challenge.json');
   return walkChallengeDialoguesCache ?? null;
 }
+
+export function getCampaignData() {
+  if (campaignDataCache !== undefined) return campaignDataCache;
+  campaignDataCache = readAssetJson('assets/election/campaign.json');
+  return campaignDataCache ?? null;
+}
+
+syncPolicyDialogues(getCampaignData());
 
 export function normalizeScheduleMinutes(minutes) {
   if (!Number.isFinite(minutes)) return 495;

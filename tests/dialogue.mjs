@@ -4,6 +4,7 @@ import {
   weatherLines,
   pickWeatherLine,
   pickLocationLine,
+  pickPolicyFeedbackLine,
   residentDialogue,
   residentActivityFor,
   residentLocationFor,
@@ -416,6 +417,7 @@ assert.equal(countCaughtFish(['anchovy', 'salt-sardine', 'salt-sardine', 'coral-
 // 7. Walk challenge (環島散步挑戰): sequential checkpoints, incomplete non-recording, save round-trip & data-driven congrats
 const scenery = JSON.parse(fs.readFileSync(new URL('../assets/scenery/island.json', import.meta.url), 'utf8'));
 const walkData = JSON.parse(fs.readFileSync(new URL('../assets/characters/walk-challenge.json', import.meta.url), 'utf8'));
+const campaignData = JSON.parse(fs.readFileSync(new URL('../assets/election/campaign.json', import.meta.url), 'utf8'));
 
 // Asset integrity check
 for (const w of FISHING_WEATHERS) {
@@ -501,4 +503,112 @@ assert.doesNotThrow(() => {
   assert.ok(fb.speakerName && fb.line && fb.atmosphereLine);
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, and walk challenge tests passed!');
+// 8. Mayor policy feedback (campaign.json data-driven): mayor rotation, non-clobbering, no-mayor fallback, broken-data safety, [0] priority
+const feedbackData = campaignData.policyFeedback;
+assert.ok(feedbackData && typeof feedbackData === 'object', 'campaign.json must define policyFeedback');
+for (const cand of campaignData.candidates) {
+  for (const bear of residents) {
+    const lines = feedbackData.byMayor?.[cand.id]?.[bear.id];
+    assert.ok(Array.isArray(lines) && lines.length >= 2, `Missing byMayor feedback for mayor=${cand.id}, bear=${bear.id}`);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  }
+}
+for (const pol of campaignData.policies) {
+  for (const bear of residents) {
+    const lines = feedbackData.byPolicy?.[pol.id]?.[bear.id];
+    assert.ok(Array.isArray(lines) && lines.length >= 2, `Missing byPolicy feedback for policy=${pol.id}, bear=${bear.id}`);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  }
+}
+
+// With an elected mayor, residentDialogue includes policy feedback (even when mayorPolicies is resolved from campaign.json) and rotates across days/periods
+for (const cand of campaignData.candidates) {
+  const mayorTermState = {
+    ...freshSave(),
+    player: 'bear-05',
+    weather: 'sunny',
+    day: 1,
+    minutes: 800,
+    election: { term: 2, mayorId: cand.id, mayorName: cand.name, winnerVotes: 4, winnerRate: 67, avgSupport: 65, standings: [] }
+  };
+  const listener = residents.find(r => r.id === (cand.id === 'bear-03' ? 'bear-01' : 'bear-03'));
+  const seenFeedback = new Set();
+  for (let day = 1; day <= 6; day++) {
+    for (const min of [495, 720, 1080, 1260]) {
+      const st = { ...mayorTermState, day, minutes: min };
+      const picked = pickPolicyFeedbackLine(listener.id, st);
+      assert.ok(typeof picked === 'string' && picked.trim().length > 0, `Mayor ${cand.id} should yield policy feedback`);
+      assert.equal(picked.includes('{mayor}'), false, 'Policy feedback must replace {mayor} placeholder');
+      seenFeedback.add(picked);
+    }
+  }
+  assert.ok(seenFeedback.size >= 4, `Resident should rotate across multiple policy/mayor feedback lines for mayor ${cand.id} (got ${seenFeedback.size})`);
+
+  // Feedback does not overwrite activity, location, or weather lines
+  const lines = residentDialogue(listener, mayorTermState, { room: 'cafe' });
+  const expectedFeedback = pickPolicyFeedbackLine(listener.id, mayorTermState);
+  const expectedLoc = pickLocationLine(listener.id, 'cafe', mayorTermState);
+  const expectedWeather = pickWeatherLine(listener.id, mayorTermState, 'day');
+  const act = residentActivityFor(listener.id, mayorTermState);
+  assert.ok(lines.includes(expectedFeedback), 'residentDialogue should include mayor policy feedback');
+  assert.ok(lines.includes(expectedLoc), 'residentDialogue should still include location line');
+  assert.ok(lines.includes(expectedWeather), 'residentDialogue should still include weather line');
+  if (act?.dialogue && act.source !== 'mayor') {
+    assert.ok(lines.includes(act.dialogue), 'residentDialogue should still include activity line');
+  }
+}
+
+// Without an elected mayor or with empty policies, policy feedback safely falls back to null and preserves existing lines
+for (const noMayorState of [
+  { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 800, election: null },
+  { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 800, election: undefined },
+  { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 800, election: { mayorId: 'invalid-bear' } },
+  { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 800, election: { mayorId: '__proto__' } },
+  { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 800, election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', mayorPolicies: [] } }
+]) {
+  assert.equal(pickPolicyFeedbackLine('bear-03', noMayorState), null);
+  const meimei = residents.find(r => r.id === 'bear-03');
+  const fallbackLines = residentDialogue(meimei, noMayorState, { room: 'park' });
+  assert.ok(Array.isArray(fallbackLines) && fallbackLines.length >= 3);
+  assert.ok(fallbackLines.every(l => typeof l === 'string' && l.trim().length > 0));
+  assert.ok(fallbackLines.includes(pickLocationLine('bear-03', 'park', noMayorState)));
+  assert.ok(fallbackLines.includes(pickWeatherLine('bear-03', noMayorState, 'day')));
+}
+
+// Missing or corrupt campaign data falls back safely without throwing
+for (const brokenCampaign of [
+  null,
+  {},
+  { policyFeedback: null },
+  { policyFeedback: { byMayor: null, byPolicy: { park: { 'bear-01': ['', '   ', null] } } } }
+]) {
+  assert.doesNotThrow(() => {
+    assert.equal(pickPolicyFeedbackLine('bear-01', electedState, brokenCampaign), null);
+    const lines = residentDialogue(xiaotao, electedState, { room: 'cafe', campaign: brokenCampaign });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+    assert.ok(lines.includes(pickLocationLine('bear-01', 'cafe', electedState)));
+  });
+}
+
+// [0] priority remains intact when elected mayor has policy feedback and during ongoing election
+const meimeiMayorState = {
+  ...freshSave(),
+  player: 'bear-05',
+  weather: 'sunny',
+  day: 2,
+  minutes: 800,
+  election: { term: 3, mayorId: 'bear-03', mayorName: '紅毛熊美美', winnerVotes: 5, winnerRate: 83, avgSupport: 72, mayorPolicies: ['park', 'eco', 'library'], standings: [] }
+};
+const meimei = residents.find(r => r.id === 'bear-03');
+const meimeiMayorLines = residentDialogue(meimei, meimeiMayorState, { room: 'hall-3f' });
+assert.match(meimeiMayorLines[0], /第 3 屆小熊島長 紅毛熊美美/);
+assert.ok(meimeiMayorLines.includes(pickPolicyFeedbackLine('bear-03', meimeiMayorState)));
+
+const ongoingWithMayorState = { ...meimeiMayorState, ongoingElectionDay: 2 };
+const ongoingXiaotaoLines = residentDialogue(xiaotao, ongoingWithMayorState, { room: 'park' });
+assert.match(ongoingXiaotaoLines[0], /政見差異/);
+assert.ok(ongoingXiaotaoLines.includes(pickPolicyFeedbackLine('bear-01', ongoingWithMayorState)));
+assert.ok(ongoingXiaotaoLines.includes(pickLocationLine('bear-01', 'park', ongoingWithMayorState)));
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, and mayor policy feedback tests passed!');
