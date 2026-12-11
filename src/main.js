@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, setCampaignData, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, periodFromMinutes, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, setCampaignData, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -204,11 +204,9 @@ async function start() {
         getTreasures:() => TREASURES,
         getDailyGoals:() => {
           const day = state.day ?? 1;
-          if (!state.dailyGoals || state.dailyGoals.day !== day) {
-            state.dailyGoals = { day, done: [], bonusClaimed: false };
-          }
+          this.ensureDailyGoals(day);
           const done = new Set(state.dailyGoals.done ?? []);
-          return dailyGoalsForDay(day).map(g => ({ ...g, done: done.has(g.id) }));
+          return dailyGoalsForDay(day, state).map(g => ({ ...g, done: done.has(g.id) }));
         },
         getFishCatalog:() => FISH_CATALOG,
         triggerOvenBake:() => this.triggerOvenBake(),
@@ -2082,6 +2080,7 @@ async function start() {
       const caught = pickRandomCatch(Math.min(0.99, Math.random() + luckBoost), { weather, period });
       this.fishing = null;
       this.trackGraphics?.clear();
+      this.ensureDailyGoals();
       state.fishCaught = state.fishCaught ?? [];
       const isNew = !state.fishCaught.includes(caught.id);
       if (isNew) state.fishCaught.push(caught.id);
@@ -2098,6 +2097,10 @@ async function start() {
       this.spawnFloatingGlyph(435, 540, caught.icon, '#243a33', '#fffaf0', 26, 2.0);
       this.save();
       this.completeDailyGoal('fish');
+      const fishGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-fish');
+      if (fishGoal && (isNew || caught.id === fishGoal.targetId)) {
+        this.completeDailyGoal('collect-fish');
+      }
       const ecoNote = hasMayorPolicy(state, 'eco')
         ? '🌿 環境保護政見加持：澄澈海灣讓罕見魚群更常靠近碼頭！'
         : '';
@@ -2346,12 +2349,24 @@ async function start() {
       return writeSave(state);
     }
 
+    ensureDailyGoals(day = state.day ?? 1) {
+      if (!state.dailyGoals || state.dailyGoals.day !== day) {
+        state.dailyGoals = {
+          day,
+          done: [],
+          bonusClaimed: false,
+          collectionGoal: pickDailyCollectionGoal(day, state) ?? null
+        };
+      } else if (!Object.hasOwn(state.dailyGoals, 'collectionGoal') && !state.dailyGoals.bonusClaimed && !(state.dailyGoals.done?.length)) {
+        state.dailyGoals.collectionGoal = pickDailyCollectionGoal(day, state) ?? null;
+      }
+      return state.dailyGoals;
+    }
+
     completeDailyGoal(goalId) {
       const day = state.day ?? 1;
-      if (!state.dailyGoals || state.dailyGoals.day !== day) {
-        state.dailyGoals = { day, done: [], bonusClaimed: false };
-      }
-      const todays = dailyGoalsForDay(day);
+      this.ensureDailyGoals(day);
+      const todays = dailyGoalsForDay(day, state);
       const match = todays.find(g => g.id === goalId);
       if (!match || state.dailyGoals.done.includes(goalId)) return;
       state.dailyGoals.done.push(goalId);
@@ -2501,6 +2516,7 @@ async function start() {
         });
       } else if (item.kind === 'treasure') {
         const t = item.treasure;
+        this.ensureDailyGoals();
         const isNew = !state.treasures.includes(t.id);
         if (isNew) state.treasures.push(t.id);
         if (!state.foundToday.includes(t.id)) state.foundToday.push(t.id);
@@ -2508,9 +2524,13 @@ async function start() {
         this.refreshInteractions();
         this.drawRoomPins();
         this.save();
+        const colGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-treasure');
+        if (colGoal && (isNew || t.id === colGoal.targetId || t.room === colGoal.targetRoom)) {
+          this.completeDailyGoal('collect-treasure');
+        }
         this.ui.show(isNew ? '✨ 新收藏登錄手札' : '島嶼小發現',t.icon + ' ' + t.name,[
           t.text,
-          '目前已收藏 ' + state.treasures.length + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。'
+          '目前已收藏 ' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。'
         ]);
       } else if (item.kind === 'daily-event') {
         const ev = item.event;
@@ -2720,7 +2740,7 @@ async function start() {
             '市長辦公桌 · 島嶼榮譽總覽',
             [
               item.text,
-              '🏅 心願徽章：' + (state.badges ?? 0) + ' 枚 · 🎣 釣魚：' + countCaughtFish(state.fishCaught) + '/' + FISH_CATALOG.length + ' · 💎 收藏：' + (state.treasures?.length ?? 0) + '/12 · 目前時間流速：' + curScale.label
+              '🏅 心願徽章：' + (state.badges ?? 0) + ' 枚 · 🎣 釣魚：' + countCaughtFish(state.fishCaught) + '/' + FISH_CATALOG.length + ' · 💎 收藏：' + countCollectedTreasures(state.treasures) + '/' + TREASURES.length + ' · 目前時間流速：' + curScale.label
             ],
             '切換為「' + nextScale.label + '」',
             () => {
@@ -3382,6 +3402,7 @@ async function start() {
       state.giftedToday = [];
       state.trackWinToday = false;
       state.dailyGoals = { day: state.day, done: [], bonusClaimed: false };
+      this.ensureDailyGoals(state.day);
       this.syncResidentVisibility();
       if (state.tomorrowWeather && weatherNames[state.tomorrowWeather]) {
         state.weather = state.tomorrowWeather;

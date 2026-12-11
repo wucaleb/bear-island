@@ -186,7 +186,12 @@ aside #detail-extra:hover{background:#c58042}
 #notebook h3{margin:12px 0 4px;font-size:.96rem;color:#3d5447}
 #treasures,#fishes{columns:2;list-style:none;margin:8px 0 10px;padding:0}
 #treasures li,#fishes li{font-size:.79rem;padding:3px 0;break-inside:avoid}
-#treasures [data-found=false],#fishes [data-found=false]{opacity:.52}
+#treasures [data-found=false],#fishes [data-found=false]{opacity:.68}
+#notebook .collection-hint{
+  margin:4px 0 6px;padding:5px 9px;border-radius:9px;
+  background:#f2e5cb;border:1px solid #d9c59d;color:#4a5e4f;font-size:.77rem;line-height:1.4;
+}
+#daily-goals li[data-kind=treasure],#daily-goals li[data-kind=fish]{color:#485d46}
 #oven-hud{
   position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:5;
   width:min(420px,calc(100% - 28px));padding:13px 16px 14px;border-radius:16px;
