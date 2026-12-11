@@ -1,5 +1,65 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createServer } from '../server.mjs';
+import { createMultiplayer, applyWorldSync } from '../src/multiplayer.js';
+import { setResidentSchedules, residentActivityFor } from '../src/activities.js';
+
+const schedules = JSON.parse(fs.readFileSync(new URL('../assets/characters/schedules.json', import.meta.url), 'utf8'));
+setResidentSchedules(schedules);
+
+function makeMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, val) => { store.set(key, String(val)); }
+  };
+}
+
+function createClientViaModule(port, island, name, handlers) {
+  const prevLocation = globalThis.location;
+  const prevLocalStorage = globalThis.localStorage;
+  const prevSessionStorage = globalThis.sessionStorage;
+
+  const ls = makeMemoryStorage();
+  ls.setItem('bear-island.mp.v1', JSON.stringify({ island, name }));
+  const ss = makeMemoryStorage();
+
+  globalThis.location = {
+    protocol: 'http:',
+    host: `127.0.0.1:${port}`,
+    search: `?island=${encodeURIComponent(island)}`,
+    href: `http://127.0.0.1:${port}/?island=${encodeURIComponent(island)}`
+  };
+  globalThis.localStorage = ls;
+  globalThis.sessionStorage = ss;
+
+  try {
+    return createMultiplayer(handlers);
+  } finally {
+    if (prevLocation === undefined) delete globalThis.location;
+    else globalThis.location = prevLocation;
+    if (prevLocalStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLocalStorage;
+    if (prevSessionStorage === undefined) delete globalThis.sessionStorage;
+    else globalThis.sessionStorage = prevSessionStorage;
+  }
+}
+
+function waitUntil(predicate, label = 'condition', timeoutMs = 2500) {
+  if (predicate()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (predicate()) {
+        clearInterval(timer);
+        resolve();
+      } else if (Date.now() - start >= timeoutMs) {
+        clearInterval(timer);
+        reject(new Error(`Timed out waiting for ${label}`));
+      }
+    }, 10);
+  });
+}
 
 function connectClient(port, query) {
   return new Promise((resolve, reject) => {
@@ -169,7 +229,158 @@ try {
   await a.close();
   await c.close();
   await d.close();
-  console.log('Multiplayer HTTP, WebSocket sync, channel isolation, chat, character locking, and disconnect tests passed.');
+
+  // 9. Client createMultiplayer world sync: remote weather change -> onWorldSync + resident visibility
+  const makeWorldHarness = (portNum, island, name, initialState) => {
+    const state = { ...initialState };
+    const worldEvents = [];
+    const peerEvents = [];
+    const statusEvents = [];
+    let visibilitySyncs = 0;
+    const syncResidentVisibility = () => { visibilitySyncs += 1; };
+
+    const mp = createClientViaModule(portNum, island, name, {
+      onStatus: status => statusEvents.push(status),
+      onPeerUpdate: peer => peerEvents.push(peer),
+      onWorldSync: (world, isInitial) => {
+        const result = applyWorldSync(state, world);
+        if (result.changed) syncResidentVisibility();
+        worldEvents.push({ world, isInitial, result });
+      }
+    });
+    return { mp, state, worldEvents, peerEvents, statusEvents, getSyncs: () => visibilitySyncs };
+  };
+
+  const hA = makeWorldHarness(port, 'sync-world', '小濤', { weather: 'sunny', minutes: 740, election: { mayorId: 'bear-02' } });
+  const hB = makeWorldHarness(port, 'sync-world', '胖胖', { weather: 'sunny', minutes: 740, election: { mayorId: 'bear-02' } });
+  await waitUntil(() => hA.mp.connected && hB.mp.connected, 'mp A & B connected');
+
+  // At sunny 740, bear-05 is outdoors on the island and bear-01 is at park
+  assert.equal(residentActivityFor('bear-05', hB.state).room, 'island');
+  assert.equal(residentActivityFor('bear-01', hB.state).room, 'park');
+
+  hA.mp.sendWorld({ weather: 'rain', minutes: 740 });
+  await waitUntil(() => hB.state.weather === 'rain', 'B receives rain sync');
+  assert.equal(hB.getSyncs(), 1, 'onWorldSync must trigger syncResidentVisibility on weather change');
+  assert.equal(hB.worldEvents.at(-1).isInitial, false);
+  assert.equal(residentActivityFor('bear-05', hB.state).room, 'grocer', 'bear-05 shelters indoors in grocer on rain');
+  assert.equal(residentActivityFor('bear-01', hB.state).room, 'cafe', 'bear-01 shelters indoors in cafe on rain');
+
+  // Late joiner receives initial world state via welcome.world with isInitial=true
+  const hC = makeWorldHarness(port, 'sync-world', '美美', { weather: 'sunny', minutes: 495, election: { mayorId: 'bear-02' } });
+  await waitUntil(() => hC.mp.connected && hC.worldEvents.length >= 1, 'C receives initial world sync');
+  assert.equal(hC.worldEvents[0].isInitial, true);
+  assert.equal(hC.state.weather, 'rain');
+  assert.equal(hC.state.minutes, 740);
+  assert.equal(hC.getSyncs(), 1);
+  assert.equal(residentActivityFor('bear-05', hC.state).room, 'grocer');
+
+  // Switching back to sunny restores outdoor visibility
+  hA.mp.sendWorld({ weather: 'sunny', minutes: 740 });
+  await waitUntil(() => hB.state.weather === 'sunny' && hC.state.weather === 'sunny', 'B & C restore sunny');
+  assert.equal(residentActivityFor('bear-05', hB.state).room, 'island');
+  assert.equal(residentActivityFor('bear-05', hC.state).room, 'island');
+
+  // 10. Time-of-day advance sync (374 -> 740 -> 1080 -> 1250 + wraparound)
+  const expectedIslandBears = [
+    [374, ['bear-01', 'bear-03']],
+    [740, ['bear-05']],
+    [1080, ['bear-04']],
+    [1250, []]
+  ];
+  const allBears = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
+  for (const [mins, onIsland] of expectedIslandBears) {
+    const prevSyncs = hB.getSyncs();
+    hA.mp.sendWorld({ weather: 'sunny', minutes: mins });
+    await waitUntil(() => hB.state.minutes === mins, `time sync to ${mins}`);
+    assert.ok(hB.getSyncs() > prevSyncs, `syncResidentVisibility must fire on time advance to ${mins}`);
+    const actualOnIsland = allBears.filter(id => residentActivityFor(id, hB.state).room === 'island');
+    assert.deepEqual(actualOnIsland, onIsland, `Unexpected island residents at minutes=${mins}`);
+  }
+
+  // Wraparound normalization (> 1440 and < 0)
+  hA.mp.sendWorld({ weather: 'sunny', minutes: 1500 });
+  await waitUntil(() => hB.state.minutes === 60, 'wrap > 1440 to 60');
+  hA.mp.sendWorld({ weather: 'sunny', minutes: -60 });
+  await waitUntil(() => hB.state.minutes === 1380, 'wrap < 0 to 1380');
+
+  // 11. Player entering and leaving indoor rooms sync via createMultiplayer
+  hA.mp.publish({ name: '小濤', bear: 'bear-01', room: 'island', x: 430, y: 350, facing: 'down', moving: false }, true);
+  await waitUntil(() => hB.mp.peers.some(p => p.id === hA.mp.selfId && p.room === 'island'), 'B sees A on island');
+
+  hA.mp.publish({ name: '小濤', bear: 'bear-01', room: 'cafe', x: 450, y: 239, facing: 'up', moving: false }, true);
+  await waitUntil(() => hB.mp.peers.some(p => p.id === hA.mp.selfId && p.room === 'cafe' && p.x === 450), 'B sees A enter cafe');
+
+  hA.mp.publish({ name: '小濤', bear: 'bear-01', room: 'hall-3f', x: 447, y: 174, facing: 'down', moving: false }, true);
+  await waitUntil(() => hB.mp.peers.some(p => p.id === hA.mp.selfId && p.room === 'hall-3f'), 'B sees A move to hall-3f');
+
+  hA.mp.publish({ name: '小濤', bear: 'bear-01', room: 'island', x: 520, y: 290, facing: 'down', moving: true }, true);
+  await waitUntil(() => hB.mp.peers.some(p => p.id === hA.mp.selfId && p.room === 'island' && p.x === 520), 'B sees A exit back to island');
+
+  hA.mp.dispose();
+  hB.mp.dispose();
+  hC.mp.dispose();
+
+  // Direct WS join with valid indoor room preserves room
+  const indoorJoiner = await connectClient(port, 'island=room-check&name=%E5%B0%8F%E6%BF%A4&bear=bear-01&room=bakery');
+  const indoorWatcher = await connectClient(port, 'island=room-check&name=%E8%83%96%E8%83%96&bear=bear-02');
+  const welcomeWatcher = await indoorWatcher.next(m => m.type === 'welcome');
+  assert.equal(welcomeWatcher.players[0].room, 'bakery');
+  await indoorJoiner.close();
+  await indoorWatcher.close();
+
+  // 12. Invalid sync data (unknown weather, bad minutes, prototype keys, unknown rooms) safely ignored
+  const invA = await connectClient(port, 'island=invalid-sync&name=%E5%B0%8F%E6%BF%A4&bear=bear-01&room=unknown-dungeon');
+  const welcomeInvA = await invA.next(m => m.type === 'welcome');
+  assert.equal(welcomeInvA.world, null);
+
+  const invB = await connectClient(port, 'island=invalid-sync&name=%E8%83%96%E8%83%96&bear=bear-02');
+  const welcomeInvB = await invB.next(m => m.type === 'welcome');
+  assert.equal(welcomeInvB.players[0].room, 'island', 'Unknown query room must fall back to island');
+
+  // Completely invalid world payloads must not broadcast or corrupt channel world
+  invA.send({ type: 'world', weather: 'typhoon', minutes: 'not-a-number' });
+  invA.send({ type: 'world', weather: 'constructor', minutes: null });
+  invA.send({ type: 'world', weather: '__proto__', minutes: Infinity });
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(invB.drain().filter(m => m.type === 'world').length, 0, 'Invalid world sync must be ignored without broadcast');
+
+  // Partial valid payload ignores invalid weather while accepting finite minutes
+  invA.send({ type: 'world', weather: 'typhoon', minutes: 600 });
+  const partialWorld = await invB.next(m => m.type === 'world');
+  assert.equal(partialWorld.weather, undefined);
+  assert.equal(partialWorld.minutes, 600);
+
+  // Unknown room updates in state must be ignored without overwriting valid room
+  invA.send({ type: 'state', room: 'cafe', x: 300, y: 210 });
+  const cafeState = await invB.next(m => m.type === 'state' && m.id === welcomeInvA.id);
+  assert.equal(cafeState.room, 'cafe');
+
+  for (const badRoom of ['nonexistent-room', '../../etc/passwd', '', null, '   ']) {
+    invA.send({ type: 'state', room: badRoom, x: 310, y: 220 });
+    const afterBadRoom = await invB.next(m => m.type === 'state' && m.id === welcomeInvA.id);
+    assert.equal(afterBadRoom.room, 'cafe', `Unknown room ${String(badRoom)} must not overwrite valid room`);
+  }
+
+  // Client applyWorldSync helper safety checks
+  const clientState = { weather: 'sunny', minutes: 495 };
+  assert.deepEqual(applyWorldSync(clientState, null), { changed: false, weatherChanged: false, minutesChanged: false });
+  assert.deepEqual(applyWorldSync(clientState, { weather: 'typhoon', minutes: Number.NaN }), { changed: false, weatherChanged: false, minutesChanged: false });
+  assert.deepEqual(applyWorldSync(clientState, { weather: 'constructor', minutes: Infinity }), { changed: false, weatherChanged: false, minutesChanged: false });
+  assert.deepEqual(applyWorldSync(clientState, { weather: 'toString', minutes: '900' }), { changed: false, weatherChanged: false, minutesChanged: false });
+  assert.equal(clientState.weather, 'sunny');
+  assert.equal(clientState.minutes, 495);
+  assert.deepEqual(applyWorldSync(clientState, { weather: 'cloudy', minutes: 900 }), { changed: true, weatherChanged: true, minutesChanged: true });
+  assert.equal(clientState.weather, 'cloudy');
+  assert.equal(clientState.minutes, 900);
+
+  // 13. Regression guard: src/main.js onWorldSync uses applyWorldSync and calls syncResidentVisibility()
+  const mainJs = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(mainJs, /onWorldSync\s*:\s*\(\s*world\s*,\s*isInitial\s*\)\s*=>\s*\{[\s\S]*?applyWorldSync\(\s*state\s*,\s*world\s*\)[\s\S]*?this\.syncResidentVisibility\(\)/, 'main.js onWorldSync must apply world sync and update resident visibility');
+
+  await invA.close();
+  await invB.close();
+  console.log('Multiplayer HTTP, WebSocket sync, channel isolation, chat, character locking, world sync, room sync, and invalid input tests passed.');
 } finally {
   server.close();
 }
