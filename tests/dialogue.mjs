@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import {
   weatherLines,
   pickWeatherLine,
+  pickLocationLine,
   residentDialogue,
+  residentActivityFor,
+  residentLocationFor,
   residentPairKey,
   canResidentInteract,
   isEncounterOnCooldown,
@@ -15,6 +18,8 @@ import { freshSave } from '../src/save.js';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
 const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/interactions.json', import.meta.url), 'utf8'));
+const locationDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/location-dialogues.json', import.meta.url), 'utf8'));
+const roomIds = JSON.parse(fs.readFileSync(new URL('../assets/interiors/rooms.json', import.meta.url), 'utf8'));
 const weathers = ['sunny', 'cloudy', 'rain'];
 
 assert.equal(residents.length, 5, 'Expected 5 bears in residents.json');
@@ -232,4 +237,80 @@ assert.equal(residentPairKey('bear-01', 'bear-01'), null);
 assert.equal(residentPairKey('__proto__', 'bear-01'), null);
 assert.equal(pickEncounterDialogue('bear-01', 'bear-01', cafeRainState), null);
 
-console.log('Weather dialogue variants, invalid-weather safety, priority ordering, and resident encounter tests passed!');
+// 6. Location-specific dialogue data integrity, selection, non-clobbering rotation, fallback safety, and [0] priority
+const majorRooms = ['island', 'cafe', 'bakery', 'grocer', 'beach', 'park', 'lighthouse', 'harbor', 'hall', 'hall-3f'];
+for (const bear of residents) {
+  for (const room of ['island', ...roomIds]) {
+    const entries = locationDialogues.bears?.[bear.id]?.[room];
+    assert.ok(Array.isArray(entries) && entries.length >= 1, `${bear.id} missing location dialogue for ${room}`);
+    assert.ok(entries.every(line => typeof line === 'string' && line.trim().length > 0), `${bear.id} ${room} has blank location dialogue`);
+  }
+
+  // Different major rooms produce distinct lines & appear in residentDialogue alongside activity + weather lines
+  const seenLocations = new Set();
+  for (const room of majorRooms) {
+    const state = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: 1, minutes: 800 };
+    const pickedLoc = pickLocationLine(bear.id, room, state);
+    assert.ok(typeof pickedLoc === 'string' && pickedLoc.trim().length > 0, `${bear.id} ${room} picked location line should be non-empty`);
+    seenLocations.add(pickedLoc);
+
+    const lines = residentDialogue(bear, state, { room });
+    assert.ok(lines.includes(pickedLoc), `${bear.id} in ${room} should include location line in dialogue`);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0), `${bear.id} in ${room} must not emit blank lines`);
+
+    const pickedWeather = pickWeatherLine(bear.id, state, 'day');
+    assert.ok(lines.includes(pickedWeather), `${bear.id} in ${room} should still include weather line`);
+    const act = residentActivityFor(bear.id, state);
+    if (act?.dialogue && act.source !== 'mayor') {
+      assert.ok(lines.includes(act.dialogue), `${bear.id} in ${room} should still include activity line`);
+    }
+  }
+  assert.equal(seenLocations.size, majorRooms.length, `${bear.id} should have distinct lines across major rooms`);
+
+  // Implicit room resolution (without options.room) uses residentLocationFor
+  const implicitState = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: 2, minutes: 800 };
+  const scheduledRoom = residentLocationFor(bear.id, implicitState);
+  const expectedImplicitLoc = pickLocationLine(bear.id, scheduledRoom, implicitState);
+  const implicitLines = residentDialogue(bear, implicitState);
+  assert.ok(implicitLines.includes(expectedImplicitLoc), `${bear.id} should include location line for scheduled room ${scheduledRoom}`);
+}
+
+// Multi-line rotation across days/time buckets for location lines
+const cafeVariants = new Set();
+for (let day = 1; day <= 4; day++) {
+  cafeVariants.add(pickLocationLine('bear-01', 'cafe', { ...freshSave(), day, minutes: 495 }));
+}
+assert.ok(cafeVariants.size >= 2, 'Should rotate across multiple location lines in cafe');
+
+// Missing or invalid rooms / malformed location dialogue data fall back safely without blank lines
+for (const badRoom of [undefined, null, '', 'unknown-room', '__proto__', 'constructor']) {
+  for (const bear of residents) {
+    assert.equal(pickLocationLine(bear.id, badRoom, freshSave()), null);
+    const lines = residentDialogue(bear, { ...freshSave(), player: 'bear-05', weather: 'sunny', minutes: 720 }, { room: badRoom });
+    assert.ok(Array.isArray(lines) && lines.length >= 2, `Fallback dialogue must remain valid for bad room ${String(badRoom)}`);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  }
+}
+for (const brokenLoc of [null, {}, { bears: null }, { bears: { 'bear-01': {} } }, { bears: { 'bear-01': { cafe: ['', '   ', null] } } }]) {
+  assert.doesNotThrow(() => {
+    assert.equal(pickLocationLine('bear-01', 'cafe', freshSave(), brokenLoc), null);
+    const lines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-04', weather: 'rain', minutes: 800 }, { room: 'cafe', locationDialogues: brokenLoc });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  });
+}
+
+// Election / Mayor [0] priority remains intact when location dialogue is present
+const mayorCafeLines = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: 'sunny', minutes: 800 }, { room: 'cafe' });
+assert.match(mayorCafeLines[0], /第一屆小熊島市長胖胖/);
+assert.ok(mayorCafeLines.includes(pickLocationLine('bear-02', 'cafe', { ...freshSave(), minutes: 800 })));
+
+const electedBeachLines = residentDialogue(xiaotao, electedState, { room: 'beach' });
+assert.match(electedBeachLines[0], /第 2 屆小熊島長 小濤/);
+assert.ok(electedBeachLines.includes(pickLocationLine('bear-01', 'beach', electedState)));
+
+const campaignLighthouseLines = residentDialogue(xiaotao, campaignState, { room: 'lighthouse' });
+assert.match(campaignLighthouseLines[0], /政見差異/);
+assert.ok(campaignLighthouseLines.includes(pickLocationLine('bear-01', 'lighthouse', campaignState)));
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, and resident encounter tests passed!');

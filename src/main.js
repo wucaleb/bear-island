@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer } from './multiplayer.js?v=67';
 
@@ -27,15 +27,18 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
-    data('assets/characters/interactions.json').catch(() => null), data('assets/plants/canopies.json'),
+    data('assets/characters/interactions.json').catch(() => null),
+    data('assets/characters/location-dialogues.json').catch(() => null),
+    data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'), data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
   setResidentSchedules(schedules);
   setResidentInteractions(interactions);
+  setResidentLocationDialogues(locationDialogues);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -4062,7 +4065,7 @@ async function start() {
           const face = faceAlong(this.position.x - sprite.x,this.position.y * this.floorScale - sprite.y,'down');
           sprite.setFrame(profile.idle[face]);
         }
-        const lines = residentDialogue(data,state);
+        const lines = residentDialogue(data, state, { room: this.current?.id });
         const todayEv = dailyEventForDay(state.day ?? 1, state);
         const canStroll = todayEv.id === 'stroll-invite' && !todayEv.resolved && todayEv.hostId === data.id;
         let giftExtra = null;
