@@ -1,5 +1,5 @@
-import { walkable, clearSegment, findPath } from './collision.mjs?v=82';
-import { moveOnFoot, faceAlong, gaitFrame, seatMotion } from './movement.mjs?v=032';
+import { walkable, findPath } from './collision.mjs?v=82';
+import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute } from './movement.mjs?v=032';
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=54';
 import { environment } from './environment.js?v=85';
@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, setCampaignData, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, setCampaignData, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -180,6 +180,13 @@ async function start() {
       this.talkingResident = null;
       this.activeEncounters = [];
       this.residentEncounterCooldowns = new Map();
+      this.residentSync = createResidentSyncManager({ offSceneIntervalMinutes: 10 });
+      this.residentPoseContext = {
+        map,
+        getWorld: roomId => (roomId === 'island' ? map : roomById.get(roomId)),
+        topLevelRoomFor,
+        isWalkable: walkable
+      };
       this.stepProgress = 0;
       this.marathon = null;
       this.walkTarget = null;
@@ -531,7 +538,7 @@ async function start() {
       this.ui.notify('現在由你操控' + bear.name + '。');
     }
 
-    syncResidentVisibility() {
+    syncResidentVisibility(force = true) {
       if (!this.current) return;
       const selected = bears.find(bear => bear.id === state.player) ?? null;
       const remoteOnIsland = new Set();
@@ -543,8 +550,17 @@ async function start() {
       const curId = this.current.id ?? 'island';
       if (this.current === map) {
         if (!this.walkers?.length) return;
+        const syncResult = this.residentSync?.sync(state, 'island', residents, this.residentPoseContext, {
+          force,
+          isActiveInScene: (bearId, prev) => {
+            const w = this.walkers?.find(item => item.data.id === bearId);
+            return Boolean(w?.sprite?.visible || w?.enteringRoom || w?.targetRoom === 'island' || prev?.room === 'island');
+          }
+        });
+        const updatedSet = syncResult ? new Set(syncResult.updated) : null;
         for (const resident of this.walkers) {
-          const act = residentActivityFor(resident.data.id, state);
+          const pose = syncResult?.poses.get(resident.data.id);
+          const act = pose?.act ?? residentActivityFor(resident.data.id, state);
           const nextKey = act.room + ':' + act.period + ':' + act.source;
           const hiddenByRole = resident.data.id === selected?.id
             || resident.data.id === this.companion?.bear?.id
@@ -552,16 +568,22 @@ async function start() {
           if (hiddenByRole) {
             this.cancelResidentEncounter(resident);
             resident.enteringRoom = null;
-            resident.route = [];
+            clearWalkerRoute(resident);
             resident.targetRoom = act.room;
             resident.slotKey = nextKey;
             resident.sprite.setVisible(false);
             resident.shadow?.setVisible(false);
             continue;
           }
+          if (updatedSet && !updatedSet.has(resident.data.id) && resident.slotKey === nextKey && resident.targetRoom === act.room) {
+            const visible = act.room === 'island' || Boolean(resident.enteringRoom);
+            resident.sprite.setVisible(visible);
+            resident.shadow?.setVisible(visible);
+            continue;
+          }
           if (resident.slotKey !== nextKey || resident.targetRoom !== act.room) {
             this.cancelResidentEncounter(resident);
-            const nextPatrol = act.room === 'island' && act.points?.length ? act.points : resident.data.activity;
+            const nextPatrol = pose?.patrol ?? (act.room === 'island' && act.points?.length ? act.points : resident.data.activity);
             if (act.room === 'island') {
               if (resident.targetRoom !== 'island' && !resident.sprite.visible) {
                 const prevDoor = topLevelRoomFor(resident.targetRoom)?.outdoor;
@@ -570,24 +592,32 @@ async function start() {
                   resident.pos.y = prevDoor[1];
                 }
               }
+              const targetIdx = pose?.patrolIndex ?? 0;
+              const targetPt = pose?.point ?? nextPatrol[targetIdx] ?? nextPatrol[0];
               resident.patrol = nextPatrol;
-              resident.patrolIndex = 0;
+              resident.patrolIndex = targetIdx;
               resident.enteringRoom = null;
-              resident.route = findPath(map, [resident.pos.x, resident.pos.y], nextPatrol[0]);
+              planWalkerRoute(resident, map, targetPt, { floorScale: this.floorScale });
               resident.sprite.setPosition(resident.pos.x, resident.pos.y).setDepth(resident.pos.y).setVisible(true);
               resident.shadow?.setPosition(resident.pos.x, resident.pos.y).setDepth(resident.pos.y - 0.1).setVisible(true);
             } else {
-              const destDoor = topLevelRoomFor(act.room)?.outdoor;
+              const destDoor = pose?.doorPoint ?? topLevelRoomFor(act.room)?.outdoor;
               if (resident.sprite.visible && destDoor && walkable(map, ...destDoor)) {
                 resident.enteringRoom = act.room;
-                resident.route = findPath(map, [resident.pos.x, resident.pos.y], destDoor);
+                const planned = planWalkerRoute(resident, map, destDoor, { floorScale: this.floorScale });
+                if (planned.arrived) {
+                  resident.enteringRoom = null;
+                  clearWalkerRoute(resident);
+                  resident.sprite.setVisible(false);
+                  resident.shadow?.setVisible(false);
+                }
               } else {
                 if (destDoor && walkable(map, ...destDoor)) {
                   resident.pos.x = destDoor[0];
                   resident.pos.y = destDoor[1];
                 }
                 resident.enteringRoom = null;
-                resident.route = [];
+                clearWalkerRoute(resident);
                 resident.sprite.setVisible(false);
                 resident.shadow?.setVisible(false);
               }
@@ -604,13 +634,19 @@ async function start() {
       }
 
       if (!this.walkers) this.walkers = [];
+      const syncResult = this.residentSync?.sync(state, curId, residents, this.residentPoseContext, {
+        force,
+        isActiveInScene: (bearId, prev) => Boolean(this.walkers?.some(w => w.data.id === bearId) || prev?.room === curId)
+      });
       for (const r of residents) {
-        const act = residentActivityFor(r.id, state);
+        const pose = syncResult?.poses.get(r.id);
+        const act = pose?.act ?? residentActivityFor(r.id, state);
         const wantHere = act.room === curId
           && r.id !== selected?.id
           && r.id !== this.companion?.bear?.id;
         const existing = this.walkers.find(w => w.data.id === r.id);
-        const visit = wantHere ? indoorVisitForBear(r.id, state) : null;
+        if (!wantHere && !existing) continue;
+        const visit = wantHere ? (pose?.visit ?? indoorVisitForBear(r.id, state)) : null;
         const nextKey = wantHere && visit ? this.residentSlotKey(act, visit) : '';
         if (wantHere && !existing) {
           if (visit?.room === curId) {
@@ -644,9 +680,9 @@ async function start() {
               existing.seatState.phase = 'rise';
             } else if (existing.sleepState) {
               this.clearResidentSleep(existing);
-              existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+              planWalkerRoute(existing, this.current, exitPt, { floorScale: this.floorScale });
             } else if (!existing.seatState) {
-              existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+              planWalkerRoute(existing, this.current, exitPt, { floorScale: this.floorScale });
             }
           }
         }
@@ -1085,11 +1121,14 @@ async function start() {
         this.canopySprites = canopies.map(([x,y,r],i) =>
           this.add.image(x,y,'canopy-' + i).setDisplaySize(r*2,r*2).setDepth(y+r));
         this.world.push(...this.canopySprites);
+        const syncResult = this.residentSync?.sync(state, 'island', residents, this.residentPoseContext, { force: true });
         this.walkers = residents.map(r => {
-          const act = residentActivityFor(r.id, state);
-          const patrol = act.room === 'island' && act.points?.length ? act.points : r.activity;
-          const doorPt = act.room !== 'island' ? topLevelRoomFor(act.room)?.outdoor : null;
-          const rawStart = act.room === 'island' ? patrol[0] : (doorPt ?? patrol[0]);
+          const pose = syncResult?.poses.get(r.id) ?? deriveResidentPose(r, state, this.residentPoseContext);
+          const act = pose.act;
+          const patrol = pose.patrol ?? (act.room === 'island' && act.points?.length ? act.points : r.activity);
+          const patrolIndex = act.room === 'island' ? pose.patrolIndex : 0;
+          const doorPt = pose.doorPoint ?? (act.room !== 'island' ? topLevelRoomFor(act.room)?.outdoor : null);
+          const rawStart = act.room === 'island' ? pose.point : (doorPt ?? patrol[0]);
           const start = walkable(map, ...rawStart) ? rawStart : patrol[0];
           const profile = characters.get(r.sprite);
           const wScale = profile.sizeScale ?? 1;
@@ -1109,9 +1148,10 @@ async function start() {
             walkDistance: 0,
             stall: 0,
             patrol,
-            patrolIndex: 0,
+            patrolIndex,
             pauseUntil: 0,
             route: [],
+            routeGoal: null,
             targetRoom: act.room,
             enteringRoom: null,
             leaving: false,
@@ -1165,8 +1205,12 @@ async function start() {
           }
         }
         // Spawn indoor/sub-area resident bears visiting this room (including current elected mayor in hall-3f)
+        const syncResult = this.residentSync?.sync(state, destination.id, residents, this.residentPoseContext, { force: true });
         this.walkers = residents
-          .map(r => ({ r, act: residentActivityFor(r.id, state), visit: indoorVisitForBear(r.id, state) }))
+          .map(r => {
+            const pose = syncResult?.poses.get(r.id);
+            return { r, act: pose?.act ?? residentActivityFor(r.id, state), visit: pose?.visit ?? indoorVisitForBear(r.id, state) };
+          })
           .filter(({ r, visit }) => r.id !== state.player && visit?.room === destination.id)
           .map(({ r, act, visit }) => this.spawnRoomWalker(r, visit, false, this.residentSlotKey(act, visit)));
         this.refreshInteractions();
@@ -1268,7 +1312,7 @@ async function start() {
       if (!walker) return;
       this.cancelResidentEncounter(walker);
       walker.leaving = false;
-      walker.route = [];
+      clearWalkerRoute(walker);
       walker.patrol = null;
       walker.seatState = null;
       walker.sleepState = null;
@@ -1427,12 +1471,12 @@ async function start() {
         if (!atDoor || Math.hypot(targetPt[0] - curPt[0], (targetPt[1] - curPt[1]) * this.floorScale) <= 6) {
           walker.pos.x = targetPt[0];
           walker.pos.y = targetPt[1];
-          walker.route = [];
+          clearWalkerRoute(walker);
           walker.facing = 'up';
           walker.sleepState = bedItem ? { item: bedItem, targetPoint: targetPt, phase: 'sleeping', elapsed: 1, zzzTimer: Math.random() * 1.2 } : null;
           if (walker.sleepState) this.renderResidentSleep(walker, 0);
         } else {
-          walker.route = findPath(destination, curPt, targetPt);
+          planWalkerRoute(walker, destination, targetPt, { floorScale: this.floorScale });
           walker.sleepState = bedItem ? { item: bedItem, targetPoint: targetPt, phase: 'approach', elapsed: 0, zzzTimer: 0 } : null;
         }
         return;
@@ -1447,7 +1491,7 @@ async function start() {
           if (!atDoor || Math.hypot(slot.point[0] - curPt[0], (slot.point[1] - curPt[1]) * this.floorScale) <= 6) {
             walker.pos.x = slot.point[0];
             walker.pos.y = slot.point[1];
-            walker.route = [];
+            clearWalkerRoute(walker);
             walker.facing = slot.seatFacing ?? visit.facing ?? 'down';
             walker.seatState = { slot, phase: 'seated', progress: 1, turnTime: 0 };
             this.positionSeatedPose(
@@ -1457,7 +1501,7 @@ async function start() {
             walker.sprite.setVisible(false);
             walker.shadow?.setVisible(false);
           } else {
-            walker.route = findPath(destination, curPt, slot.point);
+            planWalkerRoute(walker, destination, slot.point, { floorScale: this.floorScale });
             walker.seatState = { slot, phase: 'approach', progress: 0, turnTime: 0 };
           }
           return;
@@ -1471,9 +1515,11 @@ async function start() {
       walker.patrol = pts;
       walker.patrolIndex = startIndex;
       walker.pauseUntil = atDoor ? 0 : performance.now() + 1400;
-      walker.route = atDoor && Math.hypot(targetPt[0] - curPt[0], (targetPt[1] - curPt[1]) * this.floorScale) > 6
-        ? findPath(destination, curPt, targetPt)
-        : [];
+      if (atDoor && Math.hypot(targetPt[0] - curPt[0], (targetPt[1] - curPt[1]) * this.floorScale) > 6) {
+        planWalkerRoute(walker, destination, targetPt, { floorScale: this.floorScale });
+      } else {
+        clearWalkerRoute(walker);
+      }
     }
 
     transitionRoomWalker(walker, visit, nextKey) {
@@ -1492,6 +1538,10 @@ async function start() {
         if (sameSeat) return;
         if (walker.seatState.phase !== 'rise') walker.seatState.phase = 'rise';
         return;
+      }
+      if (walker.sleepState && visit.idleType === 'sleep') {
+        const bedItem = this.resolveResidentBed(visit);
+        if (bedItem && walker.sleepState.item === bedItem) return;
       }
       this.applyRoomWalkerVisit(walker, visit, true);
     }
@@ -1546,6 +1596,7 @@ async function start() {
           patrolTargetIndex: null,
           pauseUntil: 0,
           route: [],
+          routeGoal: null,
           seatState: null,
           sleepState: null,
           targetRoom: destination.id,
@@ -1585,6 +1636,7 @@ async function start() {
         patrolTargetIndex: null,
         pauseUntil: 0,
         route: [],
+        routeGoal: null,
         seatState: null,
         sleepState: null,
         targetRoom: destination.id,
@@ -4344,7 +4396,7 @@ async function start() {
                   const alt = this.resolveResidentSeatSlot(indoorVisit, walker.data.id);
                   if (alt) {
                     seat.slot = alt;
-                    walker.route = findPath(this.current, [pos.x, pos.y], alt.point);
+                    planWalkerRoute(walker, this.current, alt.point, { floorScale: this.floorScale });
                   } else {
                     walker.seatState = null;
                     walker.facing = indoorVisit?.facing ?? 'down';
@@ -4362,7 +4414,7 @@ async function start() {
               walker.stall = (walker.stall ?? 0) + dt;
               if (walker.stall > 0.6) {
                 walker.stall = 0;
-                walker.route = [];
+                clearWalkerRoute(walker);
                 vel.x = vel.y = 0;
                 seat.phase = 'turn';
                 seat.turnTime = 0.14;
@@ -4404,7 +4456,7 @@ async function start() {
             shadow?.setVisible(true);
             const exitPt = this.current.exit ?? this.current.spawn;
             if (walker.leaving && exitPt) {
-              walker.route = findPath(this.current, [pos.x, pos.y], exitPt);
+              planWalkerRoute(walker, this.current, exitPt, { floorScale: this.floorScale });
             } else if (indoorVisit) {
               this.applyRoomWalkerVisit(walker, indoorVisit, true);
             }
@@ -4437,7 +4489,7 @@ async function start() {
               walker.stall = (walker.stall ?? 0) + dt;
               if (walker.stall > 0.6) {
                 walker.stall = 0;
-                walker.route = [];
+                clearWalkerRoute(walker);
                 vel.x = vel.y = 0;
                 walker.facing = 'up';
                 sleep.phase = 'rest';
@@ -4463,6 +4515,7 @@ async function start() {
           if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
             walker.route.shift();
             if (!walker.route.length) {
+              walker.routeGoal = null;
               if (walker.enteringRoom || walker.leaving) {
                 walker.enteringRoom = null;
                 walker.leaving = false;
@@ -4483,9 +4536,9 @@ async function start() {
           if (Math.hypot(dest[0] - pos.x, (dest[1] - pos.y) * this.floorScale) < 6) {
             walker.patrolIndex = nextIdx;
             walker.pauseUntil = time + pauseSeconds * 1000;
-          } else if (!clearSegment(this.current, [pos.x, pos.y], dest)) {
+          } else {
             walker.patrolTargetIndex = nextIdx;
-            walker.route = findPath(this.current, [pos.x, pos.y], dest);
+            planWalkerRoute(walker, this.current, dest, { floorScale: this.floorScale });
           }
         }
         const target = walker.route?.[0]
@@ -4499,8 +4552,7 @@ async function start() {
             walker.stall = (walker.stall ?? 0) + dt;
             if (walker.stall > 0.6) {
               walker.stall = 0;
-              walker.route = [];
-              walker.patrolTargetIndex = null;
+              clearWalkerRoute(walker);
               vel.x = 0;
               vel.y = 0;
               if (walker.enteringRoom || walker.leaving) {
@@ -4743,7 +4795,7 @@ async function start() {
       const wholeMinute = Math.floor(state.minutes);
       if (wholeMinute !== this._lastResidentMinute) {
         this._lastResidentMinute = wholeMinute;
-        this.syncResidentVisibility();
+        this.syncResidentVisibility(false);
       }
       const camera = this.cameras.main;
       if (this.inputState.follow) {

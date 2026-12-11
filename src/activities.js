@@ -2183,3 +2183,210 @@ export function pickWalkChallengeCongrats(state = {}, options = {}) {
     atmosphereLine: weatherNote + ' ' + periodNote
   };
 }
+
+const DEFAULT_SCHEDULE_BOUNDARIES = [330, 480, 720, 1020, 1200];
+
+function collectScheduleBoundaries(schedules) {
+  const set = new Set(DEFAULT_SCHEDULE_BOUNDARIES);
+  const root = schedules?.bears && typeof schedules.bears === 'object' ? schedules.bears : schedules;
+  if (root && typeof root === 'object') {
+    for (const entry of Object.values(root)) {
+      if (!Array.isArray(entry?.slots)) continue;
+      for (const slot of entry.slots) {
+        if (Number.isInteger(slot?.start)) set.add(normalizeScheduleMinutes(slot.start));
+        if (Number.isInteger(slot?.end)) set.add(normalizeScheduleMinutes(slot.end));
+      }
+    }
+  }
+  return [...set];
+}
+
+function resolveSeatSlotPoint(world, visit) {
+  const interactions = world?.interactions ?? [];
+  const item = (visit?.seatName
+    ? interactions.find(it => it.kind === 'rest' && it.name === visit.seatName && (it.seat || it.seats?.length))
+    : null)
+    ?? interactions.find(it => it.kind === 'rest' && (it.seat || it.seats?.length));
+  if (!item) return null;
+  const slots = item.seats?.length ? item.seats : (item.seat ? [{ point: item.point, seat: item.seat }] : []);
+  const chosen = slots[visit?.seatSlot ?? 0] ?? slots[0];
+  return chosen?.point ?? item.point ?? null;
+}
+
+function resolveBedPoint(world, visit) {
+  const interactions = world?.interactions ?? [];
+  const item = (visit?.bedName
+    ? interactions.find(it => it.kind === 'sleep' && it.bed && it.name === visit.bedName)
+    : null)
+    ?? interactions.find(it => it.kind === 'sleep' && it.bed);
+  return item?.point ?? null;
+}
+
+/**
+ * Derive the deterministic room, idle mode, and walkable spawn/target point for a resident at state.minutes.
+ */
+export function deriveResidentPose(resident, state, context = {}) {
+  const bearId = typeof resident === 'string' ? resident : resident?.id;
+  const act = residentActivityFor(bearId, state, context.schedules);
+  const room = act.room;
+  const visit = room !== 'island' ? indoorVisitForBear(bearId, state, context.schedules) : null;
+  const world = context.getWorld
+    ? context.getWorld(room)
+    : (room === 'island'
+      ? context.map
+      : (context.rooms instanceof Map ? context.rooms.get(room) : context.rooms?.[room]));
+  const isWalkable = typeof context.isWalkable === 'function' ? context.isWalkable : null;
+  const doorPoint = room !== 'island' && typeof context.topLevelRoomFor === 'function'
+    ? (context.topLevelRoomFor(room)?.outdoor ?? null)
+    : null;
+
+  let patrol = null;
+  let patrolIndex = 0;
+  let rawPoint = null;
+
+  if (room === 'island') {
+    const fallbackActivity = Array.isArray(resident?.activity) && resident.activity.length ? resident.activity : null;
+    patrol = act.points?.length ? act.points : fallbackActivity;
+    patrolIndex = Number.isInteger(act.phaseIndex) && patrol?.length
+      ? ((act.phaseIndex % patrol.length) + patrol.length) % patrol.length
+      : 0;
+    rawPoint = patrol?.[patrolIndex] ?? act.point ?? world?.spawn ?? [450, 300];
+  } else if (visit?.seated) {
+    rawPoint = visit.point ?? MAYOR_SEAT.point;
+  } else if (visit?.idleType === 'sleep') {
+    const bedPt = resolveBedPoint(world, visit);
+    rawPoint = (bedPt && (!world || !isWalkable || isWalkable(world, bedPt[0], bedPt[1])))
+      ? bedPt
+      : (visit.point ?? world?.spawn ?? [450, 239]);
+  } else if (visit?.idleType === 'sit') {
+    rawPoint = resolveSeatSlotPoint(world, visit) ?? visit.point ?? world?.spawn ?? [450, 239];
+  } else {
+    patrol = visit?.points?.length ? visit.points : (visit?.point ? [visit.point] : null);
+    patrolIndex = Number.isInteger(visit?.phaseIndex) && patrol?.length
+      ? ((visit.phaseIndex % patrol.length) + patrol.length) % patrol.length
+      : 0;
+    rawPoint = patrol?.[patrolIndex] ?? visit?.point ?? world?.spawn ?? [450, 239];
+  }
+
+  let safePoint = rawPoint;
+  if (!visit?.seated && world && isWalkable && Array.isArray(rawPoint) && !isWalkable(world, rawPoint[0], rawPoint[1])) {
+    const walkablePatrolPt = patrol?.find(pt => isWalkable(world, pt[0], pt[1]));
+    if (walkablePatrolPt) safePoint = walkablePatrolPt;
+    else if (Array.isArray(world.spawn) && isWalkable(world, world.spawn[0], world.spawn[1])) safePoint = world.spawn;
+  }
+
+  const idleType = visit?.idleType ?? act.idleType ?? 'walk';
+  const slotKey = `${act.room}:${act.period}:${act.source}:${idleType}:${visit?.seatName ?? ''}:${visit?.seatSlot ?? 0}:${visit?.bedName ?? ''}`;
+
+  return {
+    bearId,
+    room,
+    period: act.period,
+    source: act.source,
+    idleType,
+    facing: visit?.facing ?? act.facing ?? 'down',
+    seated: Boolean(visit?.seated),
+    point: [safePoint[0], safePoint[1]],
+    patrol,
+    patrolIndex,
+    doorPoint: doorPoint ? [doorPoint[0], doorPoint[1]] : null,
+    visit,
+    act,
+    slotKey
+  };
+}
+
+/**
+ * Manage resident sync updates: throttle non-current-scene residents and sync immediately on scene switch.
+ */
+export function createResidentSyncManager(options = {}) {
+  const offSceneIntervalMinutes = Number.isFinite(options.offSceneIntervalMinutes) && options.offSceneIntervalMinutes > 0
+    ? options.offSceneIntervalMinutes
+    : 10;
+  const customBoundaries = Array.isArray(options.boundaries) && options.boundaries.length ? options.boundaries : null;
+  let lastSceneId = null;
+  const entries = new Map();
+  const stats = { totalChecks: 0, evaluated: 0, throttled: 0, sceneSwitches: 0 };
+
+  function crossedBoundary(prevMin, curMin, elapsed, boundaries) {
+    if (elapsed >= 1440) return true;
+    for (let i = 0; i < boundaries.length; i++) {
+      const b = boundaries[i];
+      if (curMin >= prevMin) {
+        if (b > prevMin && b <= curMin) return true;
+      } else if (b > prevMin || b <= curMin) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function sync(state, currentSceneId, residents, context = {}, syncOptions = {}) {
+    const minute = Math.floor(normalizeScheduleMinutes(state?.minutes));
+    const sceneChanged = lastSceneId !== null && lastSceneId !== currentSceneId;
+    if (sceneChanged) stats.sceneSwitches++;
+    const force = Boolean(syncOptions.force || lastSceneId === null || sceneChanged);
+    lastSceneId = currentSceneId;
+
+    const schedules = context.schedules !== undefined ? context.schedules : getResidentSchedules();
+    const boundaries = customBoundaries ?? collectScheduleBoundaries(schedules);
+    const contextKey = `${state?.weather ?? 'sunny'}|${currentMayorId(state)}|${state?.player ?? ''}|${state?.day ?? 1}`;
+    const updated = [];
+    const skipped = [];
+    const poses = new Map();
+
+    for (const resident of residents ?? []) {
+      const bearId = typeof resident === 'string' ? resident : resident?.id;
+      if (!bearId) continue;
+      stats.totalChecks++;
+      const prev = entries.get(bearId);
+      const isActiveInScene = typeof syncOptions.isActiveInScene === 'function'
+        ? Boolean(syncOptions.isActiveInScene(bearId, prev))
+        : (prev?.room === currentSceneId);
+
+      let shouldUpdate = force || !prev || prev.contextKey !== contextKey || isActiveInScene;
+      if (!shouldUpdate) {
+        const elapsed = minute >= prev.lastMinute
+          ? (minute - prev.lastMinute)
+          : (1440 - prev.lastMinute + minute);
+        if (elapsed > 720 || elapsed >= offSceneIntervalMinutes || crossedBoundary(prev.lastMinute, minute, elapsed, boundaries)) {
+          shouldUpdate = true;
+        }
+      }
+
+      if (shouldUpdate) {
+        const pose = deriveResidentPose(resident, state, context);
+        entries.set(bearId, { pose, lastMinute: minute, contextKey, room: pose.room });
+        stats.evaluated++;
+        updated.push(bearId);
+        poses.set(bearId, pose);
+      } else {
+        stats.throttled++;
+        skipped.push(bearId);
+        poses.set(bearId, prev.pose);
+      }
+    }
+
+    return { force, sceneChanged, minute, updated, skipped, poses };
+  }
+
+  return {
+    sync,
+    getPose(bearId) {
+      return entries.get(bearId)?.pose ?? null;
+    },
+    getStats() {
+      return { ...stats };
+    },
+    resetStats() {
+      stats.totalChecks = 0;
+      stats.evaluated = 0;
+      stats.throttled = 0;
+      stats.sceneSwitches = 0;
+    },
+    clear() {
+      entries.clear();
+      lastSceneId = null;
+    }
+  };
+}

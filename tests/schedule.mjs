@@ -10,7 +10,9 @@ import {
   matchScheduleSlot,
   normalizeScheduleMinutes,
   currentMayorId,
-  BEAR_HOMES
+  BEAR_HOMES,
+  deriveResidentPose,
+  createResidentSyncManager
 } from '../src/activities.js';
 import { walkable, clearSegment, findPath } from '../src/collision.mjs';
 import { freshSave } from '../src/save.js';
@@ -347,4 +349,79 @@ assert.equal(fallbackAct.idleType, 'walk');
 assert.deepEqual(fallbackAct.point, [280, 248]);
 assert.equal(fallbackAct.points, null);
 
-console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, and fallback safety tests passed!');
+// 8. Resident sync throttling & immediate scene-switch pose consistency
+const poseContext = {
+  map,
+  rooms,
+  getWorld: roomId => (roomId === 'island' ? map : rooms[roomId]),
+  topLevelRoomFor: roomId => {
+    let cur = rooms[roomId];
+    while (cur?.parent && rooms[cur.parent]) cur = rooms[cur.parent];
+    return cur ?? null;
+  },
+  isWalkable: walkable
+};
+
+// Every derived pose across key periods & weather is walkable (or seated mayor with walkable talkPoint)
+for (const weather of ['sunny', 'rain']) {
+  for (const minutes of [180, 495, 800, 1080, 1260]) {
+    const st = { ...nonMayorState(minutes, weather), player: 'bear-05' };
+    for (const bear of residents) {
+      const pose = deriveResidentPose(bear, st, poseContext);
+      const world = poseContext.getWorld(pose.room);
+      assert.ok(world, `Missing world for ${pose.room}`);
+      if (pose.seated) {
+        assert.equal(pose.room, 'hall-3f');
+        assert.equal(walkable(world, ...pose.visit.talkPoint), true);
+      } else {
+        assert.equal(walkable(world, ...pose.point), true, `${bear.id} derived pose not walkable in ${pose.room} at ${minutes}`);
+      }
+    }
+  }
+}
+
+// Simulate staying in 'bakery' across minutes 340..470: off-scene bears are throttled,
+// then switching scenes immediately produces exact unthrottled poses for any given minute.
+const syncMgr = createResidentSyncManager({ offSceneIntervalMinutes: 10 });
+const simState = { ...nonMayorState(340, 'sunny'), player: 'bear-05' };
+syncMgr.sync(simState, 'bakery', residents, poseContext, { force: true });
+for (let m = 341; m <= 470; m++) {
+  simState.minutes = m;
+  syncMgr.sync(simState, 'bakery', residents, poseContext, { force: false });
+}
+const bakeryStats = syncMgr.getStats();
+assert.ok(bakeryStats.throttled > bakeryStats.evaluated, `Expected off-scene throttling (${JSON.stringify(bakeryStats)})`);
+
+// Check boundary trigger at 720 (when bear-02 is mayor, bear-01 enters 'park' at 720)
+const parkSimState = { ...mayorPangpangState(715), player: 'bear-05' };
+syncMgr.sync(parkSimState, 'park', residents, poseContext, { force: true });
+for (let m = 716; m <= 720; m++) {
+  parkSimState.minutes = m;
+  const res = syncMgr.sync(parkSimState, 'park', residents, poseContext, { force: false });
+  if (m === 720) {
+    assert.ok(res.updated.includes('bear-01'), 'Schedule boundary at 720 must immediately sync bear-01 entering park');
+    assert.equal(res.poses.get('bear-01').room, 'park');
+  }
+}
+
+// Switch scenes at arbitrary mid-interval minutes and assert exact equality with unthrottled deriveResidentPose
+for (const [targetScene, checkMinute, weather] of [
+  ['island', 507, 'sunny'],
+  ['cafe', 753, 'sunny'],
+  ['home-4', 507, 'rain'],
+  ['home-2', 1234, 'sunny']
+]) {
+  const st = { ...nonMayorState(checkMinute, weather), player: 'bear-05' };
+  const switched = syncMgr.sync(st, targetScene, residents, poseContext, { force: false });
+  assert.equal(switched.force, true, `Switching to ${targetScene} must force immediate sync`);
+  for (const bear of residents) {
+    const expected = deriveResidentPose(bear, st, poseContext);
+    assert.deepEqual(switched.poses.get(bear.id), expected, `Synced pose for ${bear.id} in ${targetScene} at ${checkMinute} must match unthrottled`);
+    if (!expected.seated) {
+      const world = poseContext.getWorld(expected.room);
+      assert.equal(walkable(world, ...expected.point), true);
+    }
+  }
+}
+
+console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, throttling sync, and fallback safety tests passed!');
