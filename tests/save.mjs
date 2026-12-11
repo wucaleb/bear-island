@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {
-  freshSave,
-  readSave,
-  writeSave,
-  resolveSaveLocation,
-  sanitizeElectionSave,
-  sanitizeRunRecords,
-  sanitizeElectionHistory,
-  readAlbum,
-  saveAlbumPhoto,
-  deleteAlbumPhoto
-} from '../src/save.js';
+import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto } from '../src/save.js';
+import { pickMissingCollectionHint, dailyGoalsForDay } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -411,4 +401,70 @@ const legacyMultiRuns = readSave(memStore({
 assert.equal(legacyMultiRuns.marathonCount, 2);
 assert.equal(legacyMultiRuns.bestRun, 22.1);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, and album tests passed.');
+// 10. Collection record & collection-linked dailyGoals save compatibility
+const legacyCollectionStore = memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    player: 'bear-01',
+    day: 4,
+    treasures: ['pine-cone', 'pearl-shell'],
+    fishCaught: ['salt-sardine'],
+    dailyGoals: { day: 4, done: ['bake'], bonusClaimed: false }
+  })
+});
+const legacyCollectionLoaded = readSave(legacyCollectionStore);
+assert.deepEqual(legacyCollectionLoaded.treasures, ['pine-cone', 'pearl-shell']);
+assert.deepEqual(legacyCollectionLoaded.fishCaught, ['salt-sardine']);
+assert.deepEqual(legacyCollectionLoaded.dailyGoals, { day: 4, done: ['bake'], bonusClaimed: false });
+const hintFromLegacy = pickMissingCollectionHint(legacyCollectionLoaded, { day: 4 });
+assert.ok(hintFromLegacy && hintFromLegacy.id !== 'pine-cone' && hintFromLegacy.id !== 'pearl-shell' && hintFromLegacy.id !== 'salt-sardine');
+const goalsFromLegacy = dailyGoalsForDay(4, legacyCollectionLoaded);
+assert.equal(goalsFromLegacy.length, 3);
+
+// Round-trip & sanitization of dailyGoals.collectionGoal
+const collectionGoalSave = {
+  ...freshSave(),
+  day: 5,
+  treasures: ['pine-cone'],
+  fishCaught: ['salt-sardine'],
+  dailyGoals: {
+    day: 5,
+    done: ['collect-treasure'],
+    bonusClaimed: false,
+    collectionGoal: {
+      id: 'collect-treasure',
+      icon: '🧭',
+      label: '去「貝殼沙灘」一帶找找看未收藏的島嶼小物',
+      targetKind: 'treasure',
+      targetId: 'sea-glass',
+      targetRoom: 'beach',
+      hint: '貝殼沙灘一帶（清晨輪替）'
+    }
+  }
+};
+const colGoalStore = memStore();
+assert.equal(writeSave(collectionGoalSave, colGoalStore), true);
+const colGoalReloaded = readSave(colGoalStore);
+assert.deepEqual(colGoalReloaded.treasures, ['pine-cone']);
+assert.deepEqual(colGoalReloaded.fishCaught, ['salt-sardine']);
+assert.deepEqual(colGoalReloaded.dailyGoals, collectionGoalSave.dailyGoals);
+
+const badCollectionGoalLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 5,
+    treasures: ['pine-cone'],
+    fishCaught: ['sea-squid'],
+    dailyGoals: {
+      day: 5,
+      done: ['fish'],
+      bonusClaimed: false,
+      collectionGoal: { id: 'evil-goal', label: 'bad', targetKind: 'unknown' }
+    }
+  })
+}));
+assert.deepEqual(badCollectionGoalLoaded.treasures, ['pine-cone']);
+assert.deepEqual(badCollectionGoalLoaded.fishCaught, ['sea-squid']);
+assert.deepEqual(badCollectionGoalLoaded.dailyGoals, { day: 5, done: ['fish'], bonusClaimed: false });
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, and collection compatibility tests passed.');

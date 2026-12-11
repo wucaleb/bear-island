@@ -122,6 +122,24 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
   return record;
 }
 
+function sanitizeCollectionGoal(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.id !== 'collect-treasure' && raw.id !== 'collect-fish') return null;
+  if (typeof raw.label !== 'string' || !raw.label.trim()) return null;
+  const targetKind = raw.targetKind === 'fish' ? 'fish' : raw.targetKind === 'treasure' ? 'treasure' : null;
+  if (!targetKind) return null;
+  const out = {
+    id: raw.id,
+    icon: typeof raw.icon === 'string' && raw.icon ? raw.icon : (targetKind === 'fish' ? '🎣' : '🧭'),
+    label: raw.label.trim().slice(0, 120),
+    targetKind
+  };
+  if (typeof raw.targetId === 'string' && raw.targetId) out.targetId = raw.targetId;
+  if (typeof raw.targetRoom === 'string' && raw.targetRoom) out.targetRoom = raw.targetRoom;
+  if (typeof raw.hint === 'string' && raw.hint) out.hint = raw.hint.slice(0, 80);
+  return out;
+}
+
 export const freshSave = () => ({
   version: 1, room: 'island', x: null, y: null, player: null,
   discovered: [], minutes: 495, timeScale: 1, weather: 'sunny', tomorrowWeather: 'cloudy',
@@ -172,11 +190,15 @@ export function readSave(storage = globalThis.localStorage) {
     if (Number.isInteger(raw.bestBeachScore) && raw.bestBeachScore > 0) state.bestBeachScore = raw.bestBeachScore;
     if (Number.isInteger(raw.badges) && raw.badges >= 0) state.badges = raw.badges;
     if (raw.dailyGoals && typeof raw.dailyGoals === 'object') {
-      state.dailyGoals = {
+      const sanitizedGoals = {
         day: Number.isInteger(raw.dailyGoals.day) ? raw.dailyGoals.day : state.day,
         done: Array.isArray(raw.dailyGoals.done) ? [...new Set(raw.dailyGoals.done.filter(x => typeof x === 'string'))] : [],
         bonusClaimed: Boolean(raw.dailyGoals.bonusClaimed)
       };
+      const cg = sanitizeCollectionGoal(raw.dailyGoals.collectionGoal);
+      if (cg) sanitizedGoals.collectionGoal = cg;
+      else if (raw.dailyGoals.collectionGoal === null) sanitizedGoals.collectionGoal = null;
+      state.dailyGoals = sanitizedGoals;
     }
     if (Array.isArray(raw.fishCaught)) state.fishCaught = [...new Set(raw.fishCaught.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.bag)) state.bag = raw.bag.filter(x => typeof x === 'string').slice(0, 6);

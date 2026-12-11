@@ -30,7 +30,17 @@ import {
   recordWalkChallengeCompletion,
   walkChallengeStats,
   formatWalkChallengeStatus,
-  pickWalkChallengeCongrats
+  pickWalkChallengeCongrats,
+  TREASURES,
+  DAILY_GOAL_POOL,
+  dailyFindsForRoom,
+  countCollectedTreasures,
+  fishConditionHint,
+  fishMissingHint,
+  treasureMissingHint,
+  pickMissingCollectionHint,
+  pickDailyCollectionGoal,
+  dailyGoalsForDay
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -611,4 +621,117 @@ assert.match(ongoingXiaotaoLines[0], /政見差異/);
 assert.ok(ongoingXiaotaoLines.includes(pickPolicyFeedbackLine('bear-01', ongoingWithMayorState)));
 assert.ok(ongoingXiaotaoLines.includes(pickLocationLine('bear-01', 'park', ongoingWithMayorState)));
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, and mayor policy feedback tests passed!');
+// Missing collection hints & daily wish linkage
+// 1. All treasures across island/beach/park are reachable via dailyFindsForRoom across days
+const reachableTreasures = new Set();
+for (let d = 1; d <= 10; d++) {
+  for (const r of ['island', 'beach', 'park']) {
+    for (const item of dailyFindsForRoom(r, d, [])) reachableTreasures.add(item.id);
+  }
+}
+for (const t of TREASURES) {
+  assert.ok(reachableTreasures.has(t.id), `Treasure ${t.id} should be reachable across days`);
+  const th = treasureMissingHint(t);
+  assert.ok(typeof th === 'string' && th.includes(t.hint), `Treasure missing hint should include area ${t.hint}`);
+  assert.ok(!th.includes(String(t.point[0])) && !th.includes(String(t.point[1])), 'Treasure hint must not leak exact coordinates');
+}
+for (const fish of FISH_CATALOG) {
+  const cond = fishConditionHint(fish);
+  const fh = fishMissingHint(fish);
+  assert.ok(FISHING_WEATHERS.includes(cond.weather));
+  assert.ok(FISHING_PERIODS.includes(cond.period));
+  assert.ok(typeof fh === 'string' && fh.includes('碼頭'));
+}
+
+// 2. Missing hint selection is deterministic and avoids already-collected items & coordinate leaks
+const partialColState = {
+  ...freshSave(),
+  day: 2,
+  treasures: ['pearl-shell', 'pine-cone', 'strawberry-candy'],
+  fishCaught: ['salt-sardine']
+};
+const hintTreasureA = pickMissingCollectionHint(partialColState, { day: 2, kind: 'treasure' });
+const hintTreasureB = pickMissingCollectionHint(partialColState, { day: 2, kind: 'treasure' });
+assert.deepEqual(hintTreasureA, hintTreasureB, 'Missing treasure hint selection must be deterministic');
+assert.ok(hintTreasureA && !partialColState.treasures.includes(hintTreasureA.id));
+assert.equal(Object.hasOwn(hintTreasureA, 'point'), false);
+const pickedTreasureObj = TREASURES.find(t => t.id === hintTreasureA.id);
+assert.ok(!hintTreasureA.message.includes(String(pickedTreasureObj.point[0])));
+assert.ok(!hintTreasureA.message.includes(String(pickedTreasureObj.point[1])));
+
+const hintFishA = pickMissingCollectionHint(partialColState, { day: 2, kind: 'fish' });
+const hintFishB = pickMissingCollectionHint(partialColState, { day: 2, kind: 'fish' });
+assert.deepEqual(hintFishA, hintFishB, 'Missing fish hint selection must be deterministic');
+assert.ok(hintFishA && !partialColState.fishCaught.includes(hintFishA.id));
+
+// Corrupt/missing collection arrays safely fall back without throwing
+assert.doesNotThrow(() => {
+  const badHint = pickMissingCollectionHint({ treasures: null, fishCaught: [123, null], day: -5 });
+  assert.ok(badHint && (badHint.kind === 'treasure' || badHint.kind === 'fish'));
+  assert.equal(countCollectedTreasures(null), 0);
+  assert.equal(countCollectedTreasures(['pine-cone', 'pine-cone', 'legacy-unknown']), 1);
+});
+
+// 3. Daily wishes point to uncollected items when missing (with relaxed days still allowed)
+const goalDays1 = dailyGoalsForDay(1, { ...freshSave(), day: 1, treasures: ['pearl-shell'], fishCaught: [] });
+assert.equal(goalDays1.length, 3);
+const colGoal1 = goalDays1.find(g => g.id === 'collect-treasure' || g.id === 'collect-fish');
+assert.ok(colGoal1, 'Day 1 with missing collection items should include a collection-linked wish');
+assert.ok(!['pearl-shell'].includes(colGoal1.targetId));
+
+// Only fish missing -> points to missing fish
+const onlyFishMissingState = {
+  ...freshSave(),
+  day: 1,
+  treasures: TREASURES.map(t => t.id),
+  fishCaught: FISH_CATALOG.slice(0, -1).map(f => f.id)
+};
+const missingLastFish = FISH_CATALOG[FISH_CATALOG.length - 1].id;
+const fishOnlyGoal = pickDailyCollectionGoal(1, onlyFishMissingState);
+assert.equal(fishOnlyGoal?.id, 'collect-fish');
+assert.equal(fishOnlyGoal?.targetId, missingLastFish);
+assert.ok(dailyGoalsForDay(1, onlyFishMissingState).some(g => g.id === 'collect-fish' && g.targetId === missingLastFish));
+
+// Only treasure missing -> points to missing treasure
+const onlyTreasureMissingState = {
+  ...freshSave(),
+  day: 2,
+  treasures: TREASURES.slice(0, -1).map(t => t.id),
+  fishCaught: FISH_CATALOG.map(f => f.id)
+};
+const missingLastTreasure = TREASURES[TREASURES.length - 1].id;
+const treasureOnlyGoal = pickDailyCollectionGoal(2, onlyTreasureMissingState);
+assert.equal(treasureOnlyGoal?.id, 'collect-treasure');
+assert.equal(treasureOnlyGoal?.targetId, missingLastTreasure);
+assert.ok(dailyGoalsForDay(2, onlyTreasureMissingState).some(g => g.id === 'collect-treasure' && g.targetId === missingLastTreasure));
+
+// Mid-day latched collectionGoal remains stable after collecting the target item
+const latchedState = {
+  ...onlyFishMissingState,
+  dailyGoals: { day: 1, done: [], bonusClaimed: false, collectionGoal: fishOnlyGoal },
+  fishCaught: FISH_CATALOG.map(f => f.id)
+};
+assert.ok(
+  dailyGoalsForDay(1, latchedState).some(g => g.id === 'collect-fish' && g.targetId === missingLastFish),
+  'Latched daily collection goal should stay stable mid-day even after catching the item'
+);
+
+// 4. When all treasures and fish are collected, daily wishes fall back cleanly to general lifestyle goals
+const fullCollectionState = {
+  ...freshSave(),
+  treasures: TREASURES.map(t => t.id),
+  fishCaught: FISH_CATALOG.map(f => f.id)
+};
+assert.equal(pickMissingCollectionHint(fullCollectionState, { day: 1, kind: 'treasure' }), null);
+assert.equal(pickMissingCollectionHint(fullCollectionState, { day: 1, kind: 'fish' }), null);
+assert.equal(pickMissingCollectionHint(fullCollectionState, { day: 1, kind: 'any' }), null);
+const lifestyleIds = new Set(DAILY_GOAL_POOL.map(g => g.id));
+for (let d = 1; d <= 10; d++) {
+  assert.equal(pickDailyCollectionGoal(d, fullCollectionState), null);
+  const fullGoals = dailyGoalsForDay(d, fullCollectionState);
+  const baseGoals = dailyGoalsForDay(d);
+  assert.deepEqual(fullGoals, baseGoals, `Day ${d} should fall back to general lifestyle wishes when fully collected`);
+  assert.ok(fullGoals.every(g => lifestyleIds.has(g.id)));
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, and collection hint/wish tests passed!');

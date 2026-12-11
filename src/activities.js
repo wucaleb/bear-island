@@ -81,7 +81,8 @@ export function dailyFindsForRoom(roomId, day = 1, foundToday = []) {
   if (!pool.length) return [];
   const count = roomId === 'park' ? 1 : 2;
   const picked = [];
-  const start = ((day - 1) * 3 + (roomId === 'beach' ? 1 : roomId === 'park' ? 2 : 0)) % pool.length;
+  const step = pool.length % 3 === 0 ? 1 : 3;
+  const start = ((day - 1) * step + (roomId === 'beach' ? 1 : roomId === 'park' ? 2 : 0)) % pool.length;
   for (let i = 0; i < Math.min(count, pool.length); i++) {
     const item = pool[(start + i) % pool.length];
     if (!foundToday.includes(item.id)) picked.push(item);
@@ -1082,6 +1083,114 @@ export function countCaughtFish(fishCaught) {
   return FISH_CATALOG.filter(f => caughtSet.has(f.id)).length;
 }
 
+export function countCollectedTreasures(treasures) {
+  if (!Array.isArray(treasures)) return 0;
+  const foundSet = new Set(treasures.filter(id => typeof id === 'string'));
+  return TREASURES.filter(t => foundSet.has(t.id)).length;
+}
+
+const FISHING_WEATHER_LABELS = { sunny: '晴天', cloudy: '多雲', rain: '雨天' };
+const FISHING_PERIOD_LABELS = { morning: '清晨', afternoon: '午後', evening: '傍晚', night: '夜晚' };
+
+function bestKeyByWeight(weights, orderedKeys, fallback) {
+  let bestKey = fallback;
+  let bestVal = -1;
+  if (weights && typeof weights === 'object') {
+    for (const k of orderedKeys) {
+      const val = Object.hasOwn(weights, k) ? weights[k] : 0;
+      if (Number.isFinite(val) && val > bestVal) {
+        bestVal = val;
+        bestKey = k;
+      }
+    }
+  }
+  return bestKey;
+}
+
+export function fishConditionHint(fish) {
+  const weather = bestKeyByWeight(fish?.weatherWeights, FISHING_WEATHERS, 'sunny');
+  const period = bestKeyByWeight(fish?.periodWeights, FISHING_PERIODS, 'morning');
+  const weatherLabel = FISHING_WEATHER_LABELS[weather] ?? '微風';
+  const periodLabel = FISHING_PERIOD_LABELS[period] ?? '白天';
+  const rare = fish?.rarity === 'rare';
+  return {
+    weather,
+    period,
+    weatherLabel,
+    periodLabel,
+    rare,
+    text: weatherLabel + periodLabel + (rare ? '（較稀有）' : '')
+  };
+}
+
+export function fishMissingHint(fish) {
+  return '碼頭・' + fishConditionHint(fish).text;
+}
+
+export function treasureMissingHint(treasure) {
+  const area = typeof treasure?.hint === 'string' && treasure.hint.trim()
+    ? treasure.hint.trim() + '一帶'
+    : '島嶼戶外';
+  return area + '（清晨輪替）';
+}
+
+export function pickMissingCollectionHint(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const rawDay = options?.day ?? safeState.day;
+  const day = Number.isInteger(rawDay) && rawDay >= 1 ? rawDay : 1;
+  const kind = options?.kind === 'treasure' || options?.kind === 'fish' ? options.kind : 'any';
+
+  const foundSet = new Set(Array.isArray(safeState.treasures) ? safeState.treasures.filter(id => typeof id === 'string') : []);
+  const caughtSet = new Set(Array.isArray(safeState.fishCaught) ? safeState.fishCaught.filter(id => typeof id === 'string') : []);
+  const foundToday = Array.isArray(safeState.foundToday) ? safeState.foundToday.filter(id => typeof id === 'string') : [];
+
+  const missingTreasures = TREASURES.filter(t => !foundSet.has(t.id));
+  const missingFishes = FISH_CATALOG.filter(f => !caughtSet.has(f.id));
+
+  let chosenKind = kind;
+  if (kind === 'any') {
+    if (!missingTreasures.length && !missingFishes.length) return null;
+    if (!missingTreasures.length) chosenKind = 'fish';
+    else if (!missingFishes.length) chosenKind = 'treasure';
+    else chosenKind = day % 2 === 1 ? 'treasure' : 'fish';
+  }
+
+  if (chosenKind === 'treasure') {
+    if (!missingTreasures.length) return null;
+    const todaySpawnedMissing = [];
+    for (const roomId of ['island', 'beach', 'park']) {
+      for (const item of dailyFindsForRoom(roomId, day, foundToday)) {
+        if (!foundSet.has(item.id)) todaySpawnedMissing.push(item);
+      }
+    }
+    const pool = todaySpawnedMissing.length ? todaySpawnedMissing : missingTreasures;
+    const picked = pool[(day - 1) % pool.length];
+    return {
+      kind: 'treasure',
+      id: picked.id,
+      area: picked.hint,
+      room: picked.room,
+      remaining: missingTreasures.length,
+      hint: treasureMissingHint(picked),
+      message: '還缺 ' + missingTreasures.length + ' 種小物 · 今日不妨到「' + picked.hint + '」一帶散步找找看'
+    };
+  }
+
+  if (!missingFishes.length) return null;
+  const pickedFish = missingFishes[(day - 1) % missingFishes.length];
+  const cond = fishConditionHint(pickedFish);
+  return {
+    kind: 'fish',
+    id: pickedFish.id,
+    area: '南岸碼頭',
+    weather: cond.weather,
+    period: cond.period,
+    remaining: missingFishes.length,
+    hint: fishMissingHint(pickedFish),
+    message: '還缺 ' + missingFishes.length + ' 種魚獲 · 試著在「' + cond.weatherLabel + cond.periodLabel + '」到南岸碼頭拋竿'
+  };
+}
+
 export const BEACH_HUNT_SPOTS = [
   [180, 170], [260, 185], [340, 165], [430, 190],
   [520, 170], [610, 188], [700, 165], [760, 185],
@@ -1098,14 +1207,70 @@ export const DAILY_GOAL_POOL = [
   { id: 'sit', icon: '🪑', label: '在長椅或沙發歇腳（或邀小熊同坐）' }
 ];
 
-export function dailyGoalsForDay(day = 1) {
-  const d = Math.max(1, day);
+function isValidCollectionGoal(goal) {
+  return Boolean(
+    goal &&
+    typeof goal === 'object' &&
+    (goal.id === 'collect-treasure' || goal.id === 'collect-fish') &&
+    typeof goal.label === 'string' &&
+    goal.label.trim().length > 0 &&
+    (goal.targetKind === 'treasure' || goal.targetKind === 'fish')
+  );
+}
+
+export function pickDailyCollectionGoal(day = 1, state = null) {
+  if (!state || typeof state !== 'object') return null;
+  const d = Math.max(1, Number.isInteger(day) ? day : 1);
+  if (d % 3 === 0) return null;
+  const hint = pickMissingCollectionHint(state, { day: d, kind: 'any' });
+  if (!hint) return null;
+  if (hint.kind === 'treasure') {
+    return {
+      id: 'collect-treasure',
+      icon: '🧭',
+      label: '去「' + hint.area + '」一帶找找看未收藏的島嶼小物',
+      targetKind: 'treasure',
+      targetId: hint.id,
+      targetRoom: hint.room,
+      hint: hint.hint
+    };
+  }
+  const condText = (FISHING_WEATHER_LABELS[hint.weather] ?? '') + (FISHING_PERIOD_LABELS[hint.period] ?? '');
+  return {
+    id: 'collect-fish',
+    icon: '🎣',
+    label: '在' + (condText || '碼頭微風時') + '去南岸碼頭釣起未登錄的魚獲',
+    targetKind: 'fish',
+    targetId: hint.id,
+    targetRoom: 'island',
+    hint: hint.hint
+  };
+}
+
+export function dailyGoalsForDay(day = 1, state = null) {
+  const d = Math.max(1, Number.isInteger(day) ? day : 1);
   const picks = [];
   const start = ((d - 1) * 2) % DAILY_GOAL_POOL.length;
   for (let i = 0; i < 3; i++) {
     picks.push(DAILY_GOAL_POOL[(start + i * 2) % DAILY_GOAL_POOL.length]);
   }
-  return picks;
+  if (!state || typeof state !== 'object') return picks;
+
+  let colGoal = null;
+  if (state.dailyGoals?.day === d && Object.hasOwn(state.dailyGoals, 'collectionGoal')) {
+    colGoal = isValidCollectionGoal(state.dailyGoals.collectionGoal) ? state.dailyGoals.collectionGoal : null;
+  } else {
+    colGoal = pickDailyCollectionGoal(d, state);
+  }
+  if (!colGoal) return picks;
+
+  const replaceIdx = colGoal.id === 'collect-fish'
+    ? picks.findIndex(g => g.id === 'fish')
+    : (colGoal.targetRoom === 'beach' ? picks.findIndex(g => g.id === 'beach') : -1);
+  const idx = replaceIdx >= 0 ? replaceIdx : 2;
+  const merged = [...picks];
+  merged[idx] = colGoal;
+  return merged;
 }
 
 export const MAYOR_SEAT = {

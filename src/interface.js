@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint } from './activities.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
   const by = id => document.getElementById(id);
@@ -218,6 +218,7 @@ export function bindInterface(state, bears, places, actions) {
       goalsList.replaceChildren(...actions.getDailyGoals().map(g => {
         const li = document.createElement('li');
         li.dataset.done = String(g.done);
+        if (g.targetKind) li.dataset.kind = g.targetKind;
         li.textContent = (g.done ? '✓ ' : '○ ') + g.icon + ' ' + g.label;
         return li;
       }));
@@ -330,13 +331,20 @@ export function bindInterface(state, bears, places, actions) {
       }));
     }
     const treasureCount = by('treasure-count');
+    const treasureHint = by('treasure-hint');
     const treasureList = by('treasures');
     if (treasureCount && treasureList) {
       treasureCount.textContent = '已收藏 ' + catalog.filter(t => foundSet.has(t.id)).length + '／' + catalog.length + '（每天睡到清晨會更新島上小發現）';
+      if (treasureHint) {
+        const missingTreasureHint = pickMissingCollectionHint(state, { kind: 'treasure' });
+        treasureHint.textContent = missingTreasureHint
+          ? '🔎 缺漏提示：' + missingTreasureHint.message
+          : '✨ 島嶼小物已全數收集完成！';
+      }
       treasureList.replaceChildren(...catalog.map(t => {
         const li = document.createElement('li');
         const found = foundSet.has(t.id);
-        li.textContent = found ? t.icon + ' ' + t.name : '✦ ？？？ · ' + t.hint;
+        li.textContent = found ? t.icon + ' ' + t.name : '✦ ？？？ · ' + treasureMissingHint(t);
         li.dataset.found = String(found);
         return li;
       }));
@@ -344,13 +352,20 @@ export function bindInterface(state, bears, places, actions) {
     const fishCatalog = actions.getFishCatalog?.() ?? [];
     const caughtSet = new Set(state.fishCaught ?? []);
     const fishCount = by('fish-count');
+    const fishHint = by('fish-hint');
     const fishList = by('fishes');
     if (fishCount && fishList) {
       fishCount.textContent = '已釣獲 ' + fishCatalog.filter(f => caughtSet.has(f.id)).length + '／' + fishCatalog.length + '（走上南岸碼頭木棧道即可拋竿）';
+      if (fishHint) {
+        const missingFishHint = pickMissingCollectionHint(state, { kind: 'fish' });
+        fishHint.textContent = missingFishHint
+          ? '🔎 缺漏提示：' + missingFishHint.message
+          : '✨ 港口魚種已全數登錄完成！';
+      }
       fishList.replaceChildren(...fishCatalog.map(f => {
         const li = document.createElement('li');
         const found = caughtSet.has(f.id);
-        li.textContent = found ? f.icon + ' ' + f.name : '🎣 ？？？ · 碼頭海域';
+        li.textContent = found ? f.icon + ' ' + f.name : '🎣 ？？？ · ' + fishMissingHint(f);
         li.dataset.found = String(found);
         return li;
       }));
