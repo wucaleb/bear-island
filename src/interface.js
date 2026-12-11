@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats } from './activities.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
   const by = id => document.getElementById(id);
@@ -394,14 +394,12 @@ export function bindInterface(state, bears, places, actions) {
       const beachText = state.bestBeachScore
         ? '🐚 沙灘尋寶最高：' + state.bestBeachScore + ' 顆'
         : '🐚 沙灘尋寶：尚未挑戰';
-      const marathonText = state.bestRun
-        ? '🏃 環島慢跑最佳：' + state.bestRun.toFixed(1) + ' 秒'
-        : '🏃 環島慢跑：尚未完賽';
+      const marathonText = formatWalkChallengeStatus(state);
       runRecord.textContent = trackText + ' · ' + beachText + ' · ' + marathonText;
     }
     if (runStartBtn) {
       const running = Boolean(actions.isRunning?.());
-      runStartBtn.textContent = running ? '結束慢跑' : '開始環島慢跑';
+      runStartBtn.textContent = running ? '結束散步挑戰' : '環島散步挑戰';
       runStartBtn.setAttribute('aria-pressed',String(running));
     }
     showRoles();
@@ -874,11 +872,13 @@ export function bindInterface(state, bears, places, actions) {
     title.textContent = '🏁 小熊賽跑排行榜';
     const sub = document.createElement('p');
     sub.className = 'lb-sub';
-    sub.textContent = '收錄我的前 5 佳競速紀錄與島上四隻小熊的標竿成績，快來挑戰第一名！';
+    sub.textContent = lbMode === 'marathon'
+      ? '依序走過 5 個環島檢查點即可留下一圈紀念紀錄，照自己的步調慢慢散步就好！'
+      : '收錄我的前 5 佳競速紀錄與島上四隻小熊的標竿成績，快來挑戰第一名！';
 
     const tabs = document.createElement('div');
     tabs.className = 'lb-tabs';
-    for (const [id, label] of [['track', '🏁 操場雙圈賽'], ['marathon', '🏃 環島慢跑賽']]) {
+    for (const [id, label] of [['track', '🏁 操場雙圈賽'], ['marathon', '🐾 環島散步挑戰']]) {
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'lb-tab' + (lbMode === id ? ' active' : '');
@@ -892,9 +892,16 @@ export function bindInterface(state, bears, places, actions) {
     pbBox.className = 'lb-pb';
     const pbVal = lbMode === 'marathon' ? state.bestRun : state.bestTrackRun;
     const pbCount = lbMode === 'marathon' ? (state.marathonRuns?.length ?? 0) : (state.trackRuns?.length ?? 0);
-    pbBox.textContent = pbVal
-      ? '🏅 我的最快個人紀錄：' + pbVal.toFixed(1) + ' 秒（已留存前 ' + pbCount + ' 筆成績）'
-      : '🏅 目前尚未留下個人完賽紀錄，點下方按鈕就能開跑上榜！';
+    if (lbMode === 'marathon') {
+      const walkStats = walkChallengeStats(state);
+      pbBox.textContent = walkStats.count > 0
+        ? '🐾 已完成 ' + walkStats.count + ' 圈環島散步挑戰' + (walkStats.bestTime ? ' · 最佳時間 ' + walkStats.bestTime.toFixed(1) + ' 秒（已留存前 ' + pbCount + ' 筆）' : '')
+        : '🐾 尚未完成環島散步挑戰，點下方按鈕就能出發逛一圈！';
+    } else {
+      pbBox.textContent = pbVal
+        ? '🏅 我的最快個人紀錄：' + pbVal.toFixed(1) + ' 秒（已留存前 ' + pbCount + ' 筆成績）'
+        : '🏅 目前尚未留下個人完賽紀錄，點下方按鈕就能開跑上榜！';
+    }
 
     const rows = buildRaceLeaderboard(lbMode, state, bears);
     const listEl = document.createElement('ol');
@@ -946,7 +953,7 @@ export function bindInterface(state, bears, places, actions) {
         actions.startTrackFromBoard?.();
       };
     } else {
-      startBtn.textContent = '🏃 立即出發環島慢跑';
+      startBtn.textContent = '🐾 開始環島散步挑戰';
       startBtn.onclick = () => {
         leaderboardModal.close();
         actions.toggleMarathon?.(true);

@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, periodFromMinutes, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, periodFromMinutes, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer } from './multiplayer.js?v=67';
 
@@ -27,11 +27,12 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, walkChallengeDialogues, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
     data('assets/characters/location-dialogues.json').catch(() => null),
+    data('assets/characters/walk-challenge.json').catch(() => null),
     data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'), data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
@@ -39,6 +40,7 @@ async function start() {
   setResidentSchedules(schedules);
   setResidentInteractions(interactions);
   setResidentLocationDialogues(locationDialogues);
+  setWalkChallengeDialogues(walkChallengeDialogues);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -1732,16 +1734,17 @@ async function start() {
         this.marathon = null;
         this.ui.setRunHud(false);
         this.route.setVisible(this.showRoute && this.current === map);
-        this.ui.notify('已結束環島慢跑。');
+        this.ui.notify('已結束環島散步挑戰。');
         return;
       }
       if (this.sleep || this.seat) {
-        this.ui.notify('先起身再開始環島慢跑吧！');
+        this.ui.notify('先起身再開始環島散步挑戰吧！');
         return;
       }
       if (this.trackRace) this.cancelTrackRace(true);
-      const checkpoints = MARATHON_CHECKPOINT_INDICES.map(cp => ({...cp,point:decoration.marathon[cp.index]}));
-      this.marathon = {step:0,elapsed:0,checkpoints};
+      const session = createWalkChallengeSession(decoration.marathon, MARATHON_CHECKPOINT_INDICES);
+      if (!session) return;
+      this.marathon = session;
       if (this.current !== map) {
         this.cameras.main.fadeIn(220,24,34,30);
         this.openWorld(map,decoration.marathon[0]);
@@ -1749,8 +1752,8 @@ async function start() {
         this.route.setVisible(true);
       }
       sound.play('checkpoint');
-      this.ui.setRunHud(true,'🏃 0/' + checkpoints.length + ' · 往' + checkpoints[0].name,'00:00.0');
-      this.ui.notify('環島慢跑開始！依序跑過 5 個金色光圈檢查點吧！');
+      this.ui.setRunHud(true,'🐾 0/' + session.checkpoints.length + ' · 往' + session.checkpoints[0].name,'00:00.0');
+      this.ui.notify('環島散步挑戰開始！依序走過 5 個金色光圈檢查點，慢慢欣賞島上風景吧！');
     }
 
     startTrackRace(rivalBear) {
@@ -2306,39 +2309,41 @@ async function start() {
 
     updateMarathon(dt) {
       if (!this.marathon || this.current !== map) return;
-      this.marathon.elapsed += dt;
-      const cp = this.marathon.checkpoints[this.marathon.step];
-      if (!cp) return;
-      if (distance(this.position.x,this.position.y,cp.point) < 28) {
-        this.marathon.step += 1;
-        if (this.marathon.step >= this.marathon.checkpoints.length) {
-          const finalTime = Math.round(this.marathon.elapsed * 10) / 10;
-          const playerBear = bears.find(b => b.id === state.player);
-          state.marathonRuns = recordLeaderboardRun(state.marathonRuns, {
-            bearId: state.player ?? 'bear-01',
-            name: playerBear?.name ?? '小熊選手',
-            time: finalTime,
-            day: state.day ?? 1
-          });
-          const isRecord = !state.bestRun || finalTime < state.bestRun;
-          if (isRecord) state.bestRun = finalTime;
-          this.marathon = null;
-          this.ui.setRunHud(false);
-          this.route.setVisible(this.showRoute && this.current === map);
-          sound.play('finish');
-          this.save();
-          this.ui.show('環島慢跑完賽！',isRecord ? '🏆 刷新最佳紀錄！' : '🎉 環島慢跑完成',[
-            '你順利跑完小熊島 43 段環島路線，完賽時間是 ' + finalTime.toFixed(1) + ' 秒！',
-            isRecord ? '新紀錄已寫進島嶼手札與賽跑排行榜，隨時可以再來挑戰更快的速度喔！' : '目前最佳紀錄是 ' + state.bestRun.toFixed(1) + ' 秒，歡迎再來挑戰！'
-          ], '🏆 查看排行榜', () => { this.ui.close(); this.ui.openLeaderboard('marathon'); });
-          return;
-        }
-        sound.play('checkpoint');
-        const nextCp = this.marathon.checkpoints[this.marathon.step];
-        this.ui.notify('通過 ' + cp.name + '！下一站：' + nextCp.name);
+      const result = advanceWalkChallenge(this.marathon, this.position.x, this.position.y, dt, 28);
+      if (result.status === 'invalid') return;
+      if (result.status === 'completed') {
+        const playerBear = bears.find(b => b.id === state.player);
+        const summary = recordWalkChallengeCompletion(state, {
+          bearId: state.player ?? 'bear-01',
+          name: playerBear?.name ?? '小熊選手',
+          time: result.finalTime,
+          day: state.day ?? 1
+        });
+        const congrats = pickWalkChallengeCongrats(state);
+        this.marathon = null;
+        this.ui.setRunHud(false);
+        this.route.setVisible(this.showRoute && this.current === map);
+        sound.play('finish');
+        this.save();
+        const bestNote = summary?.bestTime ? ' · 最佳 ' + summary.bestTime.toFixed(1) + ' 秒' : '';
+        this.ui.show(
+          '🐾 環島散步挑戰完成！',
+          summary?.isRecord ? '✨ 記下新的散步最佳時間！' : '🌿 悠閒完成第 ' + (summary?.count ?? 1) + ' 圈',
+          [
+            '你依序走過小熊島 5 個檢查點，完成一整圈環島散步！（耗時 ' + result.finalTime.toFixed(1) + ' 秒 · 累計完成 ' + (summary?.count ?? 1) + ' 圈' + bestNote + '）',
+            congrats.speakerName + '：「' + congrats.line + '」',
+            congrats.atmosphereLine
+          ],
+          '🐾 查看挑戰紀錄',
+          () => { this.ui.close(); this.ui.openLeaderboard('marathon'); }
+        );
+        return;
       }
-      const next = this.marathon.checkpoints[this.marathon.step];
-      this.ui.setRunHud(true,'🏃 ' + this.marathon.step + '/' + this.marathon.checkpoints.length + ' · 往' + next.name,formatRunTime(this.marathon.elapsed));
+      if (result.status === 'checkpoint') {
+        sound.play('checkpoint');
+        this.ui.notify('通過檢查點 ' + result.step + '/' + result.total + '：' + result.checkpoint.name + '！下一站：' + result.nextCheckpoint.name);
+      }
+      this.ui.setRunHud(true, '🐾 ' + result.step + '/' + result.total + ' · 往' + result.nextCheckpoint.name, formatRunTime(result.elapsed));
     }
 
     save() {
@@ -2808,7 +2813,7 @@ async function start() {
             : null;
           const signBody = item.name === '島嶼地圖公告板' ? hallNoticeLines(item.text, state) : item.text;
           this.ui.show(this.current.area ?? '島嶼生活',item.name,signBody,
-            this.marathon ? '結束慢跑' : '開始環島慢跑',() => { this.ui.close(); this.toggleMarathon(); }, null, electionExtra);
+            this.marathon ? '結束散步挑戰' : '開始環島散步挑戰',() => { this.ui.close(); this.toggleMarathon(); }, null, electionExtra);
         } else if (item.name === '步道路標' && hasMayorPolicy(state, 'transit')) {
           this.ui.show(this.current.area ?? '島嶼生活', item.name, [
             item.text,
