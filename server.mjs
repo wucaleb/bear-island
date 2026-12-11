@@ -137,6 +137,10 @@ let nextId = 1;
 const VALID_BEARS = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
 const VALID_WEATHERS = ['sunny', 'cloudy', 'rain'];
 const VALID_EMOTES = ['wave', 'heart', 'music', 'sleepy', 'sparkle'];
+const VALID_ROOMS = new Set([
+  'island',
+  ...JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/interiors/rooms.json'), 'utf8'))
+]);
 const sanitizeIsland = raw => {
   const cleaned = String(raw || 'main').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
   return cleaned || 'main';
@@ -144,10 +148,11 @@ const sanitizeIsland = raw => {
 const sanitizeName = raw => String(raw || '').trim().slice(0, 14) || '島上旅人';
 const sanitizeBear = raw => VALID_BEARS.includes(raw) ? raw : null;
 const sanitizeFacing = raw => ['up', 'down', 'left', 'right'].includes(raw) ? raw : 'down';
-const sanitizeRoom = raw => {
-  const cleaned = String(raw || 'island').trim().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
-  return cleaned || 'island';
+const parseValidRoom = raw => {
+  const cleaned = String(raw || '').trim().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+  return VALID_ROOMS.has(cleaned) ? cleaned : null;
 };
+const sanitizeRoom = raw => parseValidRoom(raw) || 'island';
 const sanitizeSeatPose = raw => {
   if (!raw || typeof raw !== 'object') return null;
   if (!Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return null;
@@ -338,7 +343,10 @@ export function createServer() {
               }
             }
           }
-          if (msg.room !== undefined) client.room = sanitizeRoom(msg.room);
+          if (msg.room !== undefined) {
+            const nextRoom = parseValidRoom(msg.room);
+            if (nextRoom) client.room = nextRoom;
+          }
           if (Number.isFinite(msg.x)) client.x = Math.round(msg.x * 10) / 10;
           if (Number.isFinite(msg.y)) client.y = Math.round(msg.y * 10) / 10;
           if (msg.facing !== undefined) client.facing = sanitizeFacing(msg.facing);
@@ -350,10 +358,13 @@ export function createServer() {
           else if (!client.seated) client.seatPose = null;
           broadcast(channel, { type: 'state', ...publicPlayer(client) }, id);
         } else if (msg.type === 'world') {
+          const hasWeather = VALID_WEATHERS.includes(msg.weather);
+          const hasMinutes = Number.isFinite(msg.minutes);
+          if (!hasWeather && !hasMinutes) return;
           const prev = channelWorlds.get(island) || {};
           const next = { ...prev };
-          if (VALID_WEATHERS.includes(msg.weather)) next.weather = msg.weather;
-          if (Number.isFinite(msg.minutes)) next.minutes = ((msg.minutes % 1440) + 1440) % 1440;
+          if (hasWeather) next.weather = msg.weather;
+          if (hasMinutes) next.minutes = ((msg.minutes % 1440) + 1440) % 1440;
           channelWorlds.set(island, next);
           broadcast(channel, { type: 'world', by: client.name, ...next }, id);
         } else if (msg.type === 'emote') {

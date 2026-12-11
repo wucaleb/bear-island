@@ -9,7 +9,7 @@ import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, de
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
 import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWalkChallengeDialogues, evaluateResidentEncounter, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, periodFromMinutes, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
-import { createMultiplayer } from './multiplayer.js?v=67';
+import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
 const asset = path => path;
 const bust = p => (typeof p === 'string' && !p.startsWith('data:') && !p.includes('?')) ? p + '?v=98' : p;
@@ -323,16 +323,10 @@ async function start() {
         onChat:msg => this.handleChatMessage(msg),
         onEmote:msg => this.handleEmote(msg),
         onWorldSync:(world,isInitial) => {
-          let changed = false;
-          if (world.weather && weatherNames[world.weather] && state.weather !== world.weather) {
-            state.weather = world.weather;
+          const { changed, weatherChanged } = applyWorldSync(state, world);
+          if (weatherChanged) {
             const wBtn = document.querySelector('#weather');
             if (wBtn) wBtn.textContent = weatherNames[state.weather];
-            changed = true;
-          }
-          if (Number.isFinite(world.minutes)) {
-            state.minutes = world.minutes;
-            changed = true;
           }
           if (changed) {
             this.syncResidentVisibility();

@@ -1,4 +1,29 @@
 const mpKey = 'bear-island.mp.v1';
+const MP_VALID_WEATHERS = ['sunny', 'cloudy', 'rain'];
+
+export function applyWorldSync(state, world) {
+  if (!state || !world || typeof world !== 'object') {
+    return { changed: false, weatherChanged: false, minutesChanged: false };
+  }
+  let weatherChanged = false;
+  let minutesChanged = false;
+  if (typeof world.weather === 'string' && MP_VALID_WEATHERS.includes(world.weather) && state.weather !== world.weather) {
+    state.weather = world.weather;
+    weatherChanged = true;
+  }
+  if (Number.isFinite(world.minutes)) {
+    const normalized = ((world.minutes % 1440) + 1440) % 1440;
+    if (state.minutes !== normalized) {
+      state.minutes = normalized;
+      minutesChanged = true;
+    }
+  }
+  return {
+    changed: weatherChanged || minutesChanged,
+    weatherChanged,
+    minutesChanged
+  };
+}
 
 const cleanIsland = raw => {
   const cleaned = String(raw || 'main').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
