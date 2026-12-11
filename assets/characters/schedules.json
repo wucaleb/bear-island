@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "bears": {
+    "bear-01": {
+      "rainShelter": {
+        "room": "cafe",
+        "point": [540, 225],
+        "facing": "left",
+        "activity": "在海濱咖啡廳躲雨喝熱飲，聽雨滴敲打窗邊",
+        "dialogue": "外頭下著雨，先躲進海濱咖啡廳喝杯溫熱的可可聽雨聲吧！"
+      },
+      "slots": [
+        {
+          "period": "morning",
+          "label": "早上",
+          "start": 330,
+          "end": 720,
+          "room": "island",
+          "points": [[575, 305], [535, 318], [505, 345]],
+          "facing": "down",
+          "activity": "在晨光麵包店前散步，感受剛出爐的奶油香氣",
+          "dialogue": "早上的海濱商店街好有朝氣，剛經過麵包店門口聞起來香噴噴的！"
+        },
+        {
+          "period": "afternoon",
+          "label": "下午",
+          "start": 720,
+          "end": 1020,
+          "room": "park",
+          "point": [443, 215],
+          "points": [[443, 215], [310, 206], [443, 215]],
+          "facing": "left",
+          "activity": "在環島操場紅土跑道暖身慢跑",
+          "dialogue": "下午來環島操場跑幾圈剛剛好，吹著海風一點也不覺得累！"
+        },
+        {
+          "period": "evening",
+          "label": "傍晚",
+          "start": 1020,
+          "end": 1200,
+          "room": "beach",
+          "point": [430, 175],
+          "points": [[430, 175], [520, 180], [370, 182]],
+          "facing": "down",
+          "activity": "在貝殼沙灘散步，尋找退潮後露出的小貝殼",
+          "dialogue": "傍晚退潮後的貝殼沙灘吹著橘紅色晚風，濕沙上常有閃亮的小貝殼喔！"
+        },
+        {
+          "period": "night",
+          "label": "夜晚",
+          "start": 1200,
+          "end": 330,
+          "room": "home-2",
+          "point": [360, 225],
+          "facing": "down",
+          "activity": "回到海風木屋歇息，準備蓋被子睡覺",
+          "dialogue": "跑完一整天回到海風木屋最舒服了，聽著窗外浪聲準備蓋被子睡覺囉。"
+        }
+      ]
+    },
+    "bear-02": {
+      "rainShelter": {
+        "room": "bakery",
+        "point": [280, 248],
+        "facing": "right",
+        "activity": "在晨光麵包店磚窯旁躲雨，順便等剛出爐的麵包",
+        "dialogue": "下雨天待在暖烘烘的麵包店裡，聞著肉桂捲香氣就覺得好安心。"
+      },
+      "slots": [
+        {
+          "period": "morning",
+          "label": "早上",
+          "start": 330,
+          "end": 720,
+          "room": "bakery",
+          "point": [280, 248],
+          "facing": "right",
+          "activity": "在晨光麵包店聞著剛出爐的麵包香喝早茶",
+          "dialogue": "早安呀！晨光麵包店剛開爐，點一份熱呼呼的麵包配早茶最幸福了。"
+        },
+        {
+          "period": "afternoon",
+          "label": "下午",
+          "start": 720,
+          "end": 1020,
+          "room": "island",
+          "points": [[476, 359], [482, 373], [473, 382]],
+          "facing": "down",
+          "activity": "在中央廣場噴泉與長椅旁悠閒散步",
+          "dialogue": "下午在中央廣場慢慢走一圈，太陽暖呼呼的真想在長椅上歇個腳。"
+        },
+        {
+          "period": "evening",
+          "label": "傍晚",
+          "start": 1020,
+          "end": 1200,
+          "room": "harbor",
+          "point": [270, 232],
+          "facing": "down",
+          "activity": "在港口候船室聽海浪與繫船繩輕敲碼頭的聲音",
+          "dialogue": "傍晚來到南岸港口候船室看海面反光，連風吹起來都特別溫柔呢。"
+        },
+        {
+          "period": "night",
+          "label": "夜晚",
+          "start": 1200,
+          "end": 330,
+          "room": "home",
+          "point": [260, 200],
+          "facing": "down",
+          "activity": "回到小熊住宅的榻榻米和室休息準備睡覺",
+          "dialogue": "夜深了，回到小熊住宅鋪好藍染布團，泡完熱茶就能安心睡到清晨啦。"
+        }
+      ]
+    },
+    "bear-03": {
+      "rainShelter": {
+        "room": "home-3",
+        "point": [550, 215],
+        "facing": "left",
+        "activity": "回到花葉木屋的玻璃植栽房躲雨並照顧盆栽",
+        "dialogue": "外面在下雨呢，待在玻璃植栽房聽雨點打在屋頂、看看小花最療癒了。"
+      },
+      "slots": [
+        {
+          "period": "morning",
+          "label": "早上",
+          "start": 330,
+          "end": 720,
+          "room": "island",
+          "points": [[383, 359], [389, 379], [376, 391]],
+          "facing": "down",
+          "activity": "在西側花圃與步道旁欣賞沾著晨露的小花",
+          "dialogue": "早安！早晨的露水讓西側步道旁的小花都在閃閃發亮呢。"
+        },
+        {
+          "period": "afternoon",
+          "label": "下午",
+          "start": 720,
+          "end": 1020,
+          "room": "home-3",
+          "point": [550, 215],
+          "facing": "left",
+          "activity": "在花葉木屋的玻璃植栽房替花草澆水修葉",
+          "dialogue": "午後陽光穿過花葉木屋的玻璃拱窗，照得每盆花草都暖呼呼的！"
+        },
+        {
+          "period": "evening",
+          "label": "傍晚",
+          "start": 1020,
+          "end": 1200,
+          "room": "park",
+          "point": [245, 160],
+          "points": [[245, 160], [295, 175], [245, 160]],
+          "facing": "down",
+          "activity": "在環島操場旁的花圃看夕陽染紅花瓣",
+          "dialogue": "黃昏時操場旁的花圃被夕陽照得金黃暖暖的，是最夢幻的散步時間！"
+        },
+        {
+          "period": "night",
+          "label": "夜晚",
+          "start": 1200,
+          "end": 330,
+          "room": "home-3",
+          "point": [250, 205],
+          "facing": "down",
+          "activity": "回到花葉木屋整理花瓣書籤並準備就寢",
+          "dialogue": "夜晚的花葉木屋好安靜，伴著淡淡花香鑽進藤編日床裡好安心喔。"
+        }
+      ]
+    },
+    "bear-04": {
+      "rainShelter": {
+        "room": "home-4",
+        "point": [280, 200],
+        "facing": "right",
+        "activity": "在書香木屋壁爐旁安靜躲雨看書",
+        "dialogue": "下雨時待在書香木屋裡聽著火光和雨聲翻書，覺得心裡很平靜……"
+      },
+      "slots": [
+        {
+          "period": "morning",
+          "label": "早上",
+          "start": 330,
+          "end": 720,
+          "room": "home-4",
+          "point": [280, 200],
+          "facing": "right",
+          "activity": "在書香木屋壁爐旁安靜翻閱晨間讀物",
+          "dialogue": "早安……早晨安靜待在書香木屋翻幾頁舊書，心情會變得好輕鬆喔。"
+        },
+        {
+          "period": "afternoon",
+          "label": "下午",
+          "start": 720,
+          "end": 1020,
+          "room": "cafe",
+          "point": [540, 225],
+          "facing": "left",
+          "activity": "在海濱咖啡廳窗邊靜靜看海喝熱茶",
+          "dialogue": "下午來到海濱咖啡廳捧著熱飲看海灣的光影，是我最喜歡的安靜時光。"
+        },
+        {
+          "period": "evening",
+          "label": "傍晚",
+          "start": 1020,
+          "end": 1200,
+          "room": "island",
+          "points": [[525, 359], [537, 381], [528, 398]],
+          "facing": "down",
+          "activity": "在中央廣場東側與海風步道旁安靜散步",
+          "dialogue": "傍晚出來走走、聽聽海浪與廣場的腳步聲，燈光一盞盞亮起來真溫柔……"
+        },
+        {
+          "period": "night",
+          "label": "夜晚",
+          "start": 1200,
+          "end": 330,
+          "room": "home-4",
+          "point": [610, 210],
+          "facing": "down",
+          "activity": "回到書香木屋壁爐旁歇息準備睡覺",
+          "dialogue": "夜深了，回到書香木屋點一盞暖燈，在壁爐微光裡慢慢睡著吧。"
+        }
+      ]
+    },
+    "bear-05": {
+      "rainShelter": {
+        "room": "grocer",
+        "point": [380, 235],
+        "facing": "right",
+        "activity": "在潮風雜貨店躲雨，踮腳看亮晶晶的糖果罐",
+        "dialogue": "外面在下雨，剛好來潮風雜貨店看看彩色水果糖罐和迷你貝殼！"
+      },
+      "slots": [
+        {
+          "period": "morning",
+          "label": "早上",
+          "start": 330,
+          "end": 720,
+          "room": "grocer",
+          "point": [380, 235],
+          "facing": "right",
+          "activity": "在潮風雜貨店探險看編織提籃與水果糖罐",
+          "dialogue": "早安！潮風雜貨店的玻璃罐對小小的我來說就像水晶城堡一樣大喔！"
+        },
+        {
+          "period": "afternoon",
+          "label": "下午",
+          "start": 720,
+          "end": 1020,
+          "room": "island",
+          "points": [[412, 376], [428, 392], [406, 398]],
+          "facing": "down",
+          "activity": "在中央廣場噴泉旁邁開小碎步探險",
+          "dialogue": "下午從這裡仰望中央廣場的噴泉超級壯觀的，我要用力跳起來看水花！"
+        },
+        {
+          "period": "evening",
+          "label": "傍晚",
+          "start": 1020,
+          "end": 1200,
+          "room": "lighthouse",
+          "point": [340, 235],
+          "facing": "left",
+          "activity": "在海角燈室抬頭仰望準備點亮的菲涅爾透鏡",
+          "dialogue": "傍晚跑來海角燈室看巨大的玻璃透鏡！亮起來的時候好像大星星喔！"
+        },
+        {
+          "period": "night",
+          "label": "夜晚",
+          "start": 1200,
+          "end": 330,
+          "room": "home-2",
+          "point": [610, 220],
+          "facing": "down",
+          "activity": "回到海風木屋爬上條紋日床準備睡覺",
+          "dialogue": "晚上回到海風木屋和小濤哥哥一起休息，條紋被子軟綿綿的好舒服喔！"
+        }
+      ]
+    }
+  }
+}

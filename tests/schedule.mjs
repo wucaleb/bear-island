@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  residentActivityFor,
+  residentLocationFor,
+  indoorVisitForBear,
+  residentDialogue,
+  validateScheduleSlots,
+  matchScheduleSlot,
+  normalizeScheduleMinutes,
+  currentMayorId,
+  BEAR_HOMES
+} from '../src/activities.js';
+import { walkable, clearSegment, findPath } from '../src/collision.mjs';
+import { freshSave } from '../src/save.js';
+
+const readJson = rel => JSON.parse(fs.readFileSync(new URL('../assets/' + rel, import.meta.url), 'utf8'));
+
+const residents = readJson('characters/residents.json');
+const schedules = readJson('characters/schedules.json');
+const map = readJson('maps/island.json');
+const roomIds = readJson('interiors/rooms.json');
+const rooms = Object.fromEntries(roomIds.map(id => [id, readJson('interiors/' + id + '.json')]));
+const validRooms = new Set(roomIds);
+const outdoorAreas = new Set(['island', 'park', 'beach']);
+
+// 1. All 5 bears have valid schedules covering all 1440 minutes with no gaps and no overlaps
+assert.equal(residents.length, 5, 'Expected 5 bears in residents.json');
+for (const bear of residents) {
+  const entry = schedules.bears?.[bear.id];
+  assert.ok(entry, `${bear.id} must have a schedule entry in schedules.json`);
+  const check = validateScheduleSlots(entry.slots, validRooms);
+  assert.equal(check.valid, true, `${bear.id} schedule coverage invalid: ${check.errors.join('; ')}`);
+
+  const periods = new Set(entry.slots.map(s => s.period));
+  for (const requiredPeriod of ['morning', 'afternoon', 'evening', 'night']) {
+    assert.ok(periods.has(requiredPeriod), `${bear.id} missing period ${requiredPeriod}`);
+  }
+
+  // Every slot has non-empty dialogue & walkable points/segments
+  for (const slot of entry.slots) {
+    assert.ok(typeof slot.activity === 'string' && slot.activity.trim().length > 0, `${bear.id} ${slot.period} activity missing`);
+    assert.ok(typeof slot.dialogue === 'string' && slot.dialogue.trim().length > 0, `${bear.id} ${slot.period} dialogue missing`);
+    const world = slot.room === 'island' ? map : rooms[slot.room];
+    assert.ok(world, `${bear.id} ${slot.period} unknown room ${slot.room}`);
+    const pts = slot.points ?? [slot.point];
+    assert.ok(pts.length >= 1, `${bear.id} ${slot.period} must have at least one coordinate`);
+    for (let i = 0; i < pts.length; i++) {
+      assert.equal(walkable(world, ...pts[i]), true, `${bear.id} ${slot.period} point ${pts[i]} not walkable in ${slot.room}`);
+      if (pts.length > 1) {
+        assert.equal(
+          clearSegment(world, pts[i], pts[(i + 1) % pts.length]),
+          true,
+          `${bear.id} ${slot.period} segment ${i} blocked in ${slot.room}`
+        );
+      }
+    }
+    const pathFromSpawn = findPath(world, world.spawn, pts[0]);
+    assert.ok(pathFromSpawn.length >= 1, `${bear.id} ${slot.period} target unreachable from spawn in ${slot.room}`);
+  }
+
+  // Rain shelter must be a valid walkable indoor room
+  assert.ok(entry.rainShelter, `${bear.id} missing rainShelter`);
+  assert.equal(outdoorAreas.has(entry.rainShelter.room), false, `${bear.id} rainShelter must be indoors`);
+  const shelterWorld = rooms[entry.rainShelter.room];
+  assert.ok(shelterWorld && walkable(shelterWorld, ...entry.rainShelter.point), `${bear.id} rainShelter point not walkable`);
+}
+
+// 2. Deterministic schedule lookup for given minutes (sunny non-mayor state)
+const nonMayorState = (minutes, weather = 'sunny') => ({
+  ...freshSave(),
+  player: 'bear-01',
+  weather,
+  minutes,
+  // Elect bear-05 temporarily? No, bear-05 is also scheduled; use custom election test cases across bears.
+  election: {
+    term: 2,
+    mayorId: 'bear-01',
+    mayorName: '小濤',
+    winnerVotes: 4,
+    winnerRate: 67,
+    avgSupport: 65,
+    mayorPolicies: ['cafe'],
+    standings: []
+  }
+});
+
+// When bear-01 is mayor (daytime), bear-01 is in hall-3f; bear-02..bear-05 follow their time slots
+assert.equal(residentLocationFor('bear-01', nonMayorState(495)), 'hall-3f');
+assert.equal(residentLocationFor('bear-02', nonMayorState(495)), 'bakery');
+assert.equal(residentLocationFor('bear-03', nonMayorState(495)), 'island');
+assert.equal(residentLocationFor('bear-04', nonMayorState(495)), 'home-4');
+assert.equal(residentLocationFor('bear-05', nonMayorState(495)), 'grocer');
+
+// Afternoon (minutes: 800 = 13:20)
+assert.equal(residentLocationFor('bear-02', nonMayorState(800)), 'island');
+assert.equal(residentLocationFor('bear-03', nonMayorState(800)), 'home-3');
+assert.equal(residentLocationFor('bear-04', nonMayorState(800)), 'cafe');
+assert.equal(residentLocationFor('bear-05', nonMayorState(800)), 'island');
+
+// Check bear-01 afternoon & evening when bear-02 is mayor
+const mayorPangpangState = minutes => ({ ...freshSave(), player: 'bear-04', weather: 'sunny', minutes });
+assert.equal(residentLocationFor('bear-01', mayorPangpangState(495)), 'island');
+assert.equal(residentLocationFor('bear-01', mayorPangpangState(800)), 'park');
+assert.equal(residentLocationFor('bear-01', mayorPangpangState(1080)), 'beach');
+assert.equal(residentActivityFor('bear-01', mayorPangpangState(800)).period, 'afternoon');
+assert.equal(residentActivityFor('bear-01', mayorPangpangState(1080)).period, 'evening');
+
+// Evening (minutes: 1080 = 18:00)
+assert.equal(residentLocationFor('bear-02', nonMayorState(1080)), 'harbor');
+assert.equal(residentLocationFor('bear-03', nonMayorState(1080)), 'park');
+assert.equal(residentLocationFor('bear-04', nonMayorState(1080)), 'island');
+assert.equal(residentLocationFor('bear-05', nonMayorState(1080)), 'lighthouse');
+
+// Determinism check: repeated lookups with identical inputs yield identical results
+assert.deepEqual(residentActivityFor('bear-03', nonMayorState(1080)), residentActivityFor('bear-03', nonMayorState(1080)));
+
+// 3. Rain override: all bears must stay indoors (never island, park, or beach)
+for (const minutes of [360, 495, 800, 1080]) {
+  for (const bear of residents) {
+    const rainState = { ...nonMayorState(minutes, 'rain'), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01' };
+    const loc = residentLocationFor(bear.id, rainState);
+    assert.equal(outdoorAreas.has(loc), false, `Rain override failed: ${bear.id} at ${minutes} resolved to outdoor ${loc}`);
+    assert.ok(validRooms.has(loc), `Rain override for ${bear.id} at ${minutes} must resolve to valid indoor room (got ${loc})`);
+  }
+}
+// Specifically confirm bears whose sunny schedule is outdoor (island/park/beach) move indoors on rain
+assert.equal(residentLocationFor('bear-01', mayorPangpangState(800)), 'park');
+assert.equal(residentLocationFor('bear-01', { ...mayorPangpangState(800), weather: 'rain' }), 'cafe');
+assert.equal(residentLocationFor('bear-03', nonMayorState(1080, 'sunny')), 'park');
+assert.equal(residentLocationFor('bear-03', nonMayorState(1080, 'rain')), 'home-3');
+
+// 4. Night override: every bear (including current mayor!) returns to their own home
+for (const nightMin of [0, 180, 329, 1200, 1260, 1439]) {
+  for (const bear of residents) {
+    const sunnyNight = { ...freshSave(), minutes: nightMin, weather: 'sunny' };
+    const rainNight = { ...freshSave(), minutes: nightMin, weather: 'rain' };
+    assert.equal(residentLocationFor(bear.id, sunnyNight), bear.home, `${bear.id} should be home at night (${nightMin})`);
+    assert.equal(residentLocationFor(bear.id, rainNight), bear.home, `${bear.id} should be home on rainy night (${nightMin})`);
+    assert.equal(BEAR_HOMES[bear.id], bear.home);
+  }
+}
+
+// 5. Dialogue integration: schedule activity line appears, mayor [0] & weather lines preserved
+for (const bear of residents) {
+  const st = { ...nonMayorState(800, 'sunny'), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01' };
+  const lines = residentDialogue(bear, st);
+  const act = residentActivityFor(bear.id, st);
+  if (act.source !== 'mayor' && act.dialogue) {
+    assert.ok(lines.includes(act.dialogue), `${bear.id} dialogue should include current activity line`);
+  }
+}
+const defaultMayorNightLines = residentDialogue(
+  residents.find(r => r.id === 'bear-02'),
+  { ...freshSave(), player: 'bear-01', minutes: 1260, weather: 'sunny' }
+);
+assert.match(defaultMayorNightLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved at night');
+
+// 6. Missing / malformed / corrupt schedule data falls back safely without throwing
+const brokenSchedules = [
+  null,
+  undefined,
+  {},
+  { bears: null },
+  { bears: { 'bear-01': { slots: [] } } },
+  { bears: { 'bear-01': { slots: [{ period: 'bad', start: -5, end: 9999, room: '', point: null }] } } },
+  { bears: { 'bear-01': { rainShelter: { room: 'island', point: [1, 2] }, slots: 'not-an-array' } } }
+];
+for (const bad of brokenSchedules) {
+  assert.doesNotThrow(() => {
+    for (const m of [NaN, -100, 495, 800, 1260, Infinity]) {
+      const st = { ...freshSave(), minutes: m, weather: 'sunny' };
+      const loc = residentLocationFor('bear-01', st, bad);
+      assert.ok(typeof loc === 'string' && loc.length > 0);
+      const visit = indoorVisitForBear('bear-01', st, bad);
+      assert.ok(visit === null || typeof visit.room === 'string');
+      const rainLoc = residentLocationFor('bear-01', { ...st, weather: 'rain' }, bad);
+      assert.equal(outdoorAreas.has(rainLoc), false, 'Fallback rain location must still be indoors');
+    }
+  });
+}
+assert.equal(residentLocationFor('__proto__', freshSave()), 'island');
+assert.equal(currentMayorId(null), 'bear-02');
+assert.equal(normalizeScheduleMinutes(NaN), 495);
+assert.equal(matchScheduleSlot([], 495), null);
+
+// Check validateScheduleSlots detects gaps and overlaps
+assert.equal(validateScheduleSlots([
+  { period: 'morning', start: 330, end: 720, room: 'island', point: [450, 360], activity: 'a' },
+  { period: 'afternoon', start: 700, end: 1020, room: 'island', point: [450, 360], activity: 'b' },
+  { period: 'evening', start: 1020, end: 1200, room: 'island', point: [450, 360], activity: 'c' },
+  { period: 'night', start: 1200, end: 330, room: 'home-2', point: [360, 225], activity: 'd' }
+]).valid, false, 'Overlapping schedule must fail validation');
+
+assert.equal(validateScheduleSlots([
+  { period: 'morning', start: 400, end: 720, room: 'island', point: [450, 360], activity: 'a' },
+  { period: 'afternoon', start: 720, end: 1020, room: 'island', point: [450, 360], activity: 'b' },
+  { period: 'evening', start: 1020, end: 1200, room: 'island', point: [450, 360], activity: 'c' },
+  { period: 'night', start: 1200, end: 330, room: 'home-2', point: [360, 225], activity: 'd' }
+]).valid, false, 'Schedule with gap must fail validation');
+
+console.log('Resident daily schedule coverage, walkability, rain/night overrides, dialogue integration, and fallback safety tests passed!');

@@ -1,4 +1,4 @@
-import { walkable, findPath } from './collision.mjs?v=82';
+import { walkable, clearSegment, findPath } from './collision.mjs?v=82';
 import { moveOnFoot, faceAlong, gaitFrame, seatMotion } from './movement.mjs?v=032';
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=54';
@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidentSchedules, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, dailyGoalsForDay, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer } from './multiplayer.js?v=67';
 
@@ -27,17 +27,23 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
-    data('assets/characters/residents.json'), data('assets/plants/canopies.json'),
+    data('assets/characters/residents.json'), data('assets/characters/schedules.json'), data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'), data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
+  setResidentSchedules(schedules);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
   ]);
   const roomById = new Map(rooms.map(room => [room.id,room]));
+  const topLevelRoomFor = roomId => {
+    let cur = roomById.get(roomId);
+    while (cur?.parent && roomById.has(cur.parent)) cur = roomById.get(cur.parent);
+    return cur ?? null;
+  };
   const roomNameById = new Map([['island','小熊島'],...rooms.map(room => [room.id,room.name])]);
   const characters = new Map(profiles);
   const bears = residents.filter(r => r.playable).map(bear => ({...bear,portrait:bust(asset(bear.portrait))}));
@@ -524,7 +530,7 @@ async function start() {
     }
 
     syncResidentVisibility() {
-      if (!this.walkers?.length) return;
+      if (!this.current) return;
       const selected = bears.find(bear => bear.id === state.player) ?? null;
       const remoteOnIsland = new Set();
       if (this.current === map && this.remotePeers) {
@@ -532,15 +538,95 @@ async function start() {
           if (peer.data.room === 'island' && peer.data.bear) remoteOnIsland.add(peer.data.bear);
         }
       }
-      const curId = this.current?.id ?? 'island';
-      for (const resident of this.walkers) {
-        const scheduledHere = residentLocationFor(resident.data.id, state) === curId;
-        const visible = scheduledHere
-          && resident.data.id !== selected?.id
-          && resident.data.id !== this.companion?.bear?.id
-          && !remoteOnIsland.has(resident.data.id);
-        resident.sprite.setVisible(visible);
-        resident.shadow?.setVisible(visible);
+      const curId = this.current.id ?? 'island';
+      if (this.current === map) {
+        if (!this.walkers?.length) return;
+        for (const resident of this.walkers) {
+          const act = residentActivityFor(resident.data.id, state);
+          const nextKey = act.room + ':' + act.period + ':' + act.source;
+          const hiddenByRole = resident.data.id === selected?.id
+            || resident.data.id === this.companion?.bear?.id
+            || remoteOnIsland.has(resident.data.id);
+          if (hiddenByRole) {
+            resident.enteringRoom = null;
+            resident.route = [];
+            resident.targetRoom = act.room;
+            resident.slotKey = nextKey;
+            resident.sprite.setVisible(false);
+            resident.shadow?.setVisible(false);
+            continue;
+          }
+          if (resident.slotKey !== nextKey || resident.targetRoom !== act.room) {
+            const nextPatrol = act.room === 'island' && act.points?.length ? act.points : resident.data.activity;
+            if (act.room === 'island') {
+              if (resident.targetRoom !== 'island' && !resident.sprite.visible) {
+                const prevDoor = topLevelRoomFor(resident.targetRoom)?.outdoor;
+                if (prevDoor && walkable(map, ...prevDoor)) {
+                  resident.pos.x = prevDoor[0];
+                  resident.pos.y = prevDoor[1];
+                }
+              }
+              resident.patrol = nextPatrol;
+              resident.patrolIndex = 0;
+              resident.enteringRoom = null;
+              resident.route = findPath(map, [resident.pos.x, resident.pos.y], nextPatrol[0]);
+              resident.sprite.setPosition(resident.pos.x, resident.pos.y).setDepth(resident.pos.y).setVisible(true);
+              resident.shadow?.setPosition(resident.pos.x, resident.pos.y).setDepth(resident.pos.y - 0.1).setVisible(true);
+            } else {
+              const destDoor = topLevelRoomFor(act.room)?.outdoor;
+              if (resident.sprite.visible && destDoor && walkable(map, ...destDoor)) {
+                resident.enteringRoom = act.room;
+                resident.route = findPath(map, [resident.pos.x, resident.pos.y], destDoor);
+              } else {
+                if (destDoor && walkable(map, ...destDoor)) {
+                  resident.pos.x = destDoor[0];
+                  resident.pos.y = destDoor[1];
+                }
+                resident.enteringRoom = null;
+                resident.route = [];
+                resident.sprite.setVisible(false);
+                resident.shadow?.setVisible(false);
+              }
+            }
+            resident.targetRoom = act.room;
+            resident.slotKey = nextKey;
+          } else {
+            const visible = act.room === 'island' || Boolean(resident.enteringRoom);
+            resident.sprite.setVisible(visible);
+            resident.shadow?.setVisible(visible);
+          }
+        }
+        return;
+      }
+
+      if (!this.walkers) this.walkers = [];
+      for (const r of residents) {
+        const act = residentActivityFor(r.id, state);
+        const wantHere = act.room === curId
+          && r.id !== selected?.id
+          && r.id !== this.companion?.bear?.id;
+        const existing = this.walkers.find(w => w.data.id === r.id);
+        if (wantHere && !existing) {
+          const visit = indoorVisitForBear(r.id, state);
+          if (visit?.room === curId) {
+            this.walkers.push(this.spawnRoomWalker(r, visit, true));
+          }
+        } else if (wantHere && existing) {
+          existing.leaving = false;
+          existing.sprite.setVisible(true);
+          existing.shadow?.setVisible(true);
+        } else if (!wantHere && existing) {
+          const exitPt = this.current.exit ?? this.current.spawn;
+          if (existing.indoorVisit?.seated || !exitPt || r.id === selected?.id || r.id === this.companion?.bear?.id) {
+            existing.leaving = false;
+            existing.route = [];
+            existing.sprite.setVisible(false);
+            existing.shadow?.setVisible(false);
+          } else if (!existing.leaving && existing.sprite.visible) {
+            existing.leaving = true;
+            existing.route = findPath(this.current, [existing.pos.x, existing.pos.y], exitPt);
+          }
+        }
       }
     }
 
@@ -976,13 +1062,37 @@ async function start() {
           this.add.image(x,y,'canopy-' + i).setDisplaySize(r*2,r*2).setDepth(y+r));
         this.world.push(...this.canopySprites);
         this.walkers = residents.map(r => {
+          const act = residentActivityFor(r.id, state);
+          const patrol = act.room === 'island' && act.points?.length ? act.points : r.activity;
+          const doorPt = act.room !== 'island' ? topLevelRoomFor(act.room)?.outdoor : null;
+          const rawStart = act.room === 'island' ? patrol[0] : (doorPt ?? patrol[0]);
+          const start = walkable(map, ...rawStart) ? rawStart : patrol[0];
           const profile = characters.get(r.sprite);
           const wScale = profile.sizeScale ?? 1;
-          const sprite = this.add.sprite(...r.activity[0],r.sprite,profile.idle.down).setOrigin(...profile.origin)
+          const sprite = this.add.sprite(...start, r.sprite, profile.idle[act.facing ?? 'down'] ?? profile.idle.down)
+            .setOrigin(...profile.origin)
             .setDisplaySize(profile.displayWidth * .83 * wScale, profile.displayHeight * .83 * wScale);
-          const shadow = this.add.ellipse(...r.activity[0], 15 * wScale, 5 * wScale, 0x354535, 0.31);
-          this.world.push(shadow,sprite);
-          return {sprite,shadow,data:r,profile};
+          const shadow = this.add.ellipse(...start, 15 * wScale, 5 * wScale, 0x354535, 0.31);
+          this.world.push(shadow, sprite);
+          return {
+            sprite,
+            shadow,
+            data: r,
+            profile,
+            pos: { x: start[0], y: start[1] },
+            vel: { x: 0, y: 0 },
+            facing: act.facing ?? 'down',
+            walkDistance: 0,
+            stall: 0,
+            patrol,
+            patrolIndex: 0,
+            pauseUntil: 0,
+            route: [],
+            targetRoom: act.room,
+            enteringRoom: null,
+            leaving: false,
+            slotKey: act.room + ':' + act.period + ':' + act.source
+          };
         });
         for (const {pin,room} of locations) this.pin(pin,room ? 0xe4a55e : 0xa17950,room ? 6.2 : 4.1);
         this.pin([435, 530], 0x3b8ea5, 5.2);
@@ -1030,57 +1140,15 @@ async function start() {
             this.world.push(g);
           }
         }
-        // Spawn indoor resident bears visiting this room (including current elected mayor in hall-3f)
-        const roomHeight = destination.characterHeight;
+        // Spawn indoor/sub-area resident bears visiting this room (including current elected mayor in hall-3f)
         this.walkers = residents
           .map(r => ({ r, visit: indoorVisitForBear(r.id, state) }))
           .filter(({ r, visit }) => r.id !== state.player && visit?.room === destination.id)
-          .map(({ r, visit }) => {
-            const profile = characters.get(r.sprite);
-            const scale = scaleForProfile(profile, roomHeight);
-            const py = visit.point[1] * this.floorScale;
-            let sprite;
-            let shadow = null;
-            if (visit.seated) {
-              const texKey = 'mayor-seat-' + r.id;
-              const srcTex = this.textures.get(r.sprite);
-              const baseFrame = srcTex.get(profile.idle[visit.facing] ?? profile.idle.down);
-              const joints = seatJoints(profile, visit.facing ?? 'down');
-              const canvasTex = this.textures.exists(texKey)
-                ? this.textures.get(texKey)
-                : this.textures.createCanvas(texKey, profile.frameWidth, profile.frameHeight);
-              const ctx = canvasTex.context;
-              paintSeatPose(ctx, baseFrame, joints, 1);
-              if (Number.isFinite(visit.deskClipY)) {
-                const displayH = profile.displayHeight * scale;
-                const worldTop = py - profile.origin[1] * displayH;
-                const clipWorldY = visit.deskClipY * this.floorScale;
-                const ratio = (clipWorldY - worldTop) / displayH;
-                const clipPx = Math.max(0, Math.min(profile.frameHeight, Math.round(ratio * profile.frameHeight)));
-                if (clipPx < profile.frameHeight) {
-                  ctx.clearRect(0, clipPx, profile.frameWidth, profile.frameHeight - clipPx);
-                }
-              }
-              canvasTex.refresh();
-              sprite = this.add.image(visit.point[0], py, texKey)
-                .setOrigin(...profile.origin)
-                .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
-                .setDepth(visit.point[1]);
-              this.world.push(sprite);
-            } else {
-              sprite = this.add.sprite(visit.point[0], py, r.sprite, profile.idle[visit.facing] ?? profile.idle.down)
-                .setOrigin(...profile.origin)
-                .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
-                .setDepth(visit.point[1]);
-              shadow = this.add.ellipse(visit.point[0], py, 18 * scale, 6 * scale * this.floorScale, 0x354535, 0.31)
-                .setDepth(visit.point[1] - 0.1);
-              this.world.push(shadow, sprite);
-            }
-            return { sprite, shadow, data: r, profile, indoorVisit: visit };
-          });
+          .map(({ r, visit }) => this.spawnRoomWalker(r, visit, false));
         this.refreshInteractions();
         this.drawRoomPins();
       }
+      this._lastResidentMinute = Math.floor(state.minutes);
       this.ui.location(separateArea ? destination.name : '環島散步',outdoors ? 'outdoor' : separateArea ? 'room' : 'island');
       this.fit = this.fitZoom();
       const portrait = this.scale.height > this.scale.width;
@@ -1104,6 +1172,93 @@ async function start() {
       this.publishMp(true);
       this.syncMpUi();
       if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
+    }
+
+    spawnRoomWalker(r, visit, atDoor = false) {
+      const destination = this.current;
+      const roomHeight = destination.characterHeight;
+      const profile = characters.get(r.sprite);
+      const scale = scaleForProfile(profile, roomHeight);
+      if (visit.seated) {
+        const py = visit.point[1] * this.floorScale;
+        const texKey = 'mayor-seat-' + r.id;
+        const srcTex = this.textures.get(r.sprite);
+        const baseFrame = srcTex.get(profile.idle[visit.facing] ?? profile.idle.down);
+        const joints = seatJoints(profile, visit.facing ?? 'down');
+        const canvasTex = this.textures.exists(texKey)
+          ? this.textures.get(texKey)
+          : this.textures.createCanvas(texKey, profile.frameWidth, profile.frameHeight);
+        const ctx = canvasTex.context;
+        paintSeatPose(ctx, baseFrame, joints, 1);
+        if (Number.isFinite(visit.deskClipY)) {
+          const displayH = profile.displayHeight * scale;
+          const worldTop = py - profile.origin[1] * displayH;
+          const clipWorldY = visit.deskClipY * this.floorScale;
+          const ratio = (clipWorldY - worldTop) / displayH;
+          const clipPx = Math.max(0, Math.min(profile.frameHeight, Math.round(ratio * profile.frameHeight)));
+          if (clipPx < profile.frameHeight) {
+            ctx.clearRect(0, clipPx, profile.frameWidth, profile.frameHeight - clipPx);
+          }
+        }
+        canvasTex.refresh();
+        const sprite = this.add.image(visit.point[0], py, texKey)
+          .setOrigin(...profile.origin)
+          .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
+          .setDepth(visit.point[1]);
+        this.world.push(sprite);
+        return {
+          sprite,
+          shadow: null,
+          data: r,
+          profile,
+          indoorVisit: visit,
+          pos: { x: visit.point[0], y: visit.point[1] },
+          vel: { x: 0, y: 0 },
+          facing: visit.facing ?? 'down',
+          walkDistance: 0,
+          stall: 0,
+          patrol: null,
+          patrolIndex: 0,
+          pauseUntil: 0,
+          route: [],
+          targetRoom: destination.id,
+          enteringRoom: null,
+          leaving: false
+        };
+      }
+      const doorPt = destination.exit ?? destination.spawn;
+      const targetPt = walkable(destination, ...visit.point) ? visit.point : destination.spawn;
+      const startPt = atDoor && doorPt && walkable(destination, ...doorPt) ? doorPt : targetPt;
+      const py = startPt[1] * this.floorScale;
+      const sprite = this.add.sprite(startPt[0], py, r.sprite, profile.idle[visit.facing] ?? profile.idle.down)
+        .setOrigin(...profile.origin)
+        .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
+        .setDepth(startPt[1]);
+      const shadow = this.add.ellipse(startPt[0], py, 18 * scale, 6 * scale * this.floorScale, 0x354535, 0.31)
+        .setDepth(startPt[1] - 0.1);
+      this.world.push(shadow, sprite);
+      const route = atDoor && Math.hypot(targetPt[0] - startPt[0], targetPt[1] - startPt[1]) > 8
+        ? findPath(destination, startPt, targetPt)
+        : [];
+      return {
+        sprite,
+        shadow,
+        data: r,
+        profile,
+        indoorVisit: visit,
+        pos: { x: startPt[0], y: startPt[1] },
+        vel: { x: 0, y: 0 },
+        facing: visit.facing ?? 'down',
+        walkDistance: 0,
+        stall: 0,
+        patrol: visit.points?.length ? visit.points : null,
+        patrolIndex: 0,
+        pauseUntil: 0,
+        route,
+        targetRoom: destination.id,
+        enteringRoom: null,
+        leaving: false
+      };
     }
 
     pin([x,floorY],color,radius) {
@@ -3490,8 +3645,8 @@ async function start() {
     }
 
     talk(resident) {
-      const {data,sprite,profile,indoorVisit} = resident;
-      const resPt = indoorVisit?.talkPoint ?? indoorVisit?.point ?? [sprite.x, sprite.y];
+      const {data,sprite,profile,indoorVisit,pos} = resident;
+      const resPt = indoorVisit?.talkPoint ?? (pos ? [pos.x, pos.y] : [sprite.x, sprite.y / (this.floorScale || 1)]);
       const isMayor = data.id === currentMayorId(state);
       const title = isMayor
         ? (state.election ? '第 ' + state.election.term + ' 屆小熊島長' : '第一屆小熊島市長')
@@ -3555,9 +3710,9 @@ async function start() {
       let resident = null;
       let closest = item ? Math.min(29,di(item)) : 29;
       for (const walker of this.walkers) {
-        const {sprite,indoorVisit} = walker;
+        const {sprite,indoorVisit,pos} = walker;
         if (!sprite.visible) continue;
-        const range = d(indoorVisit?.talkPoint ?? indoorVisit?.point ?? [sprite.x,sprite.y]);
+        const range = d(indoorVisit?.talkPoint ?? (pos ? [pos.x, pos.y] : [sprite.x, sprite.y / (this.floorScale || 1)]));
         if (indoorVisit?.seated && range <= 36) {
           resident = walker;
           break;
@@ -3593,37 +3748,100 @@ async function start() {
       if (!this.ui.perform()) this.ui.notify('走近門口、家具或小熊即可互動。');
     }
 
-    animateResidents(time) {
-      const {speed,segmentSeconds,pauseSeconds} = residentSchedule(state);
+    animateResidents(time, dt = 0) {
+      const {speed,pauseSeconds} = residentSchedule(state);
+      const strideScale = this.current === map ? 0.83 : 1;
       this.walkers.forEach((walker,i) => {
-        const {sprite,shadow,data,profile} = walker;
+        const {sprite,shadow,profile,indoorVisit,pos,vel} = walker;
+        if (!sprite.visible || indoorVisit?.seated || !pos) return;
         if (walker === this.talkingResident) {
-          const face = faceAlong(this.position.x - sprite.x,this.position.y - sprite.y,'down');
+          const face = faceAlong(this.position.x - pos.x,(this.position.y - pos.y) * this.floorScale,walker.facing ?? 'down');
+          walker.facing = face;
           sprite.setFrame(profile.idle[face]);
           return;
         }
-        const cycle = ((time/1000+i*7)%(segmentSeconds*data.activity.length))/segmentSeconds;
-        const stop = Math.floor(cycle);
-        const point = data.activity[stop];
-        const next = data.activity[(stop+1)%data.activity.length];
-        const dx = next[0]-point[0];
-        const dy = next[1]-point[1];
-        const dist = Math.hypot(dx,dy);
-        const seconds = Math.max(.1,dist/speed);
-        const travel = Phaser.Math.Clamp(((cycle-stop)*segmentSeconds-pauseSeconds)/seconds,0,1);
-        const x = point[0]+dx*travel;
-        const y = point[1]+dy*travel;
-        const facing = faceAlong(dx,dy,'down');
-        const frame = gaitFrame(profile,facing,travel>0 && travel<1,travel*dist,time,.83);
-        shadow?.setPosition(x,y).setDepth(y-.1);
-        sprite.setPosition(x,y).setDepth(y).setFrame(frame);
+        if (dt <= 0) {
+          sprite.setFrame(profile.idle[walker.facing ?? 'down']);
+          return;
+        }
+        if (walker.route?.length) {
+          const nextPt = walker.route[0];
+          if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
+            walker.route.shift();
+            if (!walker.route.length) {
+              if (walker.enteringRoom || walker.leaving) {
+                walker.enteringRoom = null;
+                walker.leaving = false;
+                sprite.setVisible(false);
+                shadow?.setVisible(false);
+                return;
+              }
+              walker.pauseUntil = time + pauseSeconds * 1000;
+            }
+          }
+        } else if (walker.patrol?.length > 1 && time >= (walker.pauseUntil ?? 0)) {
+          const nextIdx = (walker.patrolIndex + 1) % walker.patrol.length;
+          const dest = walker.patrol[nextIdx];
+          if (Math.hypot(dest[0] - pos.x, (dest[1] - pos.y) * this.floorScale) < 6) {
+            walker.patrolIndex = nextIdx;
+            walker.pauseUntil = time + pauseSeconds * 1000;
+          } else if (!clearSegment(this.current, [pos.x, pos.y], dest)) {
+            walker.route = findPath(this.current, [pos.x, pos.y], dest);
+          }
+        }
+        const target = walker.route?.[0]
+          ?? (walker.patrol?.length > 1 && time >= (walker.pauseUntil ?? 0)
+            ? walker.patrol[(walker.patrolIndex + 1) % walker.patrol.length]
+            : null);
+        let moving = false;
+        if (target) {
+          const dx = target[0] - pos.x;
+          const dy = (target[1] - pos.y) * this.floorScale;
+          const oldX = pos.x;
+          const oldY = pos.y;
+          const dist = moveOnFoot(this.current, pos, vel, [dx, dy], dt, speed, this.floorScale);
+          moving = dist > 0.001;
+          if (!moving) {
+            walker.stall = (walker.stall ?? 0) + dt;
+            if (walker.stall > 0.6) {
+              walker.stall = 0;
+              walker.route = [];
+              vel.x = 0;
+              vel.y = 0;
+              if (walker.enteringRoom || walker.leaving) {
+                walker.enteringRoom = null;
+                walker.leaving = false;
+                sprite.setVisible(false);
+                shadow?.setVisible(false);
+                return;
+              }
+              if (walker.patrol?.length) {
+                walker.patrolIndex = (walker.patrolIndex + 1) % walker.patrol.length;
+              }
+              walker.pauseUntil = time + pauseSeconds * 1000;
+            }
+          } else {
+            walker.stall = 0;
+          }
+          walker.walkDistance = moving ? (walker.walkDistance ?? 0) + dist : 0;
+          if (moving) walker.facing = faceAlong(pos.x - oldX, (pos.y - oldY) * this.floorScale, walker.facing ?? 'down');
+        } else {
+          vel.x = 0;
+          vel.y = 0;
+          walker.walkDistance = 0;
+          if (!walker.patrol && indoorVisit?.facing) walker.facing = indoorVisit.facing;
+        }
+        const footY = pos.y * this.floorScale;
+        const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+        shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+        sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
         if (this.current === map && sprite.visible && !this.sleep && !this.seat && !this.trackRace) {
-          const distToPlayer = Math.hypot(x - this.position.x, y - this.position.y);
+          const distToPlayer = Math.hypot(pos.x - this.position.x, pos.y - this.position.y);
           if (distToPlayer < 32 && time - (walker.lastGreetAt ?? -30000) > 22000) {
             walker.lastGreetAt = time;
             const glyphs = ['✿', '♪', '☀', '🐾'];
             const glyph = glyphs[Math.floor((time / 1000 + i) % glyphs.length)];
-            this.spawnFloatingGlyph(x, y * this.floorScale - 26, glyph, '#6a4d3b', '#fffaf0', 14, 1.4);
+            this.spawnFloatingGlyph(pos.x, footY - 26, glyph, '#6a4d3b', '#fffaf0', 14, 1.4);
           }
         }
       });
@@ -3810,9 +4028,9 @@ async function start() {
       this.updateRemotePeers(time,dt);
       this.publishMp(false);
       this.drawDynamicEffects(time);
+      this.animateResidents(time, paused ? 0 : dt);
       if (this.current === map) {
         this.canopySprites.forEach((sprite,i) => { sprite.rotation = Math.sin(time/810+i*1.27)*(state.weather === 'rain' ? .049 : .023); });
-        this.animateResidents(time);
         if (!paused) this.updateMarathon(dt);
         if (moved) {
           const found = locations.find(p => !state.discovered.includes(p.id) && distance(x,y,roomById.get(p.room)?.outdoor ?? p.pin) < 24);
@@ -3829,6 +4047,11 @@ async function start() {
           : null;
       this.ui.prompt(racePrompt ?? (this.sleep ? (this.sleep.phase === 'sleeping' ? '起床／迎向清晨' : '休息中') : this.seat ? (this.seat.progress ? '起身' : '取消') : door ? '進入 ' + door.name : action));
       this.animateEnvironment(time,dt,this.sceneEffects);
+      const wholeMinute = Math.floor(state.minutes);
+      if (wholeMinute !== this._lastResidentMinute) {
+        this._lastResidentMinute = wholeMinute;
+        this.syncResidentVisibility();
+      }
       const camera = this.cameras.main;
       if (this.inputState.follow) {
         const lerp = 1-Math.exp(-dt*8);
