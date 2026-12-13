@@ -47,13 +47,16 @@ import {
   getResidentPersonality,
   residentPersonalitySummary,
   pickCatchphraseLine,
-  shouldIncludeCatchphrase
+  shouldIncludeCatchphrase,
+  pickWeatherMoodLine,
+  getWeatherMoodDialogues
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
 const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/interactions.json', import.meta.url), 'utf8'));
 const locationDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/location-dialogues.json', import.meta.url), 'utf8'));
+const weatherMoods = JSON.parse(fs.readFileSync(new URL('../assets/characters/weather-moods.json', import.meta.url), 'utf8'));
 const roomIds = JSON.parse(fs.readFileSync(new URL('../assets/interiors/rooms.json', import.meta.url), 'utf8'));
 const weathers = ['sunny', 'cloudy', 'rain'];
 
@@ -1045,4 +1048,102 @@ assert.doesNotThrow(() => {
   assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, and personality/catchphrase tests passed!');
+// 10. Weather-linked mood dialogues (data-driven, selectable per weather, non-overwriting, [0] priority intact, missing-data safe)
+assert.ok(getWeatherMoodDialogues()?.bears, 'weather-moods.json should be loaded via getWeatherMoodDialogues');
+const moodSignatureKeywords = {
+  sunny: /出門|走出門|外出/,
+  cloudy: /散步/,
+  rain: /室內|屋裡|屋子/
+};
+const requiredCatchphraseInMood = {
+  'bear-01': '好我會在思考看看！',
+  'bear-02': '慢慢來就好。',
+  'bear-03': '今年的楓葉緩緩的飄落……',
+  'bear-04': '……嗯，我聽見了。',
+  'bear-05': '我也可以'
+};
+
+for (const bear of residents) {
+  const allMoodLinesForBear = [];
+  for (const w of weathers) {
+    const entries = weatherMoods.bears?.[bear.id]?.[w];
+    assert.ok(Array.isArray(entries) && entries.length >= 2, `${bear.id} missing weather mood entries for ${w}`);
+    assert.ok(entries.every(l => typeof l === 'string' && l.trim().length > 0), `${bear.id} ${w} mood lines must be non-empty`);
+    assert.ok(entries.some(l => moodSignatureKeywords[w].test(l)), `${bear.id} ${w} mood lines should reflect ${w} mood theme`);
+    allMoodLinesForBear.push(...entries);
+
+    const pickedSeen = new Set();
+    const inDialogueSeen = new Set();
+    for (let day = 1; day <= 6; day++) {
+      for (const minutes of [495, 720, 1080]) {
+        const st = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: w, day, minutes };
+        const moodLine = pickWeatherMoodLine(bear.id, st);
+        assert.ok(entries.includes(moodLine), `${bear.id} ${w} pickWeatherMoodLine must return valid mood line`);
+        pickedSeen.add(moodLine);
+
+        const dialogue = residentDialogue(bear, st, { room: 'island' });
+        assert.ok(dialogue.includes(moodLine), `${bear.id} ${w} residentDialogue must include selected weather mood line`);
+        const expectedWeather = pickWeatherLine(bear.id, st, periodFromMinutes(minutes) === 'night' ? 'night' : 'day');
+        if (expectedWeather) {
+          assert.ok(dialogue.includes(expectedWeather), `${bear.id} ${w} weather mood line must not overwrite weather observation line`);
+        }
+        const expectedLoc = pickLocationLine(bear.id, 'island', st);
+        if (expectedLoc) {
+          assert.ok(dialogue.includes(expectedLoc), `${bear.id} ${w} weather mood line must not overwrite location line`);
+        }
+        inDialogueSeen.add(moodLine);
+      }
+    }
+    assert.equal(pickedSeen.size, entries.length, `${bear.id} should rotate through all ${w} mood lines`);
+    assert.equal(inDialogueSeen.size, entries.length, `${bear.id} ${w} mood lines should all be reachable via residentDialogue`);
+  }
+  assert.ok(
+    allMoodLinesForBear.some(l => l.includes(requiredCatchphraseInMood[bear.id])),
+    `${bear.id} weather mood lines should naturally intersperse catchphrase`
+  );
+}
+
+// [0] priority remains intact across sunny / cloudy / rain when weather mood lines are included
+for (const w of weathers) {
+  const mayorPangMood = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: w, minutes: 720 });
+  assert.match(mayorPangMood[0], /第一屆小熊島市長胖胖/);
+  assert.ok(mayorPangMood.includes(pickWeatherMoodLine('bear-02', { ...freshSave(), weather: w, minutes: 720 })));
+
+  const electedMood = residentDialogue(xiaotao, { ...electedState, weather: w });
+  assert.match(electedMood[0], /第 2 屆小熊島長 小濤/);
+  assert.ok(electedMood.includes(pickWeatherMoodLine('bear-01', { ...electedState, weather: w })));
+
+  const campaignMood = residentDialogue(xiaotao, { ...campaignState, weather: w });
+  assert.match(campaignMood[0], /政見差異/);
+  assert.ok(campaignMood.includes(pickWeatherMoodLine('bear-01', { ...campaignState, weather: w })));
+}
+
+// Missing / invalid weather, unknown bear, or malformed weather-moods data falls back safely without throwing
+for (const badWeather of [undefined, null, '', 'typhoon', '__proto__', 'constructor']) {
+  assert.equal(pickWeatherMoodLine('bear-01', { ...freshSave(), weather: badWeather }), null);
+  const lines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-04', weather: badWeather, minutes: 720 });
+  assert.ok(Array.isArray(lines) && lines.length >= 2);
+  assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+}
+for (const brokenMoods of [
+  null,
+  {},
+  [],
+  { bears: null },
+  { bears: { 'bear-01': null } },
+  { bears: { 'bear-01': { sunny: ['', '   ', null, 123] } } }
+]) {
+  assert.doesNotThrow(() => {
+    assert.equal(pickWeatherMoodLine('bear-01', { ...freshSave(), weather: 'sunny' }, brokenMoods), null);
+    const lines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 720 }, { weatherMoods: brokenMoods });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  });
+}
+assert.doesNotThrow(() => {
+  assert.equal(pickWeatherMoodLine(null, freshSave()), null);
+  assert.equal(pickWeatherMoodLine('__proto__', freshSave()), null);
+  assert.equal(pickWeatherMoodLine('bear-99', freshSave()), null);
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, and weather mood dialogue tests passed!');
