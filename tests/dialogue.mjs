@@ -110,7 +110,13 @@ import {
   getDailyShopSpecialsSummary,
   dailyTreatForShop,
   pickShopSpecialLine,
-  treatById
+  treatById,
+  TOMORROW_WEATHER_META,
+  TOMORROW_WEATHER_REMINDERS,
+  predictWeatherForDay,
+  resolveTomorrowWeather,
+  pickDutyBearForDay,
+  getTomorrowWeatherForecast
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2269,4 +2275,62 @@ const grocerElectionLines = residentDialogue(xiaotao, { ...freshSave(), day: 2, 
 assert.match(grocerElectionLines[0], /選戰第 1 天/, 'Election [0] priority preserved when talking in grocer');
 assert.ok(grocerElectionLines.includes(pickShopSpecialLine('bear-01', { day: 2 }, { room: 'grocer' })));
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, and daily shop special tests passed!');
+// 19. Tomorrow weather forecast (#66): deterministic weather, multiplayer consistency, 5-bear duty/mayor personalities
+const predictedSet = new Set([1, 2, 3, 4, 5, 6].map(d => predictWeatherForDay(d)));
+assert.deepEqual([...predictedSet].sort(), ['cloudy', 'rain', 'sunny'], 'predictWeatherForDay must cover all 3 climates');
+assert.equal(predictWeatherForDay(0), predictWeatherForDay(1), 'Invalid day falls back safely to day 1');
+assert.equal(predictWeatherForDay(-3), predictWeatherForDay(1));
+
+for (const badTomorrow of [undefined, null, '', 'typhoon', '__proto__']) {
+  assert.equal(resolveTomorrowWeather({ day: 2, tomorrowWeather: badTomorrow }), predictWeatherForDay(2));
+}
+assert.equal(resolveTomorrowWeather({ day: 2, tomorrowWeather: 'sunny' }), 'sunny');
+
+// Multiplayer consistency: different local players on the same day & election see identical forecast & speaker
+const mpClientA = { day: 2, player: 'bear-01' };
+const mpClientB = { day: 2, player: 'bear-05' };
+assert.deepEqual(getTomorrowWeatherForecast(mpClientA), getTomorrowWeatherForecast(mpClientB));
+assert.equal(getTomorrowWeatherForecast(mpClientA).weather, 'rain');
+assert.equal(getTomorrowWeatherForecast(mpClientA).forecastDay, 3);
+assert.equal(
+  getTomorrowWeatherForecast({ ...freshSave(), day: 2, tomorrowWeather: predictWeatherForDay(2), player: 'bear-01' }).weather,
+  'rain'
+);
+
+// Duty rotation covers all 5 bears across days 1..5 with mayor on day 1 & elected mayor respected
+const dutyIds = new Set();
+for (let d = 1; d <= 5; d += 1) {
+  const duty = pickDutyBearForDay({ ...freshSave(), day: d });
+  dutyIds.add(duty.speakerId);
+  assert.equal(duty.role, d === 1 ? 'mayor' : 'duty');
+}
+assert.equal(dutyIds.size, 5, 'All 5 bears rotate through duty/mayor forecast responsibility');
+
+const meimeiMayorForecast = getTomorrowWeatherForecast({
+  ...freshSave(),
+  day: 1,
+  tomorrowWeather: 'rain',
+  election: { term: 3, mayorId: 'bear-03', mayorName: '紅毛熊美美', winnerVotes: 4, winnerRate: 80, avgSupport: 72, mayorPolicies: ['park'], standings: [] }
+});
+assert.equal(meimeiMayorForecast.speakerId, 'bear-03');
+assert.equal(meimeiMayorForecast.role, 'mayor');
+assert.match(meimeiMayorForecast.roleLabel, /第 3 屆島長/);
+assert.match(meimeiMayorForecast.line, /明天可能會下雨/);
+
+for (const bear of residents) {
+  for (const role of ['duty', 'mayor']) {
+    for (const weather of Object.keys(TOMORROW_WEATHER_META)) {
+      const f = getTomorrowWeatherForecast({ ...freshSave(), day: 2 }, { bearId: bear.id, role, weather });
+      assert.equal(f.speakerId, bear.id);
+      assert.equal(f.role, role);
+      assert.equal(f.weather, weather);
+      assert.ok(typeof f.line === 'string' && f.line.trim().length > 8, `Missing ${bear.id} ${role} ${weather} forecast line`);
+      if (weather === 'rain') assert.match(f.line, /明天可能會下雨/, `${bear.id} ${role} rain line should mention tomorrow rain`);
+    }
+  }
+}
+assert.match(TOMORROW_WEATHER_REMINDERS['bear-02'].duty.rain[0], /慢慢來/);
+assert.match(TOMORROW_WEATHER_REMINDERS['bear-04'].duty.rain[0], /……/);
+assert.match(TOMORROW_WEATHER_REMINDERS['bear-05'].duty.sunny[0], /哇|超級/);
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, and tomorrow weather forecast tests passed!');

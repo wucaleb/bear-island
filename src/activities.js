@@ -832,9 +832,199 @@ export function nextMailboxLetter(state) {
   return events.find(mail => mail && typeof mail.id === 'string' && !mail.read && !read.has(mail.id)) ?? null;
 }
 
+export const TOMORROW_WEATHER_META = Object.freeze({
+  sunny: Object.freeze({ id: 'sunny', label: '晴天', icon: '☀️' }),
+  cloudy: Object.freeze({ id: 'cloudy', label: '陰天', icon: '☁️' }),
+  rain: Object.freeze({ id: 'rain', label: '雨天', icon: '🌧️' })
+});
+
+const FORECAST_BEAR_ORDER = Object.freeze(['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']);
+
+export const TOMORROW_WEATHER_REMINDERS = Object.freeze({
+  'bear-01': Object.freeze({
+    duty: Object.freeze({
+      sunny: Object.freeze([
+        '明天聽說會是大晴天……雖然我平常比較低調，但還是偷偷期待去沙灘看看退潮後有沒有新貝殼。好，我會再思考看看明天先去哪裡走走！'
+      ]),
+      cloudy: Object.freeze([
+        '剛才看海面雲層厚厚的，明天大概會是陰天喔。涼涼的風散步起來其實滿舒服的，沒什麼好慌張，慢慢逛就好。'
+      ]),
+      rain: Object.freeze([
+        '唔，觀測到明天可能會下雨呢……雖然我心裡有點小緊張怕衣服淋濕，但待在麵包店或咖啡廳聽雨聲也不錯，記得帶把傘吧。'
+      ])
+    }),
+    mayor: Object.freeze({
+      sunny: Object.freeze([
+        '身為島長稍微看了海象，明天會是大晴天……雖然我平常不愛張揚，但大家明天可以放心出門曬太陽、逛逛商店街喔。'
+      ]),
+      cloudy: Object.freeze([
+        '以島長身分替大家留意了雲層，明天預計會是陰天。不用慌張，溫和的微風很適合安排整天的島上散步。'
+      ]),
+      rain: Object.freeze([
+        '提醒各位島民，明天可能會下雨喔……身為島長要先跟大家說一聲，明天記得帶傘、經過碼頭轉角時慢一點喔。'
+      ])
+    })
+  }),
+  'bear-02': Object.freeze({
+    duty: Object.freeze({
+      sunny: Object.freeze([
+        '明天會放晴喔，陽光暖暖的……不用趕行程，慢慢來就好，去廣場長椅曬曬太陽也很棒呢。'
+      ]),
+      cloudy: Object.freeze([
+        '看雲朵移動的步調，明天應該會是柔和的陰天呀。不曬也不冷，正好適合沿著山邊或海灣慢慢繞遠路散步。'
+      ]),
+      rain: Object.freeze([
+        '明天可能會下雨喔……不急不趕，下雨天就把步調再放慢一點，去咖啡廳喝杯熱茶或在家裡歇著，慢慢來就好。'
+      ])
+    }),
+    mayor: Object.freeze({
+      sunny: Object.freeze([
+        '島上的事穩穩走著就好——明天預計是晴朗的好天氣，各位島民明天可以不急不趕地出門散散心。'
+      ]),
+      cloudy: Object.freeze([
+        '身為島長替大家看了一下天色，明天會是安穩的陰天。慢慢來就好，明天的海風會很溫柔的。'
+      ]),
+      rain: Object.freeze([
+        '各位島民晚安，明天可能會下雨喔。身為島長提醒大家明早出門放慢腳步、記得撐傘，也別忘了在長椅歇腳喝杯熱茶。'
+      ])
+    })
+  }),
+  'bear-03': Object.freeze({
+    duty: Object.freeze({
+      sunny: Object.freeze([
+        '看夕陽的蜜桃金色就知道，明天一定會是閃閃發亮的大晴天！記得去操場花圃看看被陽光曬暖的小花，像水彩畫一樣美呢。'
+      ]),
+      cloudy: Object.freeze([
+        '天邊的雲彩染成了柔和的灰紫與乳白色，明天大概會是多雲的陰天喔。這種溫潤的光線最適合細細畫進醫學院植物筆記裡了。'
+      ]),
+      rain: Object.freeze([
+        '明天可能會下雨喔……細雨落在小雛菊花瓣上一定很浪漫，不過出門別忘了帶傘，照護好身子才像未來的醫生呢。'
+      ])
+    }),
+    mayor: Object.freeze({
+      sunny: Object.freeze([
+        '身為島長向大家預報：明天的島嶼會被金箔般的晴天陽光包圍喔！明早記得去廣場和花圃感受這份閃亮亮的好天氣。'
+      ]),
+      cloudy: Object.freeze([
+        '身為島長觀察了晚霞色調，明天會是柔柔的陰天。淡雅的銀灰雲光就像水彩底色一樣，很適合大家優雅地散步呢。'
+      ]),
+      rain: Object.freeze([
+        '島長溫暖叮嚀：明天可能會下雨喔。請大家明天出門記得帶傘、小心別著涼了，照顧好自己才是最重要的醫者之道呢。'
+      ])
+    })
+  }),
+  'bear-04': Object.freeze({
+    duty: Object.freeze({
+      sunny: Object.freeze([
+        '……明天是晴天。海面會很亮……想出門吹風的話，記得早點出發。'
+      ]),
+      cloudy: Object.freeze([
+        '……嗯，看海霧的樣子，明天會是陰天。不刺眼的微光……適合帶本書坐在咖啡廳窗邊。'
+      ]),
+      rain: Object.freeze([
+        '……明天可能會下雨。雨聲很安靜……出門記得撐傘，或在屋裡配著熱拿鐵讀幾頁書吧。'
+      ])
+    }),
+    mayor: Object.freeze({
+      sunny: Object.freeze([
+        '……以島長身分告訴大家，明天是晴天。天色會很明亮……想散步或釣魚的話，明天很適合。'
+      ]),
+      cloudy: Object.freeze([
+        '……明天預報是陰天。身為島長……只希望大家明天都能照自己的步調，安靜自在地過一天。'
+      ]),
+      rain: Object.freeze([
+        '……各位島民，明天可能會下雨。出門請記得帶傘……待在室內聽雨看書，也是很踏實的一天。'
+      ])
+    })
+  }),
+  'bear-05': Object.freeze({
+    duty: Object.freeze({
+      sunny: Object.freeze([
+        '哇！明天是超級大晴天耶！我可以早起衝去操場跑兩圈，再仰望亮晶晶的大海和大太陽！'
+      ]),
+      cloudy: Object.freeze([
+        '明天好像會是陰天喔！涼涼的超級好跑跳，既不會曬昏頭又有大風可以探險，我也可以走遍整座島！'
+      ]),
+      rain: Object.freeze([
+        '哇，明天可能會下雨耶！雖然不能亂踩水坑會被唸，但穿上雨衣去聽滴答滴答的冒險聲音也超級酷！記得帶傘喔！'
+      ])
+    }),
+    mayor: Object.freeze({
+      sunny: Object.freeze([
+        '各位島民注意！超級島長 zion 報告：明天是超級無敵大晴天！大家明天一起元氣滿滿去探險吧！'
+      ]),
+      cloudy: Object.freeze([
+        '島長 zion 來播報天氣啦！明天是涼爽的陰天喔！不熱也不曬，在廣場跟操場活動都超級剛好的！'
+      ]),
+      rain: Object.freeze([
+        '島長 zion 提醒大家，明天可能會下雨耶！雖然雨滴很大顆，但我也可以帶大家撐傘去探險——明天出門千萬別忘記帶傘喔！'
+      ])
+    })
+  })
+});
+
 export function predictWeatherForDay(day = 1) {
-  const cycle = ['sunny', 'cloudy', 'sunny', 'rain', 'sunny', 'cloudy'];
-  return cycle[((Math.max(1, day) - 1) * 2 + 1) % cycle.length];
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const cycle = ['cloudy', 'rain', 'sunny', 'cloudy', 'sunny', 'rain'];
+  return cycle[(safeDay - 1) % cycle.length];
+}
+
+export function resolveTomorrowWeather(state = {}) {
+  const raw = state?.tomorrowWeather;
+  if (typeof raw === 'string' && Object.hasOwn(TOMORROW_WEATHER_META, raw)) {
+    return raw;
+  }
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  return predictWeatherForDay(day);
+}
+
+export function pickDutyBearForDay(state = {}, options = {}) {
+  const mayorId = currentMayorId(state);
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  if (typeof options?.bearId === 'string' && VALID_BEAR_IDS.has(options.bearId)) {
+    const role = options.role === 'mayor' || (options.role !== 'duty' && options.bearId === mayorId)
+      ? 'mayor'
+      : 'duty';
+    return { speakerId: options.bearId, role, mayorId, day };
+  }
+  const roster = [mayorId, ...FORECAST_BEAR_ORDER.filter(id => id !== mayorId)];
+  const slotIdx = (day - 1) % roster.length;
+  return {
+    speakerId: roster[slotIdx],
+    role: slotIdx === 0 ? 'mayor' : 'duty',
+    mayorId,
+    day
+  };
+}
+
+export function getTomorrowWeatherForecast(state = {}, options = {}) {
+  const weather = typeof options?.weather === 'string' && Object.hasOwn(TOMORROW_WEATHER_META, options.weather)
+    ? options.weather
+    : resolveTomorrowWeather(state);
+  const { speakerId, role, mayorId, day } = pickDutyBearForDay(state, options);
+  const meta = TOMORROW_WEATHER_META[weather];
+  const speakerName = (role === 'mayor' && speakerId === mayorId && typeof state?.election?.mayorName === 'string' && state.election.mayorName.trim())
+    ? state.election.mayorName.trim()
+    : (LETTER_BEAR_NAMES[speakerId] ?? '胖胖');
+  const pool = TOMORROW_WEATHER_REMINDERS[speakerId]?.[role]?.[weather]
+    ?? TOMORROW_WEATHER_REMINDERS[speakerId]?.duty?.[weather]
+    ?? [];
+  const line = pool.length ? pool[(day - 1) % pool.length] : `明天可能會是${meta.label}，記得提前規劃喔。`;
+  const roleLabel = role === 'mayor'
+    ? (state?.election ? `第 ${state.election.term ?? 2} 屆島長` : '第一屆島長')
+    : '今日值日小熊';
+  return {
+    day,
+    forecastDay: day + 1,
+    weather,
+    weatherLabel: meta.label,
+    weatherIcon: meta.icon,
+    speakerId,
+    speakerName,
+    role,
+    roleLabel,
+    line
+  };
 }
 
 export const TRACK_LOOP_POINTS = [
