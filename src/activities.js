@@ -254,7 +254,7 @@ export const weatherLines = {
 
 const VALID_WEATHER_MOOD_WEATHERS = new Set(['sunny', 'cloudy', 'rain']);
 
-function normalizeMoodLineChoices(raw) {
+function normalizeLineChoices(raw) {
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
     return trimmed ? [trimmed] : [];
@@ -301,12 +301,52 @@ export function pickWeatherMoodLine(residentOrId, state = {}, weatherMoodsOverri
     }
   }
 
-  const choices = normalizeMoodLineChoices(raw);
+  const choices = normalizeLineChoices(raw);
   if (!choices.length) return null;
 
   const day = Number.isInteger(state?.day) ? state.day : 1;
   const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
   const idx = Math.abs(day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
+
+/**
+ * Return true only during clear/sunny night hours in an outdoor area.
+ */
+export function isSunnyNightOutdoors(state, roomId) {
+  if (state?.weather !== 'sunny') return false;
+  if (!isOutdoorRoom(roomId)) return false;
+  if (!Number.isFinite(state?.minutes)) return false;
+  const norm = normalizeScheduleMinutes(state.minutes);
+  return norm >= 1180 || norm < 330;
+}
+
+/**
+ * Pick a data-driven stargazing dialogue line for a bear during clear nights outdoors.
+ */
+export function pickStargazeLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+
+  const hasExplicitRoom = Boolean(options && Object.hasOwn(options, 'room') && options.room !== undefined);
+  const roomId = hasExplicitRoom ? options.room : residentLocationFor(bearId, state, options?.schedules);
+  if (!isSunnyNightOutdoors(state, roomId)) return null;
+
+  const data = options && Object.hasOwn(options, 'stargazeDialogues')
+    ? options.stargazeDialogues
+    : getStargazeDialogues();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+  const bearsMap = Object.hasOwn(data, 'bears') && data.bears && typeof data.bears === 'object' ? data.bears : null;
+  if (!bearsMap || !Object.hasOwn(bearsMap, bearId)) return null;
+
+  const choices = normalizeLineChoices(bearsMap[bearId]);
+  if (!choices.length) return null;
+
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const norm = normalizeScheduleMinutes(state.minutes);
+  const roomOffset = roomId === 'beach' ? 1 : roomId === 'park' ? 2 : 0;
+  const idx = Math.abs(day + Math.floor(norm / 180) + roomOffset) % choices.length;
   return choices[idx];
 }
 
@@ -514,14 +554,7 @@ export function pickLocationLine(bearId, roomId, state, locationDialoguesOverrid
   }
   if (!raw) return null;
 
-  let choices = [];
-  if (typeof raw === 'string') {
-    if (raw.trim()) choices = [raw.trim()];
-  } else if (Array.isArray(raw)) {
-    choices = raw.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
-  } else if (typeof raw === 'object' && Array.isArray(raw.lines)) {
-    choices = raw.lines.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
-  }
+  const choices = normalizeLineChoices(raw);
   if (!choices.length) return null;
 
   const day = Number.isInteger(state?.day) ? state.day : 1;
@@ -593,6 +626,13 @@ export function residentDialogue(resident, state, options = {}) {
 
   const weatherMoodLine = pickWeatherMoodLine(id, state, options?.weatherMoods);
   if (weatherMoodLine) lines.push(weatherMoodLine);
+
+  const stargazeLine = pickStargazeLine(id, state, {
+    room: roomId,
+    schedules: options?.schedules,
+    ...(options && Object.hasOwn(options, 'stargazeDialogues') ? { stargazeDialogues: options.stargazeDialogues } : {})
+  });
+  if (stargazeLine) lines.push(stargazeLine);
 
   if (shouldIncludeCatchphrase(id, state, options)) {
     const catchphrase = pickCatchphraseLine(resident, state, options);
@@ -1408,6 +1448,7 @@ let residentSchedulesCache;
 let residentInteractionsCache;
 let residentLocationDialoguesCache;
 let weatherMoodDialoguesCache;
+let stargazeDialoguesCache;
 let walkChallengeDialoguesCache;
 let campaignDataCache;
 
@@ -1429,6 +1470,10 @@ export function setResidentLocationDialogues(locationDialogues) {
 
 export function setWeatherMoodDialogues(weatherMoods) {
   weatherMoodDialoguesCache = weatherMoods ?? null;
+}
+
+export function setStargazeDialogues(stargazeDialogues) {
+  stargazeDialoguesCache = stargazeDialogues ?? null;
 }
 
 export function setWalkChallengeDialogues(dialogues) {
@@ -1553,6 +1598,12 @@ export function getWeatherMoodDialogues() {
   if (weatherMoodDialoguesCache !== undefined) return weatherMoodDialoguesCache;
   weatherMoodDialoguesCache = readCharacterAssetJson('weather-moods.json');
   return weatherMoodDialoguesCache ?? null;
+}
+
+export function getStargazeDialogues() {
+  if (stargazeDialoguesCache !== undefined) return stargazeDialoguesCache;
+  stargazeDialoguesCache = readCharacterAssetJson('stargaze-dialogues.json');
+  return stargazeDialoguesCache ?? null;
 }
 
 export function getWalkChallengeDialogues() {
@@ -2110,6 +2161,36 @@ export function hasSpecialEncounterPair(bearA, bearB, interactionsOverride) {
   return specialPairs[pairKey].some(ex => Boolean(normalizeExchangeLines(ex, bearA, bearB)));
 }
 
+function buildStargazeEncounterExchange(pairKey, state, room, poolLength, day, bucket, options = {}) {
+  if (!isSunnyNightOutdoors(state, room)) return null;
+  const data = options && Object.hasOwn(options, 'stargazeDialogues')
+    ? options.stargazeDialogues
+    : getStargazeDialogues();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const bearsMap = Object.hasOwn(data, 'bears') && data.bears && typeof data.bears === 'object' ? data.bears : null;
+  if (!bearsMap) return null;
+
+  const [idA, idB] = pairKey.split(':');
+  const choicesA = Object.hasOwn(bearsMap, idA) ? normalizeLineChoices(bearsMap[idA]) : [];
+  const choicesB = Object.hasOwn(bearsMap, idB) ? normalizeLineChoices(bearsMap[idB]) : [];
+  if (!choicesA.length || !choicesB.length) return null;
+
+  const [firstId, secondId] = (day + bucket) % 2 === 0 ? [idA, idB] : [idB, idA];
+  const firstChoices = firstId === idA ? choicesA : choicesB;
+  const secondChoices = secondId === idA ? choicesA : choicesB;
+  const cycle = Math.floor((day + bucket) / Math.max(1, poolLength + 1));
+  return {
+    weather: 'sunny',
+    period: 'night',
+    room: null,
+    theme: 'stargaze',
+    lines: [
+      { speaker: firstId, text: firstChoices[Math.abs(cycle) % firstChoices.length] },
+      { speaker: secondId, text: secondChoices[Math.abs(cycle + 1) % secondChoices.length] }
+    ]
+  };
+}
+
 export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride, options = {}) {
   const pairKey = residentPairKey(bearA, bearB);
   if (!pairKey) return null;
@@ -2127,7 +2208,9 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
     : [];
   const specialPool = selectEncounterPool(rawSpecialList, bearA, bearB, context);
   if (specialPool.length) {
-    const chosen = pickPoolExchange(specialPool, pairKey, day, bucket);
+    const stargazeEx = buildStargazeEncounterExchange(pairKey, state, room, specialPool.length, day, bucket, options);
+    const pool = stargazeEx ? [...specialPool, stargazeEx] : specialPool;
+    const chosen = pickPoolExchange(pool, pairKey, day, bucket);
     return {
       pairKey,
       day,
@@ -2147,7 +2230,9 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
   const rawList = pairs && Object.hasOwn(pairs, pairKey) && Array.isArray(pairs[pairKey]) ? pairs[pairKey] : [];
   const generalPool = selectEncounterPool(rawList, bearA, bearB, context);
   if (generalPool.length) {
-    const chosen = pickPoolExchange(generalPool, pairKey, day, bucket);
+    const stargazeEx = buildStargazeEncounterExchange(pairKey, state, room, generalPool.length, day, bucket, options);
+    const pool = stargazeEx ? [...generalPool, stargazeEx] : generalPool;
+    const chosen = pickPoolExchange(pool, pairKey, day, bucket);
     return {
       pairKey,
       day,
@@ -2326,7 +2411,10 @@ export function evaluateResidentEncounter(candidates, state, options = {}) {
       if (dist > distanceThreshold) continue;
       const pairKey = residentPairKey(a.bearId, b.bearId);
       if (!pairKey || isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes)) continue;
-      const dialogue = pickEncounterDialogue(a.bearId, b.bearId, state, interactions, { room: a.room });
+      const dialogue = pickEncounterDialogue(a.bearId, b.bearId, state, interactions, {
+        room: a.room,
+        ...(options && Object.hasOwn(options, 'stargazeDialogues') ? { stargazeDialogues: options.stargazeDialogues } : {})
+      });
       if (!dialogue) continue;
       return {
         ...dialogue,
