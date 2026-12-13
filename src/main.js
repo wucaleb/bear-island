@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -36,6 +36,7 @@ async function start() {
     data('assets/characters/stargaze-dialogues.json').catch(() => null),
     data('assets/characters/morning-dreams.json').catch(() => null),
     data('assets/characters/walk-challenge.json').catch(() => null),
+    data('assets/characters/mayor-petitions.json').catch(() => null),
     data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
     data('assets/scenery/hidden-spots.json').catch(() => []),
@@ -50,6 +51,7 @@ async function start() {
   setStargazeDialogues(stargazeDialogues);
   setMorningDreamDialogues(morningDreamDialogues);
   setWalkChallengeDialogues(walkChallengeDialogues);
+  setMayorPetitions(mayorPetitions);
   setCampaignData(campaign);
   setHiddenSpots(hiddenSpotsData);
   const [rooms, profiles] = await Promise.all([
@@ -192,6 +194,8 @@ async function start() {
       this.activeEncounters = [];
       this.activeStrolls = [];
       this.residentEncounterCooldowns = new Map();
+      this.mayorPetition = null;
+      this.mayorPetitionCooldown = null;
       this.residentSync = createResidentSyncManager({ offSceneIntervalMinutes: 10 });
       this.residentPoseContext = {
         map,
@@ -664,6 +668,12 @@ async function start() {
           && r.id !== selected?.id
           && r.id !== this.companion?.bear?.id;
         const existing = this.walkers.find(w => w.data.id === r.id);
+        if (existing && existing === this.mayorPetition?.visitor) {
+          if (curId === 'hall-3f' && isMayorOfficeHours(state) && r.id !== selected?.id && r.id !== this.companion?.bear?.id) {
+            continue;
+          }
+          this.cancelMayorPetition(curId === 'hall-3f' && r.id !== selected?.id && r.id !== this.companion?.bear?.id);
+        }
         if (!wantHere && !existing) continue;
         const visit = wantHere ? (pose?.visit ?? indoorVisitForBear(r.id, state)) : null;
         const nextKey = wantHere && visit ? this.residentSlotKey(act, visit) : '';
@@ -1103,6 +1113,7 @@ async function start() {
       this.talkingResident = null;
       this.activeEncounters = [];
       this.activeStrolls = [];
+      this.mayorPetition = null;
       this.route.setVisible((this.showRoute || Boolean(this.marathon)) && destination === map);
       const [width,height] = destination.size;
       const separateArea = destination !== map;
@@ -4453,6 +4464,224 @@ async function start() {
       if (!this.ui.perform()) this.ui.notify('走近門口、家具或小熊即可互動。');
     }
 
+    beginMayorPetitionLeave(petition = this.mayorPetition) {
+      if (!petition || petition.phase === 'leave') return;
+      const visitor = petition.visitor;
+      const mayorWalker = this.walkers?.find(w => w.data.id === petition.mayorId);
+      visitor?.bubble?.setVisible(false);
+      mayorWalker?.bubble?.setVisible(false);
+      if (!visitor || !this.current || this.current.id !== 'hall-3f') {
+        if (visitor) visitor.mayorPetition = null;
+        if (this.mayorPetition === petition) this.mayorPetition = null;
+        return;
+      }
+      petition.phase = 'leave';
+      const exitPt = walkable(this.current, ...petition.exitPoint)
+        ? petition.exitPoint
+        : (this.current.exit ?? this.current.spawn);
+      visitor.patrol = null;
+      visitor.leaving = true;
+      const planned = planWalkerRoute(visitor, this.current, exitPt, { floorScale: this.floorScale });
+      if (planned.arrived || !visitor.route?.length) {
+        this.hideWalkerVisuals(visitor);
+        visitor.mayorPetition = null;
+        visitor.indoorVisit = null;
+        if (this.mayorPetition === petition) this.mayorPetition = null;
+      }
+    }
+
+    cancelMayorPetition(walkOut = false) {
+      const petition = this.mayorPetition;
+      if (!petition) return;
+      if (walkOut && this.current?.id === 'hall-3f' && this.isWalkerVisible(petition.visitor)) {
+        this.beginMayorPetitionLeave(petition);
+        return;
+      }
+      const mayorWalker = this.walkers?.find(w => w.data.id === petition.mayorId);
+      mayorWalker?.bubble?.setVisible(false);
+      if (petition.visitor) {
+        this.hideWalkerVisuals(petition.visitor);
+        petition.visitor.mayorPetition = null;
+        petition.visitor.indoorVisit = null;
+      }
+      this.mayorPetition = null;
+    }
+
+    updateMayorPetition(time, dt) {
+      if (!this.current || this.current.id !== 'hall-3f') {
+        if (this.mayorPetition) this.cancelMayorPetition(false);
+        return;
+      }
+      const busyModal = Boolean(this.ui?.paused || this.ui?.detailsOpen || this.talkingResident);
+      if (this.mayorPetition) {
+        const p = this.mayorPetition;
+        const visitor = p.visitor;
+        const mayorWalker = this.walkers?.find(w => w.data.id === p.mayorId) ?? null;
+        const invalidVisitor = !visitor
+          || !this.walkers?.includes(visitor)
+          || visitor.data.id === state.player
+          || visitor.data.id === this.companion?.bear?.id;
+        if (invalidVisitor) {
+          this.cancelMayorPetition(false);
+          return;
+        }
+        if (p.phase !== 'leave' && !isMayorOfficeHours(state)) {
+          this.beginMayorPetitionLeave(p);
+          return;
+        }
+        if (p.phase === 'leave') {
+          visitor.bubble?.setVisible(false);
+          mayorWalker?.bubble?.setVisible(false);
+          if (!visitor.leaving && !this.isWalkerVisible(visitor)) {
+            visitor.mayorPetition = null;
+            visitor.indoorVisit = null;
+            this.mayorPetition = null;
+          }
+          return;
+        }
+        if (busyModal) {
+          visitor.bubble?.setVisible(false);
+          mayorWalker?.bubble?.setVisible(false);
+        }
+        if (p.phase === 'approach') {
+          const distToStand = Math.hypot(
+            p.standPoint[0] - visitor.pos.x,
+            (p.standPoint[1] - visitor.pos.y) * this.floorScale
+          );
+          const arrived = distToStand < 8 || (!visitor.route?.length && (visitor.stall ?? 0) > 0.35);
+          if (arrived && !busyModal) {
+            clearWalkerRoute(visitor);
+            visitor.vel.x = 0;
+            visitor.vel.y = 0;
+            visitor.walkDistance = 0;
+            visitor.stall = 0;
+            visitor.facing = 'up';
+            p.phase = 'dialogue';
+            p.turnIndex = 0;
+            p.elapsed = 0;
+            const lines = p.lines.filter(l => l.role !== 'mayor' || Boolean(mayorWalker));
+            p.effectiveLines = lines.length ? lines : p.lines.filter(l => l.role === 'visitor');
+            const first = p.effectiveLines[0];
+            if (first) {
+              const speaker = first.speaker === p.mayorId ? mayorWalker : visitor;
+              if (speaker) this.positionWalkerBubble(speaker, first.text);
+            }
+          }
+          return;
+        }
+        if (p.phase === 'dialogue') {
+          visitor.facing = 'up';
+          if (busyModal || dt <= 0) return;
+          p.elapsed += dt;
+          if (p.elapsed >= p.turnSeconds) {
+            p.elapsed = 0;
+            p.turnIndex += 1;
+            if (p.turnIndex >= p.effectiveLines.length) {
+              this.beginMayorPetitionLeave(p);
+              return;
+            }
+          }
+          const activeLine = p.effectiveLines[p.turnIndex];
+          if (activeLine) {
+            if (activeLine.speaker === p.mayorId && mayorWalker) {
+              visitor.bubble?.setVisible(false);
+              this.positionWalkerBubble(mayorWalker, activeLine.text);
+            } else {
+              mayorWalker?.bubble?.setVisible(false);
+              this.positionWalkerBubble(visitor, activeLine.text);
+            }
+          }
+          return;
+        }
+        return;
+      }
+
+      if (dt <= 0 || busyModal || this.sleep) return;
+      const match = evaluateMayorPetition(state, {
+        currentRoom: this.current.id,
+        talkingBearId: this.talkingResident?.data?.id ?? null,
+        isPaused: Boolean(this.ui?.paused),
+        detailsOpen: Boolean(this.ui?.detailsOpen),
+        isSleeping: Boolean(this.sleep),
+        lastPetition: this.mayorPetitionCooldown
+      });
+      if (!match) return;
+
+      const blockedByControl = match.visitorId === state.player
+        || match.visitorId === this.companion?.bear?.id
+        || (this.remotePeers && [...this.remotePeers.values()].some(
+          peer => peer.data.room === 'hall-3f' && peer.data.bear === match.visitorId
+        ));
+      if (blockedByControl) {
+        this.mayorPetitionCooldown = {
+          day: match.day,
+          slotIndex: match.slotIndex,
+          slotKey: match.slotKey,
+          minutes: match.minutes
+        };
+        return;
+      }
+
+      const residentData = residents.find(r => r.id === match.visitorId);
+      if (!residentData) return;
+
+      const entryPt = walkable(this.current, ...match.entryPoint)
+        ? match.entryPoint
+        : (this.current.exit ?? this.current.spawn);
+      const standPt = walkable(this.current, ...match.standPoint)
+        ? match.standPoint
+        : this.current.spawn;
+      const visit = {
+        room: 'hall-3f',
+        point: [...standPt],
+        facing: 'up',
+        idleType: 'walk'
+      };
+      let visitor = this.walkers?.find(w => w.data.id === match.visitorId) ?? null;
+      if (!visitor) {
+        visitor = this.spawnRoomWalker(residentData, visit, true, 'mayor-petition');
+        if (!this.walkers) this.walkers = [];
+        this.walkers.push(visitor);
+      }
+      visitor.pos.x = entryPt[0];
+      visitor.pos.y = entryPt[1];
+      visitor.vel.x = 0;
+      visitor.vel.y = 0;
+      visitor.walkDistance = 0;
+      visitor.stall = 0;
+      visitor.leaving = false;
+      visitor.enteringRoom = null;
+      visitor.patrol = null;
+      visitor.seatState = null;
+      visitor.sleepState = null;
+      visitor.indoorVisit = visit;
+      visitor.slotKey = 'mayor-petition';
+      visitor.facing = faceAlong(standPt[0] - entryPt[0], (standPt[1] - entryPt[1]) * this.floorScale, 'left');
+      visitor.sprite.setPosition(entryPt[0], entryPt[1] * this.floorScale).setDepth(entryPt[1]).setAlpha(1).setVisible(true);
+      visitor.shadow?.setPosition(entryPt[0], entryPt[1] * this.floorScale).setDepth(entryPt[1] - 0.1).setAlpha(1).setVisible(true);
+      planWalkerRoute(visitor, this.current, standPt, { floorScale: this.floorScale });
+
+      this.mayorPetitionCooldown = {
+        day: match.day,
+        slotIndex: match.slotIndex,
+        slotKey: match.slotKey,
+        minutes: match.minutes
+      };
+      const petition = {
+        ...match,
+        standPoint: [...standPt],
+        entryPoint: [...entryPt],
+        visitor,
+        phase: 'approach',
+        turnIndex: 0,
+        elapsed: 0,
+        turnSeconds: match.turnDurationSeconds,
+        effectiveLines: match.lines
+      };
+      visitor.mayorPetition = petition;
+      this.mayorPetition = petition;
+    }
+
     updateResidentEncounters(time, dt) {
       if (!this.activeEncounters) this.activeEncounters = [];
       for (let i = this.activeEncounters.length - 1; i >= 0; i--) {
@@ -4508,7 +4737,7 @@ async function start() {
       if (this.talkingResident?.data?.id) busyIds.add(this.talkingResident.data.id);
       const candidates = [];
       for (const w of this.walkers ?? []) {
-        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || busyIds.has(w.data.id)) continue;
+        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || busyIds.has(w.data.id)) continue;
         candidates.push({
           bearId: w.data.id,
           room: this.current.id,
@@ -4562,6 +4791,7 @@ async function start() {
     }
 
     animateResidents(time, dt = 0) {
+      this.updateMayorPetition(time, dt);
       this.updateResidentEncounters(time, dt);
       this.updateCompanionStrolls(time, dt);
       const indoors = isIndoors(this.current);
