@@ -817,8 +817,11 @@ export const ISLAND_LETTERS = [
 ];
 
 export function nextMailboxLetter(state) {
-  const read = new Set(state.lettersRead ?? []);
-  return ISLAND_LETTERS.find(mail => !read.has(mail.id) && mail.unlock(state)) ?? null;
+  const read = new Set(state?.lettersRead ?? []);
+  const story = ISLAND_LETTERS.find(mail => !read.has(mail.id) && mail.unlock(state));
+  if (story) return story;
+  const events = Array.isArray(state?.eventLetters) ? state.eventLetters : [];
+  return events.find(mail => mail && typeof mail.id === 'string' && !mail.read && !read.has(mail.id)) ?? null;
 }
 
 export function predictWeatherForDay(day = 1) {
@@ -4306,4 +4309,521 @@ export function pickNicknameLine(residentOrId, state = {}, options = {}) {
     : 0;
   const idx = Math.abs(day + Math.floor(minutes / 180) + talkCount) % pool.length;
   return formatNicknameTemplate(pool[idx], nickname);
+}
+
+export const EVENT_LETTER_SCENARIOS = Object.freeze([
+  'daily-wish',
+  'rare-fish',
+  'rain-streak',
+  'election-result',
+  'mayor-inauguration'
+]);
+
+export const MAX_EVENT_LETTERS = 30;
+export const MAX_UNREAD_EVENT_LETTERS = 10;
+
+const LETTER_BEAR_NAMES = Object.freeze({
+  'bear-01': '小濤',
+  'bear-02': '胖胖',
+  'bear-03': '紅毛熊美美',
+  'bear-04': '哈瑞寶小熊',
+  'bear-05': 'zion'
+});
+
+const EVENT_LETTER_META = Object.freeze({
+  'daily-wish': { icon: '✿', title: '心願達成來信' },
+  'rare-fish': { icon: '🎣', title: '碼頭稀有魚驚喜信' },
+  'rain-streak': { icon: '🌧️', title: '連日雨天問候信' },
+  'election-result': { icon: '🗳️', title: '島長選舉開票感想信' },
+  'mayor-inauguration': { icon: '👑', title: '新任島長就職來信' }
+});
+
+function formatLetterTemplate(template, vars = {}) {
+  return String(template ?? '').replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key) => (
+    Object.hasOwn(vars, key) && vars[key] != null ? String(vars[key]) : ''
+  ));
+}
+
+export const EVENT_LETTER_TEMPLATES = Object.freeze({
+  'daily-wish': Object.freeze({
+    'bear-01': Object.freeze({
+      pages: Object.freeze([
+        '啊，今天散步經過廣場的時候，悄悄留意到你把第 {day} 天的三件島嶼心願都安穩完成了……心裡其實很佩服呢。',
+        '像這樣一步一步累積下來，手札裡已經記下第 {totalCompleted} 次圓滿紀錄了。下次要是一起發現什麼新鮮事，好我會在思考看看要怎麼跟你分享！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      pages: Object.freeze([
+        '聽說你今天把第 {day} 天的島嶼心願都慢慢走完囉。不急不趕地把想做的事一件件完成，感覺真安穩呢。',
+        '累計 {totalCompleted} 次心願紀錄，就像沿著山邊繞遠路散步一樣，慢慢來就好，走過的路都會留下暖暖的風景。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      pages: Object.freeze([
+        '今天傍晚的陽光染上一層淡蜜桃色時，聽說你完成了第 {day} 天的全部心願呢！就像替植物一天天細心澆水那樣溫柔。',
+        '手札裡第 {totalCompleted} 頁的心願花瓣已經悄悄盛開了。如果未來我也考上夢想的醫學院，一定也會記得這份平靜又明亮的節奏。'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      pages: Object.freeze([
+        '……嗯，我聽見你完成今天的心願了。沒有張揚地忙碌，只是安靜把第 {day} 天的約定一件件做好。',
+        '累積第 {totalCompleted} 次了……辛苦你。晚上想歇一下的時候，書房的燈和海聲都在。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      pages: Object.freeze([
+        '哇！超級厲害！我今天仰頭看公告板的時候，發現你把第 {day} 天的三個島嶼心願全部破關了！',
+        '已經累計 {totalCompleted} 次大冒險成功耶！下次換我踩著小碎步帶頭衝，我也可以跟上你的節奏喔！'
+      ])
+    })
+  }),
+  'rare-fish': Object.freeze({
+    'bear-01': Object.freeze({
+      pages: Object.freeze([
+        '剛剛經過南岸碼頭邊，聽見海浪拍打木樁的聲音和平常不太一樣……原來是你釣到了稀有的「{fishName}」呀！',
+        '雖然我平常不大聲張揚，但心裡其實超級好奇這片海還藏著什麼秘密。下一次退潮前，好我會在思考看看要不要也去碼頭看看。'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      pages: Object.freeze([
+        '慢慢等浮標晃動，居然真的在南岸碼頭遇見了珍貴的「{fishName}」，真是令人安心又開心的好消息呀。',
+        '釣起大驚喜之後別忘了到長椅坐著吹吹海風發呆，看著遠方山影歇一會兒，慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      pages: Object.freeze([
+        '聽說你在南岸木棧道釣到了好少見的「{fishName}」！海面折射出來的微光一定像水彩顏料一樣晶瑩透亮吧。',
+        '連深海都願意把這麼特別的色彩交給你呢，真想把這道波光畫進我的自然觀察筆記裡 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      pages: Object.freeze([
+        '……嗯，海風替我捎來了消息。你在碼頭釣到了罕見的「{fishName}」。',
+        '靜靜守著水面等待的人，大海總會溫柔回應。……恭喜你。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      pages: Object.freeze([
+        '哇啊啊！！聽說你在碼頭拉起了超級稀有的「{fishName}」耶！！我站得遠遠的都想拍手跳起來了！',
+        '雖然我個子只有大家三分之二高，拿著小釣竿晃呀晃的，但看到你這麼厲害——我也可以釣到大驚喜！'
+      ])
+    })
+  }),
+  'rain-streak': Object.freeze({
+    'bear-01': Object.freeze({
+      pages: Object.freeze([
+        '窗外的雨已經連續下了第 {rainDays} 天了……原本還稍微擔心街角會不會積水，不過看見大家都好好撐傘散步，心裡也跟著平靜下來。',
+        '雨天走在麵包店門口時，奶油香氣好像比晴天更濃一點呢。出門記得留意腳邊的水窪，別著涼囉。'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      pages: Object.freeze([
+        '連續第 {rainDays} 天都是細雨綿綿的日子呢。下雨天的山色變得灰藍藍、軟綿綿的，看久了反而讓人很想打個盹。',
+        '天氣濕涼的時候不必急著跑遠路，在屋簷下喝杯熱茶發發呆，慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      pages: Object.freeze([
+        '這已經是第 {rainDays} 天連續下雨了。雨滴順著玻璃溫室的屋頂滑落，把院子裡的小葉片洗得像剛調開的青綠色水彩呢。',
+        '陰雨天的光線雖然柔和偏灰，但只要點一盞小燈看書、整理乾燥花束，還是覺得好浪漫呀。'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      pages: Object.freeze([
+        '……雨，已經連續下了 {rainDays} 天。雨聲敲在窗櫺上，讓整個島都安靜下來。',
+        '書房壁爐裡的炭火還暖著。不想淋雨的時候……歡迎來坐著聽雨看書。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      pages: Object.freeze([
+        '哇！小熊島已經連續下了 {rainDays} 天雨了耶！廣場石板路變得亮晶晶的，踩過小水窪超級好玩！',
+        '從我這雙小雨靴的視角看過去，每片落葉都像漂浮在水上的超級小船喔！你今天也要穿暖暖的出門探險嗎？'
+      ])
+    })
+  }),
+  'election-result': Object.freeze({
+    'bear-01': Object.freeze({
+      pages: Object.freeze([
+        '第 {term} 屆小熊島長選舉正式開票了！看著廣場上大家一張一張唸出選票，其實我心裡跟著緊張了好一陣子，好在最後順利推選出 {mayorName} 呢。',
+        '這次得票率 {winnerRate}% 的結果大家都看在眼裡，接下來的島嶼生活一定會有更多有趣的新變化。'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      pages: Object.freeze([
+        '第 {term} 屆島長選戰圓滿落幕囉，恭喜 {mayorName} 以 {winnerRate}% 得票率接下重任。',
+        '不管誰當選，看著大家這麼用心地為小熊島思考未來，就覺得這座島一定會繼續穩穩地走下去。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      pages: Object.freeze([
+        '開票會場的陽光和掌聲像金色的楓葉一樣暖烘烘的！第 {term} 屆選戰結束，由 {mayorName}（得票率 {winnerRate}%）拿下大家的信任。',
+        '我也好期待新政見帶來的柔和風景，等花圃開出新花時再一起去散步看看吧 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      pages: Object.freeze([
+        '……嗯，第 {term} 屆選舉的票數都塵埃落定了。{mayorName} 以 {winnerRate}% 得票率獲得了大家的托付。',
+        '熱鬧的選戰結束後，島上又回到安穩的呼吸聲。相信接下來的日子會很踏實。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      pages: Object.freeze([
+        '哇！！第 {term} 屆島長開票結果超級精彩！恭喜 {mayorName} 拿下 {winnerRate}% 的票數！',
+        '我站在投票箱旁邊踮起腳尖看唱票，每一張選票都讓人超級熱血！總有一天我也要試試看把島上變得更好玩！'
+      ])
+    })
+  }),
+  'mayor-inauguration': Object.freeze({
+    'bear-01': Object.freeze({
+      self: Object.freeze([
+        '那個……我是剛上任的第 {term} 屆小熊島長小濤！走進市政廳三樓辦公室的時候，心裡其實有點小慌張，不過還是想先寫封信跟你打聲招呼。',
+        '接下來我會低調而細心地推進「{policyText}」，一邊留意大家的需求、一邊穩穩照顧好這座島。好我會在思考看看怎麼做得更貼心！'
+      ]),
+      congrats: Object.freeze([
+        '恭喜 {mayorName} 正式上任第 {term} 屆小熊島長！其實從開票前我就悄悄注意到大家很期待你的想法了。',
+        '有「{policyText}」的陪伴，小熊島一定會變得更舒適。市政廳三樓有空的話，我再悄悄上去打個招呼！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      self: Object.freeze([
+        '大家好呀，我是新上任的第 {term} 屆小熊島長胖胖。坐在市長辦公桌前看著窗外山海，心裡還是提醒自己要沉穩從容、不急不趕。',
+        '任內我會慢慢落實「{policyText}」，讓每位小熊在島上都有地方坐著發呆、慢慢走完每一天。慢慢來就好。'
+      ]),
+      congrats: Object.freeze([
+        '寫這封信是想誠心恭賀 {mayorName} 正式就任第 {term} 屆小熊島長！',
+        '接下來「{policyText}」就要慢慢在島上發芽了呢，別太操勞，偶爾也記得去廣場長椅歇歇腳喔。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      self: Object.freeze([
+        '帶著像清晨露水般閃亮的心情寫下這封信——我是第 {term} 屆新任島長紅毛熊美美！',
+        '接下來的日子，我會像照料溫室花朵一樣細心實踐「{policyText}」，把整座小熊島點綴得像水彩畫一樣柔和溫暖。'
+      ]),
+      congrats: Object.freeze([
+        '祝賀 {mayorName} 榮任第 {term} 屆小熊島長！夕陽下的市政廳白牆襯著新旗幟，看起來好有朝氣呢。',
+        '期待你帶來的「{policyText}」讓海風和街道染上新的光彩，就像寫下溫柔的島嶼新篇章一樣 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      self: Object.freeze([
+        '……我是第 {term} 屆小熊島長哈瑞寶。雖然平常不太習慣站在太多目光裡，但既然下定了決心，我就會全力以赴。',
+        '「{policyText}」……每一項我都會安靜而堅定地做到位。有需要時，市政廳三樓的門會開著。'
+      ]),
+      congrats: Object.freeze([
+        '……寫封小紙條，恭喜 {mayorName} 就任第 {term} 屆小熊島長。',
+        '「{policyText}」很適合這座安靜又溫暖的小島。書中的故事還是要靠自己的努力去實踐……願你一切順利。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      self: Object.freeze([
+        '哇啊啊！！大家好！我是第 {term} 屆最迷你的新任島長 zion！！站在市長椅子上雖然要墊個軟墊才能看清楚窗外，但我超級有幹勁！',
+        '我已經準備好全力推動「{policyText}」大冒險了！跟著我一起把小熊島變得超級有趣吧！'
+      ]),
+      congrats: Object.freeze([
+        '哇！恭喜 {mayorName} 正式上任第 {term} 屆小熊島長！站在市政廳前仰望三樓陽台的時候覺得超級帥氣的！',
+        '以後「{policyText}」開跑時記得也算我一份，小小隻的我也可以幫忙到處跑腿宣傳喔！'
+      ])
+    })
+  })
+});
+
+export function eventLetterIdFor(scenario, day = 1) {
+  const safeScenario = EVENT_LETTER_SCENARIOS.includes(scenario) ? scenario : 'daily-wish';
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  return 'evt:' + safeScenario + ':day-' + safeDay;
+}
+
+/** Sanitize persisted event-triggered letters and keep read status synced with lettersRead. */
+export function sanitizeEventLetters(rawList, lettersRead = []) {
+  if (!Array.isArray(rawList)) return [];
+  const readSet = new Set(Array.isArray(lettersRead) ? lettersRead.filter(x => typeof x === 'string') : []);
+  const seenKey = new Set();
+  const clean = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    if (!EVENT_LETTER_SCENARIOS.includes(item.scenario)) continue;
+    const day = Number.isInteger(item.day) && item.day >= 1 ? item.day : null;
+    if (!day) continue;
+    const senderId = typeof item.senderId === 'string' && VALID_BEAR_IDS.has(item.senderId) ? item.senderId : null;
+    if (!senderId) continue;
+    const dedupeKey = item.scenario + ':' + day;
+    if (seenKey.has(dedupeKey)) continue;
+    const pages = Array.isArray(item.pages)
+      ? item.pages.filter(p => typeof p === 'string' && p.trim()).map(p => p.trim().slice(0, 320)).slice(0, 4)
+      : [];
+    if (!pages.length) continue;
+    seenKey.add(dedupeKey);
+    const meta = EVENT_LETTER_META[item.scenario];
+    const senderName = typeof item.senderName === 'string' && item.senderName.trim()
+      ? item.senderName.trim().slice(0, 32)
+      : (LETTER_BEAR_NAMES[senderId] ?? '小熊朋友');
+    const id = typeof item.id === 'string' && item.id.trim()
+      ? item.id.trim().slice(0, 64)
+      : eventLetterIdFor(item.scenario, day);
+    const title = typeof item.title === 'string' && item.title.trim()
+      ? item.title.trim().slice(0, 48)
+      : meta.title;
+    const sender = typeof item.sender === 'string' && item.sender.trim()
+      ? item.sender.trim().slice(0, 64)
+      : (senderName + ' · ' + title);
+    const read = Boolean(item.read) || readSet.has(id);
+    clean.push({
+      id,
+      scenario: item.scenario,
+      day,
+      senderId,
+      senderName,
+      sender,
+      title,
+      icon: typeof item.icon === 'string' && item.icon ? item.icon.slice(0, 8) : meta.icon,
+      pages,
+      read
+    });
+  }
+  return clean.slice(-MAX_EVENT_LETTERS);
+}
+
+/** Sanitize consecutive rainy-day tracker for save persistence and legacy save defaults. */
+export function sanitizeRainStreak(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const count = Number.isInteger(src.count) && src.count >= 0 ? Math.min(999, src.count) : 0;
+  const lastRainDay = Number.isInteger(src.lastRainDay) && src.lastRainDay >= 0 ? src.lastRainDay : 0;
+  return { count, lastRainDay };
+}
+
+/** Pick deterministic resident sender based on scenario, player character, and context. */
+export function pickEventLetterSender(state = {}, scenario = 'daily-wish', context = {}) {
+  const allBears = [...VALID_BEAR_IDS];
+  const playerId = typeof state?.player === 'string' && VALID_BEAR_IDS.has(state.player) ? state.player : null;
+  const day = Number.isInteger(context?.day) && context.day >= 1
+    ? context.day
+    : (Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1);
+
+  if (scenario === 'mayor-inauguration') {
+    const mayorId = typeof context?.mayorId === 'string' && VALID_BEAR_IDS.has(context.mayorId)
+      ? context.mayorId
+      : currentMayorId(state);
+    if (mayorId && mayorId !== playerId) return mayorId;
+  }
+
+  let pool = playerId ? allBears.filter(id => id !== playerId) : allBears;
+  if (scenario === 'election-result' && typeof context?.mayorId === 'string' && VALID_BEAR_IDS.has(context.mayorId)) {
+    const nonMayor = pool.filter(id => id !== context.mayorId);
+    if (nonMayor.length) pool = nonMayor;
+  }
+  if (!pool.length) pool = allBears;
+
+  if (typeof context?.bearId === 'string' && pool.includes(context.bearId)) {
+    return context.bearId;
+  }
+
+  const scenIdx = Math.max(0, EVENT_LETTER_SCENARIOS.indexOf(scenario));
+  const extraSeed = (Number.isInteger(context?.seedOffset) ? context.seedOffset : 0)
+    + (Number.isInteger(context?.rainDays) ? context.rainDays : 0)
+    + (Number.isInteger(context?.term) ? context.term : 0)
+    + (typeof context?.fishId === 'string' ? context.fishId.length : 0);
+  const idx = Math.abs(day - 1 + scenIdx * 2 + extraSeed) % pool.length;
+  return pool[idx];
+}
+
+/** Generate and enqueue an event-triggered letter with same-day scenario dedupe and no-burst guard. */
+export function triggerEventLetter(state, scenario, context = {}) {
+  if (!state || typeof state !== 'object' || !EVENT_LETTER_SCENARIOS.includes(scenario)) {
+    return { triggered: false, reason: 'invalid', letter: null };
+  }
+  const day = Number.isInteger(context?.day) && context.day >= 1
+    ? context.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  state.lettersRead = Array.isArray(state.lettersRead)
+    ? [...new Set(state.lettersRead.filter(x => typeof x === 'string'))]
+    : [];
+  state.eventLetters = sanitizeEventLetters(state.eventLetters, state.lettersRead);
+
+  const id = eventLetterIdFor(scenario, day);
+  if (state.eventLetters.some(l => l.scenario === scenario && l.day === day) || state.lettersRead.includes(id)) {
+    return { triggered: false, reason: 'duplicate-day', letter: null };
+  }
+
+  const unreadCount = state.eventLetters.filter(l => !l.read).length;
+  if (unreadCount >= MAX_UNREAD_EVENT_LETTERS) {
+    return { triggered: false, reason: 'unread-cap', letter: null };
+  }
+
+  const senderId = pickEventLetterSender(state, scenario, { ...context, day });
+  const senderName = LETTER_BEAR_NAMES[senderId] ?? '小濤';
+  const meta = EVENT_LETTER_META[scenario];
+
+  let fishName = typeof context?.fishName === 'string' && context.fishName.trim() ? context.fishName.trim() : '';
+  if (!fishName && typeof context?.fishId === 'string') {
+    fishName = FISH_CATALOG.find(f => f.id === context.fishId)?.name ?? '';
+  }
+  if (!fishName) fishName = '珍貴海魚';
+
+  const mayorId = typeof context?.mayorId === 'string' && VALID_BEAR_IDS.has(context.mayorId)
+    ? context.mayorId
+    : currentMayorId(state);
+  const mayorName = typeof context?.mayorName === 'string' && context.mayorName.trim()
+    ? context.mayorName.trim()
+    : (LETTER_BEAR_NAMES[mayorId] ?? '胖胖');
+  const term = Number.isInteger(context?.term) && context.term >= 1
+    ? context.term
+    : (state.election?.term ?? 1);
+  const winnerRate = Number.isFinite(context?.winnerRate)
+    ? Math.max(0, Math.min(100, Math.round(context.winnerRate)))
+    : (state.election?.winnerRate ?? 60);
+
+  const rawPolicies = Array.isArray(context?.mayorPolicies)
+    ? context.mayorPolicies
+    : (state.election?.mayorPolicies ?? []);
+  const policyNames = rawPolicies.map(pid => POLICY_SHORT_LABELS[pid]).filter(Boolean);
+  const policyText = policyNames.length ? policyNames.join('、') : '島嶼日常守護計畫';
+
+  const totalCompleted = Number.isInteger(context?.totalCompleted) && context.totalCompleted >= 1
+    ? context.totalCompleted
+    : Math.max(1, state.dailyWishRecord?.totalCompleted ?? 1);
+  const rainDays = Number.isInteger(context?.rainDays) && context.rainDays >= 2
+    ? context.rainDays
+    : Math.max(2, state.rainStreak?.count ?? 2);
+
+  const vars = {
+    day,
+    totalCompleted,
+    fishName,
+    rainDays,
+    term,
+    mayorName,
+    winnerRate,
+    policyText
+  };
+
+  const scenTemplates = EVENT_LETTER_TEMPLATES[scenario];
+  const bearTpl = scenTemplates?.[senderId] ?? scenTemplates?.['bear-01'];
+  let rawPages;
+  if (scenario === 'mayor-inauguration') {
+    const mode = senderId === mayorId ? 'self' : 'congrats';
+    rawPages = bearTpl?.[mode] ?? bearTpl?.congrats ?? [];
+  } else {
+    rawPages = bearTpl?.pages ?? [];
+  }
+
+  const pages = rawPages.map(p => formatLetterTemplate(p, vars)).filter(Boolean);
+  if (!pages.length) return { triggered: false, reason: 'empty-template', letter: null };
+
+  const letter = {
+    id,
+    scenario,
+    day,
+    senderId,
+    senderName,
+    sender: senderName + ' · ' + meta.title,
+    title: meta.title,
+    icon: meta.icon,
+    pages,
+    read: false
+  };
+  state.eventLetters.push(letter);
+  if (state.eventLetters.length > MAX_EVENT_LETTERS) {
+    state.eventLetters = state.eventLetters.slice(-MAX_EVENT_LETTERS);
+  }
+  return { triggered: true, reason: null, letter };
+}
+
+/** Track consecutive rainy days without backfilling across skipped/offline days. */
+export function updateRainStreak(state, options = {}) {
+  if (!state || typeof state !== 'object') {
+    return { count: 0, lastRainDay: 0, isStreak: false };
+  }
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const weather = typeof options?.weather === 'string' ? options.weather : state.weather;
+  const prev = sanitizeRainStreak(state.rainStreak);
+
+  let next;
+  if (weather === 'rain') {
+    if (prev.lastRainDay === day) {
+      next = { count: Math.max(1, prev.count), lastRainDay: day };
+    } else if (prev.lastRainDay === day - 1) {
+      next = { count: Math.min(999, prev.count + 1), lastRainDay: day };
+    } else {
+      next = { count: 1, lastRainDay: day };
+    }
+  } else {
+    next = { count: 0, lastRainDay: 0 };
+  }
+  state.rainStreak = next;
+  return { ...next, isStreak: weather === 'rain' && next.count >= 2 };
+}
+
+/** Update rain streak for today and send a rain-streak letter when 2+ consecutive rainy days occur. */
+export function recordWeatherAndCheckRainLetter(state, options = {}) {
+  const streak = updateRainStreak(state, options);
+  if (!streak.isStreak) {
+    return { streak, letterResult: { triggered: false, reason: 'no-streak', letter: null } };
+  }
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1);
+  const letterResult = triggerEventLetter(state, 'rain-streak', { day, rainDays: streak.count });
+  return { streak, letterResult };
+}
+
+/** Mark an event letter (or story letter) as read across both eventLetters and lettersRead. */
+export function markEventLetterRead(state, letterId) {
+  if (!state || typeof state !== 'object' || typeof letterId !== 'string' || !letterId) return false;
+  state.lettersRead = Array.isArray(state.lettersRead)
+    ? [...new Set(state.lettersRead.filter(x => typeof x === 'string'))]
+    : [];
+  let changed = false;
+  if (!state.lettersRead.includes(letterId)) {
+    state.lettersRead.push(letterId);
+    changed = true;
+  }
+  if (Array.isArray(state.eventLetters)) {
+    for (const mail of state.eventLetters) {
+      if (mail && mail.id === letterId && !mail.read) {
+        mail.read = true;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+/** Return letters formatted for the journal notebook UI (event letters + read story letters). */
+export function getNotebookLetters(state = {}) {
+  const readSet = new Set(Array.isArray(state?.lettersRead) ? state.lettersRead.filter(x => typeof x === 'string') : []);
+  const events = sanitizeEventLetters(state?.eventLetters, [...readSet]).map(mail => ({
+    ...mail,
+    read: Boolean(mail.read || readSet.has(mail.id)),
+    isEvent: true
+  })).reverse();
+
+  const storyRead = ISLAND_LETTERS
+    .filter(mail => readSet.has(mail.id))
+    .map(mail => ({
+      id: mail.id,
+      scenario: 'story',
+      day: null,
+      senderId: null,
+      senderName: mail.sender.split(' · ')[0] || mail.sender,
+      sender: mail.sender,
+      title: mail.sender,
+      icon: '✉️',
+      pages: [...mail.pages],
+      read: true,
+      isEvent: false
+    }))
+    .reverse();
+
+  const unreadStoryCount = ISLAND_LETTERS.filter(mail => !readSet.has(mail.id) && mail.unlock(state)).length;
+  const unreadEventCount = events.filter(mail => !mail.read).length;
+  const letters = [...events, ...storyRead];
+  return {
+    letters,
+    total: letters.length,
+    unreadEventCount,
+    unreadStoryCount,
+    unreadTotal: unreadEventCount + unreadStoryCount
+  };
 }

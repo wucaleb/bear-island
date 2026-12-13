@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -229,7 +229,7 @@ export const freshSave = () => ({
   residentApproach: { day: 1, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null },
   nicknames: { byBear: {}, declined: {}, interactions: {} },
   keepsakes: [],
-  lettersRead: [], trackWinToday: false,
+  lettersRead: [], eventLetters: [], rainStreak: { count: 0, lastRainDay: 0 }, trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
   election: null, electionHistory: [],
@@ -331,6 +331,11 @@ export function readSave(storage = globalThis.localStorage) {
     state.nicknames = sanitizeNicknames(raw.nicknames);
     if (Array.isArray(raw.keepsakes)) state.keepsakes = [...new Set(raw.keepsakes.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.lettersRead)) state.lettersRead = [...new Set(raw.lettersRead.filter(x => typeof x === 'string'))];
+    state.eventLetters = sanitizeEventLetters(raw.eventLetters, state.lettersRead);
+    for (const mail of state.eventLetters) {
+      if (mail.read && !state.lettersRead.includes(mail.id)) state.lettersRead.push(mail.id);
+    }
+    state.rainStreak = sanitizeRainStreak(raw.rainStreak);
     if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;
     if (typeof raw.wishText === 'string') state.wishText = raw.wishText;
     if (typeof raw.wishLuck === 'string') state.wishLuck = raw.wishLuck;
