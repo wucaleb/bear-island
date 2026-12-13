@@ -34,6 +34,50 @@ export function sanitizeResidentApproach(raw, fallbackDay = 1) {
   const lastBearId = validBearIds.includes(src.lastBearId) ? src.lastBearId : null;
   return { day: safeDay, count, lastDay, lastMinutes, lastBearId };
 }
+
+export function sanitizeNicknames(raw) {
+  const clean = { byBear: {}, declined: {}, interactions: {} };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+
+  const byBearSrc = raw.byBear && typeof raw.byBear === 'object' && !Array.isArray(raw.byBear) ? raw.byBear : null;
+  if (byBearSrc) {
+    for (const id of validBearIds) {
+      if (!Object.hasOwn(byBearSrc, id)) continue;
+      const entry = byBearSrc[id];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const nickname = typeof entry.nickname === 'string' ? entry.nickname.trim().slice(0, 16) : '';
+      if (!nickname) continue;
+      const acceptedDay = Number.isInteger(entry.acceptedDay) && entry.acceptedDay >= 1 ? entry.acceptedDay : 1;
+      clean.byBear[id] = { nickname, acceptedDay };
+    }
+  }
+
+  const declinedSrc = raw.declined && typeof raw.declined === 'object' && !Array.isArray(raw.declined) ? raw.declined : null;
+  if (declinedSrc) {
+    for (const id of validBearIds) {
+      if (!Object.hasOwn(declinedSrc, id)) continue;
+      const entry = declinedSrc[id];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const day = Number.isInteger(entry.day) && entry.day >= 1 ? entry.day : 1;
+      const score = Number.isInteger(entry.score) && entry.score >= 0 ? Math.min(999, entry.score) : 0;
+      const count = Number.isInteger(entry.count) && entry.count >= 1 ? Math.min(10, entry.count) : 1;
+      clean.declined[id] = { day, score, count };
+    }
+  }
+
+  const interSrc = raw.interactions && typeof raw.interactions === 'object' && !Array.isArray(raw.interactions) ? raw.interactions : null;
+  if (interSrc) {
+    for (const id of validBearIds) {
+      if (!Object.hasOwn(interSrc, id)) continue;
+      const val = interSrc[id];
+      if (Number.isFinite(val) && val > 0) {
+        clean.interactions[id] = Math.min(999, Math.floor(val));
+      }
+    }
+  }
+
+  return clean;
+}
 export const DEFAULT_MAYOR_POLICIES = {
   'bear-01': ['festival', 'cafe', 'transit'],
   'bear-02': [],
@@ -183,6 +227,7 @@ export const freshSave = () => ({
   dailyWishRecord: { totalCompleted: 0, completedDays: [], lastCongrats: null },
   bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], morningDreamTalked: { day: 1, bears: [] },
   residentApproach: { day: 1, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null },
+  nicknames: { byBear: {}, declined: {}, interactions: {} },
   keepsakes: [],
   lettersRead: [], trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
@@ -283,6 +328,7 @@ export function readSave(storage = globalThis.localStorage) {
       state.morningDreamTalked = { day: state.day, bears: [] };
     }
     state.residentApproach = sanitizeResidentApproach(raw.residentApproach, state.day);
+    state.nicknames = sanitizeNicknames(raw.nicknames);
     if (Array.isArray(raw.keepsakes)) state.keepsakes = [...new Set(raw.keepsakes.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.lettersRead)) state.lettersRead = [...new Set(raw.lettersRead.filter(x => typeof x === 'string'))];
     if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;
