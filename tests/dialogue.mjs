@@ -74,7 +74,14 @@ import {
   pickMayorPetition,
   canStartMayorPetition,
   isMayorPetitionOnCooldown,
-  evaluateMayorPetition
+  evaluateMayorPetition,
+  approachTimingFor,
+  canResidentApproachPlayer,
+  isResidentApproachLimitReached,
+  isResidentApproachOnCooldown,
+  pickApproachDialogue,
+  evaluateResidentApproach,
+  recordResidentApproach
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -1724,4 +1731,187 @@ const mayorDuringPetition = residentDialogue(
 );
 assert.match(mayorDuringPetition[0], /第 2 屆小熊島長 紅毛熊美美/);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, and mayor petition tests passed!');
+// 14. Resident spontaneous approach (thought bubble random encounter): data integrity, personality match, guards, cooldown & daily limit
+const approachData = JSON.parse(fs.readFileSync(new URL('../assets/characters/approach-dialogues.json', import.meta.url), 'utf8'));
+const approachTiming = approachTimingFor(approachData);
+assert.ok(approachTiming.chance > 0 && approachTiming.chance < 0.5, 'Approach chance should be low probability');
+assert.ok(approachTiming.cooldownMinutes >= 30);
+assert.ok(approachTiming.dailyLimit >= 1);
+
+const approachStyleChecks = {
+  'bear-01': /好我會在思考看看|……|貝殼/,
+  'bear-02': /慢慢來就好|繞遠路是最快的捷徑|長椅/,
+  'bear-03': /楓葉|水彩|醫學院|蜜桃金|粉彩/,
+  'bear-04': /……嗯|書中的故事|咖啡|海風/,
+  'bear-05': /哇|超級|我也可以|三分之二/
+};
+
+for (const bear of residents) {
+  const entries = approachData.bears?.[bear.id];
+  assert.ok(Array.isArray(entries) && entries.length >= 3, `${bear.id} must have >= 3 approach openers`);
+  const kinds = new Set(entries.map(e => e.kind));
+  assert.ok(kinds.has('greeting') && kinds.has('sharing') && kinds.has('invite'), `${bear.id} must cover greeting, sharing, and invite openers`);
+  for (const entry of entries) {
+    assert.ok(typeof entry.thought === 'string' && entry.thought.trim().length > 0, `${bear.id} approach entry missing thought`);
+    assert.ok(Array.isArray(entry.lines) && entry.lines.length >= 2 && entry.lines.every(l => typeof l === 'string' && l.trim().length > 0), `${bear.id} approach lines invalid`);
+  }
+  const allText = entries.flatMap(e => e.lines).join(' ');
+  assert.match(allText, approachStyleChecks[bear.id], `${bear.id} approach dialogue must reflect confirmed personality`);
+
+  // Cycling across variants reaches all 3 openers
+  const seenPicked = new Set();
+  for (let v = 0; v < entries.length; v++) {
+    const picked = pickApproachDialogue(bear.id, { ...freshSave(), day: 1 }, { variant: v });
+    assert.ok(picked && picked.lines.length >= 2);
+    seenPicked.add(picked.lines[0]);
+  }
+  assert.equal(seenPicked.size, entries.length, `${bear.id} should cycle through all approach openers`);
+}
+
+// Malformed approach dialogue data falls back safely without throwing
+for (const brokenApproach of [null, {}, [], { bears: null }, { bears: { 'bear-01': [{ lines: [] }, null] } }]) {
+  assert.doesNotThrow(() => {
+    const fb = pickApproachDialogue('bear-01', freshSave(), { approachDialogues: brokenApproach });
+    assert.ok(fb && fb.thought && fb.lines.length >= 2);
+    assert.deepEqual(approachTimingFor(brokenApproach).dailyLimit, 3);
+  });
+}
+assert.equal(pickApproachDialogue('__proto__', freshSave()), null);
+
+// Eligible outdoor bear (bear-05 is on island in sunny afternoon 13:00) triggers on low roll when nearby
+const approachState = { ...freshSave(), player: 'bear-04', weather: 'sunny', day: 2, minutes: 780 };
+const approachCandidates = [
+  { bearId: 'bear-05', room: 'island', x: 470, y: 380 }
+];
+assert.equal(
+  evaluateResidentApproach(approachCandidates, approachState, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.99
+  }),
+  null,
+  'High roll above chance must not trigger approach'
+);
+const triggeredApproach = evaluateResidentApproach(approachCandidates, approachState, {
+  currentRoom: 'island',
+  playerPos: [410, 380],
+  roll: 0.01
+});
+assert.ok(triggeredApproach && triggeredApproach.bearId === 'bear-05');
+assert.ok(triggeredApproach.thought.includes('💭'));
+assert.ok(triggeredApproach.lines.length >= 2);
+
+// Distance boundaries (too close or too far must not trigger)
+assert.equal(
+  evaluateResidentApproach([{ bearId: 'bear-05', room: 'island', x: 420, y: 380 }], approachState, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Bear already right next to player must not trigger approach'
+);
+assert.equal(
+  evaluateResidentApproach([{ bearId: 'bear-05', room: 'island', x: 700, y: 380 }], approachState, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Bear far away must not trigger approach'
+);
+
+// Do-not-disturb guards: rain/indoors, night sleep, mayor office hours, player busy, bear busy
+assert.equal(
+  evaluateResidentApproach(approachCandidates, { ...approachState, weather: 'rain' }, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Rainy weather must not trigger outdoor approach'
+);
+assert.equal(
+  evaluateResidentApproach([{ bearId: 'bear-05', room: 'cafe', x: 470, y: 225 }], approachState, {
+    currentRoom: 'cafe',
+    playerPos: [410, 225],
+    roll: 0.01
+  }),
+  null,
+  'Indoor room must not trigger approach'
+);
+assert.equal(
+  evaluateResidentApproach(approachCandidates, { ...approachState, minutes: 1260 }, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Night sleep hours must not trigger approach'
+);
+assert.equal(canResidentApproachPlayer('bear-02', { ...approachState, minutes: 600 }, { currentRoom: 'island' }), false, 'Mayor during office hours must not approach');
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', isFishing: true }), false, 'Must not interrupt player while fishing');
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', detailsOpen: true }), false, 'Must not interrupt player while dialogue box is open');
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', talkingBearId: 'bear-03' }), false, 'Must not interrupt while talking to another bear');
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', isPaused: true }), false);
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', isSleeping: true }), false);
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', isRacing: true }), false);
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', isMiniGame: true }), false);
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', hasActiveEncounter: true }), false);
+assert.equal(canResidentApproachPlayer('bear-05', approachState, { currentRoom: 'island', hasActiveStroll: true }), false);
+
+// Cooldown & daily limit tracking + cross-day reset + avoiding repeating same bear consecutively
+// bear-01 and bear-03 are both on island in sunny morning (330..720)
+const morningApproachState = { ...approachState, day: 2, minutes: 500 };
+recordResidentApproach(morningApproachState, 'bear-01');
+assert.equal(morningApproachState.residentApproach.count, 1);
+assert.equal(isResidentApproachOnCooldown(morningApproachState, 60), true, 'Same-minute check must be on cooldown');
+assert.equal(
+  evaluateResidentApproach([{ bearId: 'bear-01', room: 'island', x: 470, y: 380 }], { ...morningApproachState, minutes: 530 }, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Must stay on cooldown within 60 in-game minutes'
+);
+
+// After cooldown expires (500 + 60 = 560), another nearby bear is preferred over lastBearId
+const afterCooldownApproach = evaluateResidentApproach(
+  [
+    { bearId: 'bear-01', room: 'island', x: 465, y: 380 },
+    { bearId: 'bear-03', room: 'island', x: 485, y: 380 }
+  ],
+  { ...morningApproachState, minutes: 560 },
+  { currentRoom: 'island', playerPos: [410, 380], roll: 0.01 }
+);
+assert.ok(afterCooldownApproach && afterCooldownApproach.bearId === 'bear-03', 'Should prefer a bear other than lastBearId after cooldown');
+
+// Daily limit caps approaches on the same day, then resets on next day
+const limitState = { ...approachState, day: 2, minutes: 780 };
+for (let k = 0; k < approachTiming.dailyLimit; k++) {
+  recordResidentApproach(limitState, 'bear-05', { day: 2, minutes: 750 + k * 70 });
+}
+assert.equal(isResidentApproachLimitReached(limitState, approachTiming.dailyLimit), true);
+assert.equal(
+  evaluateResidentApproach(approachCandidates, { ...limitState, minutes: 960 }, {
+    currentRoom: 'island',
+    playerPos: [410, 380],
+    roll: 0.01
+  }),
+  null,
+  'Must not trigger once daily limit is reached'
+);
+assert.equal(isResidentApproachLimitReached({ ...limitState, day: 3 }, approachTiming.dailyLimit), false, 'Daily limit must reset on a new day');
+
+// Midnight cooldown wrap check
+const midnightApproachState = {
+  ...approachState,
+  day: 3,
+  minutes: 15,
+  residentApproach: { day: 2, count: 1, lastDay: 2, lastMinutes: 1430, lastBearId: 'bear-05' }
+};
+assert.equal(isResidentApproachOnCooldown(midnightApproachState, 60), true, 'Cross-day within 60m keeps cooldown');
+assert.equal(isResidentApproachOnCooldown({ ...midnightApproachState, minutes: 60 }, 60), false, 'Cross-day past 60m clears cooldown');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, and resident approach tests passed!');

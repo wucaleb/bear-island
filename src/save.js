@@ -19,6 +19,21 @@ export function sanitizeSettings(raw) {
   const fontSize = Object.hasOwn(FONT_SIZE_SCALE, src.fontSize) ? src.fontSize : DEFAULT_SETTINGS.fontSize;
   return { volume, textSpeed, fontSize };
 }
+
+export function sanitizeResidentApproach(raw, fallbackDay = 1) {
+  const safeDay = Number.isInteger(fallbackDay) && fallbackDay >= 1 ? fallbackDay : 1;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const recordDay = Number.isInteger(src.day) && src.day >= 1 ? src.day : safeDay;
+  const count = recordDay === safeDay && Number.isInteger(src.count) && src.count >= 0
+    ? Math.min(20, src.count)
+    : 0;
+  const lastDay = Number.isInteger(src.lastDay) && src.lastDay >= 0 ? src.lastDay : 0;
+  const lastMinutes = Number.isFinite(src.lastMinutes) && src.lastMinutes >= 0 && src.lastMinutes < 1440
+    ? src.lastMinutes
+    : null;
+  const lastBearId = validBearIds.includes(src.lastBearId) ? src.lastBearId : null;
+  return { day: safeDay, count, lastDay, lastMinutes, lastBearId };
+}
 export const DEFAULT_MAYOR_POLICIES = {
   'bear-01': ['festival', 'cafe', 'transit'],
   'bear-02': [],
@@ -166,7 +181,9 @@ export const freshSave = () => ({
   bestBeachScore: 0, fishCaught: [], fishCatalogReward: null, badges: 0,
   dailyGoals: { day: 1, done: [], bonusClaimed: false },
   dailyWishRecord: { totalCompleted: 0, completedDays: [], lastCongrats: null },
-  bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], morningDreamTalked: { day: 1, bears: [] }, keepsakes: [],
+  bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], morningDreamTalked: { day: 1, bears: [] },
+  residentApproach: { day: 1, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null },
+  keepsakes: [],
   lettersRead: [], trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
@@ -265,6 +282,7 @@ export function readSave(storage = globalThis.localStorage) {
     } else {
       state.morningDreamTalked = { day: state.day, bears: [] };
     }
+    state.residentApproach = sanitizeResidentApproach(raw.residentApproach, state.day);
     if (Array.isArray(raw.keepsakes)) state.keepsakes = [...new Set(raw.keepsakes.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.lettersRead)) state.lettersRead = [...new Set(raw.lettersRead.filter(x => typeof x === 'string'))];
     if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;

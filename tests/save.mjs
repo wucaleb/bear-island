@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
+import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
 import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
@@ -708,4 +708,39 @@ const manyDaysWishLoaded = readSave(memStore({
 assert.equal(manyDaysWishLoaded.dailyWishRecord.totalCompleted, 85);
 assert.equal(manyDaysWishLoaded.dailyWishRecord.completedDays.length, MAX_WISH_HISTORY_DAYS);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, and daily wish record tests passed.');
+// 12. Resident spontaneous approach record: defaults, round-trip, legacy save compatibility & sanitization
+assert.deepEqual(defaults.residentApproach, { day: 1, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null });
+
+const legacyNoApproach = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 5, player: 'bear-01' })
+}));
+assert.deepEqual(legacyNoApproach.residentApproach, { day: 5, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null });
+
+const approachSaveState = {
+  ...freshSave(),
+  day: 4,
+  player: 'bear-01',
+  residentApproach: { day: 4, count: 2, lastDay: 4, lastMinutes: 615, lastBearId: 'bear-05' }
+};
+const approachStore = memStore();
+assert.equal(writeSave(approachSaveState, approachStore), true);
+assert.deepEqual(readSave(approachStore).residentApproach, approachSaveState.residentApproach);
+
+const corruptApproachLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 6,
+    residentApproach: { day: 2, count: 9, lastDay: -3, lastMinutes: 2000, lastBearId: '__proto__' }
+  })
+}));
+assert.equal(({}).polluted, undefined);
+assert.deepEqual(corruptApproachLoaded.residentApproach, { day: 6, count: 0, lastDay: 0, lastMinutes: null, lastBearId: null });
+assert.deepEqual(sanitizeResidentApproach({ day: 3, count: 99, lastDay: 3, lastMinutes: 480, lastBearId: 'bear-03' }, 3), {
+  day: 3,
+  count: 20,
+  lastDay: 3,
+  lastMinutes: 480,
+  lastBearId: 'bear-03'
+});
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, and resident approach tests passed.');
