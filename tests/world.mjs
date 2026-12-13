@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
+import {setHiddenSpots, getHiddenSpots} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -9,6 +10,7 @@ const locations = read('buildings/locations.json');
 const scenery = read('scenery/island.json');
 const route = scenery.marathon;
 const residents = read('characters/residents.json');
+const hiddenSpotsRaw = read('scenery/hidden-spots.json');
 
 const clearSegment = (world,a,b) => {
   const samples = Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));
@@ -178,4 +180,30 @@ for (const target of [
     cur = pt;
   }
 }
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+
+// Hidden exploration discovery spots: data-driven, walkable, reachable, non-blocking
+setHiddenSpots(hiddenSpotsRaw);
+const hiddenSpots = getHiddenSpots();
+assert.equal(hiddenSpots.length, 3, 'exactly 3 hidden discovery spots must be configured');
+assert.equal(new Set(hiddenSpots.map(s => s.id)).size, hiddenSpots.length, 'hidden spot IDs must be unique');
+for (const spot of hiddenSpots) {
+  const world = spot.room === 'island' ? map : roomById.get(spot.room);
+  assert.ok(world, spot.id + ' references valid scene ' + spot.room);
+  assert.ok(walkable(world, ...spot.point), spot.id + ' must be walkable at ' + spot.point);
+  const roomReachable = spot.room === 'island' ? reachable : flood(world, world.spawn);
+  assert.ok(roomReachable(spot.point), spot.id + ' must be reachable from scene spawn');
+  const path = findPath(world, world.spawn, spot.point);
+  assert.ok(path.length >= 1, spot.id + ' A* path exists from spawn');
+  let cur = world.spawn;
+  for (const pt of path) {
+    assert.ok(clearSegment(world, cur, pt), spot.id + ' A* segment clear');
+    cur = pt;
+  }
+  const nearbyBlockers = spot.room === 'island'
+    ? [...topLevelRooms.map(r => r.outdoor), ...residents.flatMap(r => r.activity), ...route]
+    : [world.spawn, ...(world.exit ? [world.exit] : []), ...(world.interactions ?? []).map(i => i.point)];
+  for (const pt of nearbyBlockers) {
+    assert.ok(Math.hypot(pt[0] - spot.point[0], pt[1] - spot.point[1]) >= 24, spot.id + ' must not overlap existing path/interaction ' + pt);
+  }
+}
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, building/pier collision and '+(route.length-1)+' marathon sections passed.');

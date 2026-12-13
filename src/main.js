@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, walkChallengeDialogues, canopies, effects, decoration, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, walkChallengeDialogues, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -36,7 +36,9 @@ async function start() {
     data('assets/characters/stargaze-dialogues.json').catch(() => null),
     data('assets/characters/walk-challenge.json').catch(() => null),
     data('assets/plants/canopies.json'),
-    data('assets/animations/ambient.json'), data('assets/scenery/island.json'), data('assets/interiors/rooms.json'),
+    data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
+    data('assets/scenery/hidden-spots.json').catch(() => []),
+    data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
   setResidents(residents);
@@ -47,6 +49,7 @@ async function start() {
   setStargazeDialogues(stargazeDialogues);
   setWalkChallengeDialogues(walkChallengeDialogues);
   setCampaignData(campaign);
+  setHiddenSpots(hiddenSpotsData);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -220,6 +223,7 @@ async function start() {
           this.save();
         },
         getTreasures:() => TREASURES,
+        getHiddenSpots:() => getHiddenSpots(),
         getDailyGoals:() => {
           const day = state.day ?? 1;
           this.ensureDailyGoals(day);
@@ -2665,6 +2669,23 @@ async function start() {
       this.save();
     }
 
+    discoverHiddenSpot(spot) {
+      if (!recordHiddenSpotDiscovery(state, spot)) return false;
+      this.walkTarget = null;
+      this.walkQueue = [];
+      sound.play('collect');
+      this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, spot.icon ?? '✨', '#9c6428', '#fffaf0', 22, 1.8);
+      this.ui.notify('手札已記下秘密角落 · ' + spot.title);
+      const total = getHiddenSpots().length;
+      const found = countDiscoveredHiddenSpots(state.hiddenSpots);
+      this.ui.show('✨ 秘密小角落發現', (spot.icon ? spot.icon + ' ' : '') + spot.title, [
+        spot.text,
+        '已將「' + spot.title + '」記進島嶼手札（' + found + '／' + total + '）。'
+      ]);
+      this.save();
+      return true;
+    }
+
     selectPlace(place) {
       this.selection.clear().lineStyle(2,0xfff2ca).strokeCircle(...place.pin,9);
       this.discover(place);
@@ -4983,6 +5004,10 @@ async function start() {
           const found = locations.find(p => !state.discovered.includes(p.id) && distance(x,y,roomById.get(p.room)?.outdoor ?? p.pin) < 24);
           if (found) this.discover(found);
         }
+      }
+      if (!paused && !this.sleep && !this.seat && !this.trackRace && !this.fishing && !this.ovenGame && !this.beachHunt && !this.ui.detailsOpen && this.current?.id) {
+        const hiddenSpot = findNearbyHiddenSpot(this.current.id, x, y, state);
+        if (hiddenSpot) this.discoverHiddenSpot(hiddenSpot);
       }
       const door = this.nearbyEntrance(x,y);
       const {item,resident} = door ? {} : this.nearbyInteraction(x,y);

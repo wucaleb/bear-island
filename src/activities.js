@@ -1451,6 +1451,69 @@ let weatherMoodDialoguesCache;
 let stargazeDialoguesCache;
 let walkChallengeDialoguesCache;
 let campaignDataCache;
+let hiddenSpotsCache;
+
+function normalizeHiddenSpot(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const room = typeof raw.room === 'string' ? raw.room.trim() : '';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+  const area = typeof raw.area === 'string' && raw.area.trim() ? raw.area.trim() : '小熊島角落';
+  const hint = typeof raw.hint === 'string' && raw.hint.trim() ? raw.hint.trim() : area;
+  const icon = typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : '✨';
+  if (!id || !room || !title || !text) return null;
+  if (!Array.isArray(raw.point) || raw.point.length !== 2 || !raw.point.every(Number.isFinite)) return null;
+  const radius = Number.isFinite(raw.radius) && raw.radius > 0 ? raw.radius : 24;
+  return {
+    id,
+    room,
+    area,
+    title,
+    hint,
+    icon,
+    point: [raw.point[0], raw.point[1]],
+    radius,
+    text
+  };
+}
+
+export function setHiddenSpots(spots) {
+  hiddenSpotsCache = Array.isArray(spots) ? spots.map(normalizeHiddenSpot).filter(Boolean) : null;
+}
+
+export function getHiddenSpots() {
+  if (hiddenSpotsCache !== undefined) return hiddenSpotsCache ?? [];
+  const loaded = readAssetJson('assets/scenery/hidden-spots.json');
+  hiddenSpotsCache = Array.isArray(loaded) ? loaded.map(normalizeHiddenSpot).filter(Boolean) : [];
+  return hiddenSpotsCache;
+}
+
+export function findNearbyHiddenSpot(sceneId, x, y, state, spots = getHiddenSpots()) {
+  if (typeof sceneId !== 'string' || !sceneId || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const discovered = new Set(Array.isArray(state?.hiddenSpots) ? state.hiddenSpots : []);
+  for (const spot of spots ?? []) {
+    if (!spot || spot.room !== sceneId || discovered.has(spot.id)) continue;
+    const radius = Number.isFinite(spot.radius) && spot.radius > 0 ? spot.radius : 24;
+    if (Math.hypot(spot.point[0] - x, spot.point[1] - y) <= radius) {
+      return spot;
+    }
+  }
+  return null;
+}
+
+export function recordHiddenSpotDiscovery(state, spot) {
+  if (!state || !spot || typeof spot.id !== 'string' || !spot.id) return false;
+  if (!Array.isArray(state.hiddenSpots)) state.hiddenSpots = [];
+  if (state.hiddenSpots.includes(spot.id)) return false;
+  state.hiddenSpots.push(spot.id);
+  return true;
+}
+
+export function countDiscoveredHiddenSpots(hiddenSpots = [], spots = getHiddenSpots()) {
+  const validIds = new Set((spots ?? []).map(spot => spot?.id).filter(Boolean));
+  return new Set((Array.isArray(hiddenSpots) ? hiddenSpots : []).filter(id => validIds.has(id))).size;
+}
 
 export function setResidents(residents) {
   residentsCache = Array.isArray(residents) ? residents : null;
