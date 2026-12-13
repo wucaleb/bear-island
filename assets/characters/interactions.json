@@ -3,6 +3,190 @@
   "cooldownMinutes": 45,
   "encounterDistance": 48,
   "turnDurationSeconds": 2.8,
+  "specialPairs": {
+    "bear-01:bear-05": [
+      {
+        "theme": "roommates",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！小濤哥哥！我今天早上把條紋日床旁的小拖鞋排得超級整齊喔！" },
+          { "speaker": "bear-01", "text": "嗯，我有看到……小 zion 越來越會照顧自己了，好我會在思考看看晚上要不要講新的海島故事給你聽。" }
+        ]
+      },
+      {
+        "theme": "roommates-home",
+        "room": "home-2",
+        "lines": [
+          { "speaker": "bear-01", "text": "回到海風木屋聽見海浪聲……小 zion，書包跟小貝殼先放門邊吧。" },
+          { "speaker": "bear-05", "text": "收到！哥哥你看，這顆貝殼超級亮！明天我也可以一起去潮間帶探險對吧！" }
+        ]
+      },
+      {
+        "theme": "roommates-rain",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！外頭下大雨，不過有哥哥在海風木屋陪我聽雨聲就超級安心！" },
+          { "speaker": "bear-01", "text": "嗯……雨聲大歸大，把窗關好就不冷了。你先把毛巾擦乾，別著涼。" }
+        ]
+      },
+      {
+        "theme": "roommates-sunny",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-01", "text": "今天陽光滿好的，出門走走吧……不過過馬路和轉角還是別衝太快。" },
+          { "speaker": "bear-05", "text": "沒問題！哥哥走多遠我都可以！我們今天先去環島操場還是港口看小魚？" }
+        ]
+      }
+    ],
+    "bear-02:bear-03": [
+      {
+        "theme": "slow-romance",
+        "lines": [
+          { "speaker": "bear-03", "text": "胖胖，今年的楓葉緩緩的飄落……我看見落葉在廣場光影裡閃閃發亮呢。" },
+          { "speaker": "bear-02", "text": "呵呵，慢慢來就好。跟著美美的眼光看這座島，每一片葉子都像在發光呢。" }
+        ]
+      },
+      {
+        "theme": "dream-encouragement",
+        "period": "evening",
+        "lines": [
+          { "speaker": "bear-03", "text": "等我以後去唸名校成為醫生，也要像夕陽和花圃一樣溫柔地守護大家！" },
+          { "speaker": "bear-02", "text": "繞遠路是最快的捷徑！美美一步一步來，島上大家都會為你加油的。" }
+        ]
+      },
+      {
+        "theme": "rain-tea",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-02", "text": "下雨天別急著趕路，進屋泡壺熱茶看雨滴慢慢滑過窗台吧。" },
+          { "speaker": "bear-03", "text": "嗯嗯，玻璃植栽房裡的草藥和花瓣被雨霧映得好柔和，像醫學院繪本裡的插畫一樣。" }
+        ]
+      },
+      {
+        "theme": "sunny-bench",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-03", "text": "大晴天最適合在廣場長椅旁寫植物筆記了，胖胖要一起曬太陽嗎？" },
+          { "speaker": "bear-02", "text": "好呀，慢慢來就好，坐在長椅上看山看海吹吹風，一整個下午都很充實。" }
+        ]
+      }
+    ],
+    "bear-03:bear-04": [
+      {
+        "theme": "pressed-bookmark",
+        "lines": [
+          { "speaker": "bear-03", "text": "哈瑞寶，上次夾在你書裡的乾燥小花書籤，現在還香香的嗎？" },
+          { "speaker": "bear-04", "text": "……嗯，我聽見了。每天翻書都看得到……謝謝你，很溫暖。" }
+        ]
+      },
+      {
+        "theme": "quiet-study",
+        "period": "afternoon",
+        "lines": [
+          { "speaker": "bear-03", "text": "如果哪天準備醫學院考試太緊張，哈瑞寶你會泡杯咖啡陪我安靜看書嗎？" },
+          { "speaker": "bear-04", "text": "……嗯。雖然不太會說話，但書中的故事還是要靠自己的努力去實踐……我會安靜陪著你。" }
+        ]
+      },
+      {
+        "theme": "rain-poetry",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-04", "text": "下雨天的海霧……讓人想安靜待在角落。" },
+          { "speaker": "bear-03", "text": "是呀，雨聲和書香木屋的茶香最搭了，今年的楓葉緩緩的飄落……連雨季都好詩意。" }
+        ]
+      },
+      {
+        "theme": "sunny-flowers",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-03", "text": "晴天的西邊步道開滿小花，像水彩剛上色一樣！哈瑞寶也出來走走對吧？" },
+          { "speaker": "bear-04", "text": "……嗯。不趕時間，聽海聲再看看花，剛剛好。" }
+        ]
+      }
+    ],
+    "bear-01:bear-04": [
+      {
+        "theme": "silent-understanding",
+        "lines": [
+          { "speaker": "bear-01", "text": "哈瑞寶，你今天又默默把廣場旁歪掉的木牌扶正了吧……我都看到了喔。" },
+          { "speaker": "bear-04", "text": "……嗯，只是順手。謝謝你沒大聲說出來。" }
+        ]
+      },
+      {
+        "theme": "rain-cafe",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-01", "text": "下雨天我們倆好像總會在海濱咖啡廳碰面……好我會在思考看看下次要不要帶點心來分你。" },
+          { "speaker": "bear-04", "text": "……嗯，我聽見了。雨天坐在靠窗的位置，聽雨看海，最安心。" }
+        ]
+      },
+      {
+        "theme": "sunny-observation",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-04", "text": "小濤，你今天走得比平常快……有什麼新發現？" },
+          { "speaker": "bear-01", "text": "沒什麼大事啦，只是剛才在麵包店跟港口之間多逛了一圈，順便記下哪邊風景不錯。" }
+        ]
+      },
+      {
+        "theme": "cloudy-harbor",
+        "weather": "cloudy",
+        "lines": [
+          { "speaker": "bear-04", "text": "多雲的天色很柔和……不刺眼。" },
+          { "speaker": "bear-01", "text": "嗯，這種淡淡的天光在港口看船最舒服……我們就安靜走一段吧。" }
+        ]
+      }
+    ],
+    "bear-02:bear-05": [
+      {
+        "theme": "detour-adventure",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！胖胖老大！我們今天要不要抄小路衝去燈塔上面看遠方？" },
+          { "speaker": "bear-02", "text": "呵呵，繞遠路是最快的捷徑！沿著步道慢慢走，才看得到花跟海鷗喔。" }
+        ]
+      },
+      {
+        "theme": "sunny-fountain",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-05", "text": "大晴天我從低低的角度看噴泉，水花超級像銀色煙火！長大後我也可以跳那麼高嗎？" },
+          { "speaker": "bear-02", "text": "慢慢來就好。小 zion 現在眼裡看到的世界，已經是最棒的寶藏啦。" }
+        ]
+      },
+      {
+        "theme": "rain-bakery",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-02", "text": "下雨了，先來晨光麵包店屋簷下歇歇腳，別淋濕毛毛囉。" },
+          { "speaker": "bear-05", "text": "收到！胖胖老大手裡的肉桂捲超級香，等雨停了我也可以再跑十圈！" }
+        ]
+      }
+    ],
+    "bear-03:bear-05": [
+      {
+        "theme": "flower-hideout",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！美美姊姊！你的花圃比我高一點點，站在裡面超級像秘密基地！" },
+          { "speaker": "bear-03", "text": "嘻嘻，小 zion 跑跳探險也要小心別擦傷喔，不然未來的美美醫生可要幫你貼 OK 繃了！" }
+        ]
+      },
+      {
+        "theme": "sunny-butterflies",
+        "weather": "sunny",
+        "lines": [
+          { "speaker": "bear-03", "text": "晴天的花瓣在陽光下透亮得像水彩畫，小 zion 要幫忙數數今天來了幾隻蝴蝶嗎？" },
+          { "speaker": "bear-05", "text": "我也可以！一隻、兩隻……哇！有一隻停在美美姊姊的蝴蝶結旁邊，超級可愛！" }
+        ]
+      },
+      {
+        "theme": "rain-greenhouse",
+        "weather": "rain",
+        "lines": [
+          { "speaker": "bear-05", "text": "美美姊姊，下雨天你的花朵會不會冷冷的呀？" },
+          { "speaker": "bear-03", "text": "不會喔，今年的楓葉緩緩的飄落……小盆栽在玻璃溫室裡喝飽水正開心呢。" }
+        ]
+      }
+    ]
+  },
   "pairs": {
     "bear-01:bear-02": [
       {

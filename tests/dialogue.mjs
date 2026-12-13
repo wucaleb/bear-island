@@ -11,6 +11,7 @@ import {
   residentPairKey,
   canResidentInteract,
   isEncounterOnCooldown,
+  hasSpecialEncounterPair,
   pickEncounterDialogue,
   evaluateResidentEncounter,
   DEFAULT_ENCOUNTER_COOLDOWN_MINUTES,
@@ -254,6 +255,114 @@ assert.equal(
   null,
   'Bears outside encounter distance must not trigger encounter'
 );
+
+// 5b. Pair-specific special encounter dialogues (#46): >= 5 special pairs, non-special fallback, guards & malformed data safety
+const specialPairKeys = Object.keys(interactions.specialPairs ?? {});
+assert.ok(specialPairKeys.length >= 5, `Must define at least 5 special encounter pairs, found ${specialPairKeys.length}`);
+const allPairKeys = [];
+for (let i = 0; i < residents.length; i++) {
+  for (let j = i + 1; j < residents.length; j++) {
+    allPairKeys.push(residentPairKey(residents[i].id, residents[j].id));
+  }
+}
+const nonSpecialPairKeys = allPairKeys.filter(k => !specialPairKeys.includes(k));
+assert.ok(nonSpecialPairKeys.length >= 1, 'Must keep non-special pairs to verify general greeting fallback');
+
+for (const key of specialPairKeys) {
+  const [idA, idB] = key.split(':');
+  assert.equal(hasSpecialEncounterPair(idA, idB), true, `${key} should be recognized as special pair`);
+  assert.equal(hasSpecialEncounterPair(idB, idA), true, `${key} symmetry should hold`);
+  const list = interactions.specialPairs[key];
+  assert.ok(Array.isArray(list) && list.length >= 2, `Special pair ${key} must have at least 2 exchanges`);
+  for (const ex of list) {
+    assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 2, `Special exchange in ${key} must have >= 2 lines`);
+    for (const turn of ex.lines) {
+      assert.ok(turn.speaker === idA || turn.speaker === idB, `Invalid speaker ${turn.speaker} in specialPairs.${key}`);
+      assert.ok(typeof turn.text === 'string' && turn.text.trim().length > 0, `Blank text in specialPairs.${key}`);
+    }
+  }
+
+  const picked = pickEncounterDialogue(idA, idB, { ...freshSave(), player: 'bear-01' === idA || 'bear-01' === idB ? 'bear-04' : 'bear-01', weather: 'sunny', day: 2, minutes: 780 });
+  assert.equal(picked.isSpecialPair, true, `${key} must select special encounter dialogue`);
+  assert.equal(picked.exchangeSource, 'special', `${key} exchangeSource must be 'special'`);
+  const specialLineSets = list.map(ex => ex.lines.map(l => `${l.speaker}:${l.text}`));
+  assert.ok(
+    specialLineSets.some(set => JSON.stringify(set) === JSON.stringify(picked.lines.map(l => `${l.speaker}:${l.text}`))),
+    `Selected dialogue for ${key} must come from specialPairs`
+  );
+}
+
+// Roommates (bear-01 & bear-05) match room-specific special exchange in home-2 when awake (morning/afternoon)
+const roommateAfternoonState = { ...freshSave(), player: 'bear-02', weather: 'cloudy', day: 1, minutes: 780 };
+const roommateHomeEncounter = evaluateResidentEncounter(
+  [
+    { bearId: 'bear-05', room: 'home-2', x: 500, y: 205 },
+    { bearId: 'bear-01', room: 'home-2', x: 520, y: 205 }
+  ],
+  roommateAfternoonState,
+  { currentRoom: 'home-2' }
+);
+assert.ok(roommateHomeEncounter, 'Awake roommates close together in home-2 should trigger special encounter');
+assert.equal(roommateHomeEncounter.isSpecialPair, true);
+assert.equal(roommateHomeEncounter.exchangeSource, 'special');
+assert.equal(roommateHomeEncounter.theme, 'roommates-home');
+
+// Special pair still respects cooldown & do-not-disturb guards
+const roommateCooldown = new Map([[roommateHomeEncounter.pairKey, { day: roommateHomeEncounter.day, minutes: roommateHomeEncounter.minutes }]]);
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-05', room: 'home-2', x: 500, y: 205 },
+      { bearId: 'bear-01', room: 'home-2', x: 520, y: 205 }
+    ],
+    { ...roommateAfternoonState, minutes: 780 + 10 },
+    { currentRoom: 'home-2', cooldownMap: roommateCooldown }
+  ),
+  null,
+  'Special pair must remain subject to encounter cooldown'
+);
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-02', room: 'hall-3f', x: 447, y: 174 },
+      { bearId: 'bear-03', room: 'hall-3f', x: 455, y: 185 }
+    ],
+    mayorOfficeState,
+    { currentRoom: 'hall-3f' }
+  ),
+  null,
+  'Special pair bear-02:bear-03 must still respect mayor office hours guard'
+);
+
+// Non-special pairs fall back cleanly to general greetings (pairs), never marked as special
+for (const key of nonSpecialPairKeys) {
+  const [idA, idB] = key.split(':');
+  assert.equal(hasSpecialEncounterPair(idA, idB), false, `${key} should not be a special pair`);
+  const picked = pickEncounterDialogue(idA, idB, { ...freshSave(), player: 'bear-05', weather: 'sunny', day: 2, minutes: 780 });
+  assert.equal(picked.isSpecialPair, false, `Non-special pair ${key} must not be marked special`);
+  assert.equal(picked.exchangeSource, 'general', `Non-special pair ${key} must fall back to general pairs`);
+  const generalLineSets = (interactions.pairs[key] ?? []).map(ex => ex.lines.map(l => `${l.speaker}:${l.text}`));
+  assert.ok(
+    generalLineSets.some(set => JSON.stringify(set) === JSON.stringify(picked.lines.map(l => `${l.speaker}:${l.text}`))),
+    `Non-special pair ${key} must pick from general pairs`
+  );
+}
+
+// Malformed or missing specialPairs falls back safely to general pairs or generic fallback without throwing
+for (const brokenSpecial of [
+  { ...interactions, specialPairs: null },
+  { ...interactions, specialPairs: { 'bear-01:bear-05': [null, { lines: [] }, { lines: [{ speaker: 'bear-03', text: 'wrong' }, { speaker: 'bear-01', text: 'ok' }] }] } },
+  { specialPairs: 'bad', pairs: interactions.pairs, fallback: interactions.fallback },
+  { specialPairs: null, pairs: null, fallback: null }
+]) {
+  assert.doesNotThrow(() => {
+    const picked = pickEncounterDialogue('bear-01', 'bear-05', roommateAfternoonState, brokenSpecial, { room: 'home-2' });
+    assert.ok(picked && Array.isArray(picked.lines) && picked.lines.length === 2);
+    assert.equal(picked.isSpecialPair, false);
+    assert.ok(picked.exchangeSource === 'general' || picked.exchangeSource === 'fallback');
+    assert.ok(picked.lines.every(l => typeof l.text === 'string' && l.text.trim().length > 0));
+  });
+}
 
 // Missing or malformed interaction data falls back safely without crashing
 for (const broken of [null, undefined, {}, { pairs: null }, { pairs: { 'bear-01:bear-04': [{ lines: [] }, null] } }]) {
