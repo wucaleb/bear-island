@@ -12,7 +12,12 @@ import {
   currentMayorId,
   BEAR_HOMES,
   deriveResidentPose,
-  createResidentSyncManager
+  createResidentSyncManager,
+  isMayorOfficeHours,
+  mayorPetitionTimingFor,
+  pickMayorPetition,
+  evaluateMayorPetition,
+  resolveMayorPetitionReturnPose
 } from '../src/activities.js';
 import { walkable, clearSegment, findPath } from '../src/collision.mjs';
 import { freshSave } from '../src/save.js';
@@ -424,4 +429,44 @@ for (const [targetScene, checkMinute, weather] of [
   }
 }
 
-console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, throttling sync, and fallback safety tests passed!');
+// 9. Mayor petition hall-3f path walkability, doorway non-blocking, and return to scheduled location
+const hall3f = rooms['hall-3f'];
+const petTiming = mayorPetitionTimingFor();
+assert.equal(walkable(hall3f, ...petTiming.entryPoint), true, 'Petition entryPoint must be walkable in hall-3f');
+assert.equal(walkable(hall3f, ...petTiming.standPoint), true, 'Petition standPoint must be walkable in hall-3f');
+assert.equal(walkable(hall3f, ...petTiming.exitPoint), true, 'Petition exitPoint must be walkable in hall-3f');
+assert.equal(clearSegment(hall3f, petTiming.entryPoint, petTiming.standPoint), true, 'entryPoint -> standPoint must be clear');
+assert.equal(clearSegment(hall3f, petTiming.standPoint, petTiming.exitPoint), true, 'standPoint -> exitPoint must be clear');
+assert.ok(findPath(hall3f, petTiming.entryPoint, petTiming.standPoint).length >= 1, 'A* path entryPoint -> standPoint exists');
+assert.ok(findPath(hall3f, petTiming.standPoint, petTiming.exitPoint).length >= 1, 'A* path standPoint -> exitPoint exists');
+assert.ok(Math.hypot(hall3f.spawn[0] - petTiming.standPoint[0], hall3f.spawn[1] - petTiming.standPoint[1]) >= 40, 'standPoint must not block hall-3f stairs spawn');
+for (const it of hall3f.interactions ?? []) {
+  assert.ok(
+    Math.hypot(it.point[0] - petTiming.standPoint[0], it.point[1] - petTiming.standPoint[1]) >= 40,
+    `standPoint must stay clear of ${it.name}`
+  );
+}
+
+for (const weather of ['sunny', 'rain']) {
+  for (const m of [495, 615, 735, 855, 975]) {
+    const st = { ...nonMayorState(m, weather), player: 'bear-05', day: 1 };
+    const petition = evaluateMayorPetition(st, { currentRoom: 'hall-3f' });
+    assert.ok(petition, `Expected active petition at minute ${m}`);
+    const returnPose = resolveMayorPetitionReturnPose(petition.visitorId, st, poseContext);
+    assert.notEqual(returnPose.room, 'hall-3f', 'Visitor must return to their own scheduled room after petition');
+    assert.equal(returnPose.room, residentActivityFor(petition.visitorId, st).room);
+    const targetWorld = poseContext.getWorld(returnPose.room);
+    assert.equal(walkable(targetWorld, ...returnPose.point), true, `Return pose in ${returnPose.room} must be walkable`);
+    assert.ok(findPath(targetWorld, targetWorld.spawn, returnPose.point).length >= 1, `Return pose in ${returnPose.room} must be reachable`);
+  }
+}
+
+// Outside office hours (including evening and night), petitions do not trigger and mayor/visitors follow normal schedule
+for (const offMin of [479, 1020, 1080, 1260]) {
+  const st = { ...nonMayorState(offMin, 'sunny'), player: 'bear-05', day: 1 };
+  assert.equal(isMayorOfficeHours(st), false);
+  assert.equal(pickMayorPetition(st), null);
+  assert.equal(evaluateMayorPetition(st, { currentRoom: 'hall-3f' }), null);
+}
+
+console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, throttling sync, fallback safety, and mayor petition path/return tests passed!');

@@ -1686,6 +1686,36 @@ export const DEFAULT_ENCOUNTER_TURN_SECONDS = 2.8;
 export const DEFAULT_COMPANION_STROLL_CHANCE = 0.5;
 export const DEFAULT_COMPANION_STROLL_DISTANCE = 84;
 export const DEFAULT_COMPANION_STROLL_MAX_SECONDS = 3.8;
+export const DEFAULT_PETITION_SLOT_MINUTES = 60;
+export const DEFAULT_PETITION_COOLDOWN_MINUTES = 60;
+export const DEFAULT_PETITION_TURN_SECONDS = 2.8;
+export const DEFAULT_PETITION_STAND_POINT = [492, 238];
+export const DEFAULT_PETITION_ENTRY_POINT = [776, 252];
+export const DEFAULT_PETITION_EXIT_POINT = [803, 249];
+
+const SAFE_MAYOR_PETITION_FALLBACK = {
+  petitions: {
+    'bear-01': '市長，剛才在島上散步時發現一處小細節……想悄悄來向您反映一下。',
+    'bear-02': '市長呀，島上的風景穩穩走著真好，今天特地帶了件小事上來聊聊呢。',
+    'bear-03': '市長日安，今天島上的光影真柔和，順道來請教一項關於小島布置的想法喔。',
+    'bear-04': '市長……有件小事，想安靜地和您說一聲。',
+    'bear-05': '哇！市長！我剛剛在島上發現一件超級有趣的小事，跑上來跟您報告啦！'
+  },
+  mayorReplies: {
+    'bear-01': '嗯，我記下來了……等手邊島務告一段落就去查看看，謝謝你。',
+    'bear-02': '慢慢來就好，這件小事我穩穩記在心上囉。',
+    'bear-03': '謝謝你帶來這麼細膩的想法，我們一起把小熊島照顧得更溫柔吧。',
+    'bear-04': '……嗯，我聽見了。這件事……我會處理。',
+    'bear-05': '哇！收到！小小市長立刻記下來，保證處理得超級棒！'
+  },
+  closings: {
+    'bear-01': '那就不打擾市長辦公囉……我先回島上繼續逛逛。',
+    'bear-02': '慢慢忙沒關係，我先下樓散步去囉。',
+    'bear-03': '謝謝市長撥冗聽我說呢，那我先回去忙今天的事囉。',
+    'bear-04': '……謝謝市長。我先回去了。',
+    'bear-05': '哇，謝謝市長！那我繼續下去探險囉！'
+  }
+};
 
 const SAFE_INTERACTION_FALLBACK = {
   'bear-01': { greet: '嗯，今天在島上散步還滿舒服的……你也在逛逛呀。', reply: '是呀，有空再去海邊慢慢看看有什麼新發現。' },
@@ -1960,6 +1990,7 @@ let weatherMoodDialoguesCache;
 let stargazeDialoguesCache;
 let morningDreamDialoguesCache;
 let walkChallengeDialoguesCache;
+let mayorPetitionsCache;
 let campaignDataCache;
 let hiddenSpotsCache;
 
@@ -2055,6 +2086,10 @@ export function setMorningDreamDialogues(morningDreams) {
 
 export function setWalkChallengeDialogues(dialogues) {
   walkChallengeDialoguesCache = dialogues ?? null;
+}
+
+export function setMayorPetitions(petitions) {
+  mayorPetitionsCache = petitions ?? null;
 }
 
 export function setCampaignData(campaign) {
@@ -2193,6 +2228,12 @@ export function getWalkChallengeDialogues() {
   if (walkChallengeDialoguesCache !== undefined) return walkChallengeDialoguesCache;
   walkChallengeDialoguesCache = readCharacterAssetJson('walk-challenge.json');
   return walkChallengeDialoguesCache ?? null;
+}
+
+export function getMayorPetitions() {
+  if (mayorPetitionsCache !== undefined) return mayorPetitionsCache;
+  mayorPetitionsCache = readCharacterAssetJson('mayor-petitions.json');
+  return mayorPetitionsCache ?? null;
 }
 
 export function getCampaignData() {
@@ -2661,13 +2702,10 @@ export function encounterBucket(state, cooldownMinutes = DEFAULT_ENCOUNTER_COOLD
   };
 }
 
-export function isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes = DEFAULT_ENCOUNTER_COOLDOWN_MINUTES) {
-  if (!pairKey || !cooldownMap) return false;
-  const prev = cooldownMap instanceof Map
-    ? cooldownMap.get(pairKey)
-    : (Object.hasOwn(cooldownMap, pairKey) ? cooldownMap[pairKey] : null);
+function isWithinCooldownWindow(prev, state, cooldownMinutes) {
   if (!prev || !Number.isFinite(prev.minutes)) return false;
-  const mins = Number.isFinite(cooldownMinutes) && cooldownMinutes > 0 ? cooldownMinutes : DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+  const mins = Number.isFinite(cooldownMinutes) && cooldownMinutes > 0 ? cooldownMinutes : 0;
+  if (mins <= 0) return false;
   const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
   const prevDay = Number.isInteger(prev.day) && prev.day >= 1 ? prev.day : 1;
   const curM = normalizeScheduleMinutes(state?.minutes);
@@ -2680,6 +2718,15 @@ export function isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinut
     return elapsed >= 0 && elapsed < mins;
   }
   return false;
+}
+
+export function isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes = DEFAULT_ENCOUNTER_COOLDOWN_MINUTES) {
+  if (!pairKey || !cooldownMap) return false;
+  const prev = cooldownMap instanceof Map
+    ? cooldownMap.get(pairKey)
+    : (Object.hasOwn(cooldownMap, pairKey) ? cooldownMap[pairKey] : null);
+  const mins = Number.isFinite(cooldownMinutes) && cooldownMinutes > 0 ? cooldownMinutes : DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+  return isWithinCooldownWindow(prev, state, mins);
 }
 
 export function canResidentInteract(bearId, state, context = {}) {
@@ -3372,4 +3419,175 @@ export function createResidentSyncManager(options = {}) {
       lastSceneId = null;
     }
   };
+}
+
+/** Return true only during mayor office hours (08:00-17:00). */
+export function isMayorOfficeHours(state) {
+  if (!state || typeof state !== 'object' || !Number.isFinite(state.minutes)) return false;
+  const m = normalizeScheduleMinutes(state.minutes);
+  return m >= 480 && m < 1020;
+}
+
+/** Resolve mayor petition timing and hall-3f navigation anchor points safely. */
+export function mayorPetitionTimingFor(petitionsOverride) {
+  const data = petitionsOverride !== undefined ? petitionsOverride : getMayorPetitions();
+  const slotMinutes = Number.isFinite(data?.slotMinutes) && data.slotMinutes > 0
+    ? data.slotMinutes
+    : DEFAULT_PETITION_SLOT_MINUTES;
+  const cooldownMinutes = Number.isFinite(data?.cooldownMinutes) && data.cooldownMinutes > 0
+    ? data.cooldownMinutes
+    : DEFAULT_PETITION_COOLDOWN_MINUTES;
+  const turnDurationSeconds = Number.isFinite(data?.turnDurationSeconds) && data.turnDurationSeconds > 0
+    ? data.turnDurationSeconds
+    : DEFAULT_PETITION_TURN_SECONDS;
+  const standPoint = isValidPoint(data?.standPoint) ? [...data.standPoint] : [...DEFAULT_PETITION_STAND_POINT];
+  const entryPoint = isValidPoint(data?.entryPoint) ? [...data.entryPoint] : [...DEFAULT_PETITION_ENTRY_POINT];
+  const exitPoint = isValidPoint(data?.exitPoint) ? [...data.exitPoint] : [...DEFAULT_PETITION_EXIT_POINT];
+  return { slotMinutes, cooldownMinutes, turnDurationSeconds, standPoint, entryPoint, exitPoint };
+}
+
+/** Compute deterministic office-hour petition slot metadata from synced day and minutes. */
+export function mayorPetitionSlotFor(state, slotMinutes = DEFAULT_PETITION_SLOT_MINUTES) {
+  if (!isMayorOfficeHours(state)) return null;
+  const safeSlot = Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : DEFAULT_PETITION_SLOT_MINUTES;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = normalizeScheduleMinutes(state.minutes);
+  const slotIndex = Math.floor((minutes - 480) / safeSlot);
+  return {
+    day,
+    minutes,
+    slotIndex,
+    slotKey: `${day}:${slotIndex}`,
+    isActiveSlot: (day + slotIndex) % 2 === 1
+  };
+}
+
+function pickPetitionLineFromMap(mapObj, bearId, policyId, day, slotIndex, fallbackText) {
+  if (mapObj && typeof mapObj === 'object' && Object.hasOwn(mapObj, bearId)) {
+    const entry = mapObj[bearId];
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      const policyChoices = policyId && Object.hasOwn(entry, policyId) ? normalizeLineChoices(entry[policyId]) : [];
+      if (policyChoices.length) {
+        return policyChoices[Math.abs(day + slotIndex) % policyChoices.length];
+      }
+      const generalChoices = Object.hasOwn(entry, 'general') ? normalizeLineChoices(entry.general) : [];
+      if (generalChoices.length) {
+        return generalChoices[Math.abs(day + slotIndex) % generalChoices.length];
+      }
+    } else {
+      const directChoices = normalizeLineChoices(entry);
+      if (directChoices.length) {
+        return directChoices[Math.abs(day + slotIndex) % directChoices.length];
+      }
+    }
+  }
+  return fallbackText;
+}
+
+/**
+ * Deterministically select a hall-3f resident petition visitor and personality/policy-matched lines
+ * solely from synced world state (day, minutes, election). Returns null outside office hours or on quiet slots.
+ */
+export function pickMayorPetition(state, options = {}) {
+  if (!isMayorOfficeHours(state)) return null;
+  const data = options?.petitions !== undefined ? options.petitions : getMayorPetitions();
+  const timing = mayorPetitionTimingFor(data);
+  const slot = mayorPetitionSlotFor(state, timing.slotMinutes);
+  if (!slot) return null;
+  if (options?.ignoreSlotSchedule !== true && !slot.isActiveSlot) return null;
+
+  const mayorId = currentMayorId(state);
+  const visitors = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'].filter(id => id !== mayorId);
+  if (!visitors.length) return null;
+
+  const ordinal = options?.ignoreSlotSchedule === true ? slot.slotIndex : Math.floor(slot.slotIndex / 2);
+  const visitorIdx = Math.abs(slot.day - 1 + ordinal) % visitors.length;
+  const visitorId = visitors[visitorIdx];
+
+  const validPolicies = activeMayorPolicies(state).filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p));
+  const policies = validPolicies.length ? validPolicies : MAYOR_POLICY_FALLBACK;
+  const visitorOffset = Math.max(0, visitorId.charCodeAt(visitorId.length - 1) || 0);
+  const policyId = policies[Math.abs(slot.day + slot.slotIndex + visitorOffset) % policies.length];
+
+  const visitorLine = pickPetitionLineFromMap(
+    data?.petitions,
+    visitorId,
+    policyId,
+    slot.day,
+    slot.slotIndex,
+    SAFE_MAYOR_PETITION_FALLBACK.petitions[visitorId]
+  );
+  const mayorReply = pickPetitionLineFromMap(
+    data?.mayorReplies,
+    mayorId,
+    policyId,
+    slot.day,
+    slot.slotIndex,
+    SAFE_MAYOR_PETITION_FALLBACK.mayorReplies[mayorId]
+  );
+  const closingLine = pickPetitionLineFromMap(
+    data?.closings,
+    visitorId,
+    null,
+    slot.day,
+    slot.slotIndex,
+    SAFE_MAYOR_PETITION_FALLBACK.closings[visitorId]
+  );
+
+  return {
+    day: slot.day,
+    minutes: slot.minutes,
+    slotIndex: slot.slotIndex,
+    slotKey: slot.slotKey,
+    room: 'hall-3f',
+    mayorId,
+    visitorId,
+    policyId,
+    standPoint: timing.standPoint,
+    entryPoint: timing.entryPoint,
+    exitPoint: timing.exitPoint,
+    turnDurationSeconds: timing.turnDurationSeconds,
+    cooldownMinutes: timing.cooldownMinutes,
+    lines: [
+      { speaker: visitorId, role: 'visitor', text: visitorLine },
+      { speaker: mayorId, role: 'mayor', text: mayorReply },
+      { speaker: visitorId, role: 'visitor', text: closingLine }
+    ]
+  };
+}
+
+/** Check whether a mayor petition can safely start without disturbing active dialogue or off-duty hours. */
+export function canStartMayorPetition(state, context = {}) {
+  if (!isMayorOfficeHours(state)) return false;
+  if (context.currentRoom && context.currentRoom !== 'hall-3f') return false;
+  if (context.isPaused || context.detailsOpen || context.isSleeping) return false;
+  if (context.talkingBearId) return false;
+  return true;
+}
+
+/** Check whether a petition slot was already served or is still inside cooldown. */
+export function isMayorPetitionOnCooldown(state, lastPetition, cooldownMinutes = DEFAULT_PETITION_COOLDOWN_MINUTES) {
+  if (!lastPetition || typeof lastPetition !== 'object') return false;
+  const slot = mayorPetitionSlotFor(state, DEFAULT_PETITION_SLOT_MINUTES);
+  if (slot && lastPetition.slotKey === slot.slotKey) return true;
+  return isWithinCooldownWindow(lastPetition, state, cooldownMinutes);
+}
+
+/** Evaluate whether a mayor petition event should start in hall-3f for the current synced state. */
+export function evaluateMayorPetition(state, context = {}) {
+  if (!canStartMayorPetition(state, context)) return null;
+  const petition = pickMayorPetition(state, context);
+  if (!petition) return null;
+  if (context.talkingBearId === petition.mayorId || context.talkingBearId === petition.visitorId) {
+    return null;
+  }
+  if (isMayorPetitionOnCooldown(state, context.lastPetition, petition.cooldownMinutes)) {
+    return null;
+  }
+  return petition;
+}
+
+/** Resolve the visitor's scheduled return pose once their hall-3f petition concludes. */
+export function resolveMayorPetitionReturnPose(visitor, state, context = {}) {
+  return deriveResidentPose(visitor, state, context);
 }

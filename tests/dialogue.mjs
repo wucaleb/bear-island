@@ -66,7 +66,15 @@ import {
   pickDailyWishCongrats,
   completeDailyWishGoal,
   recordDailyWishCompletion,
-  getDailyWishJournalSummary
+  getDailyWishJournalSummary,
+  getMayorPetitions,
+  isMayorOfficeHours,
+  mayorPetitionTimingFor,
+  mayorPetitionSlotFor,
+  pickMayorPetition,
+  canStartMayorPetition,
+  isMayorPetitionOnCooldown,
+  evaluateMayorPetition
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -1591,4 +1599,129 @@ assert.doesNotThrow(() => {
   assert.equal(pickMorningDreamLine('bear-99', corruptTalkedState), null);
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, and morning dream tests passed!');
+// 14. Mayor office-hour resident petition data integrity, determinism, policy matching, and do-not-disturb guards
+const mayorPetitions = JSON.parse(fs.readFileSync(new URL('../assets/characters/mayor-petitions.json', import.meta.url), 'utf8'));
+assert.deepEqual(getMayorPetitions(), mayorPetitions, 'getMayorPetitions should load mayor-petitions.json');
+const allPolicyIds = ['park', 'festival', 'cafe', 'transit', 'library', 'eco'];
+for (const bear of residents) {
+  const petEntry = mayorPetitions.petitions?.[bear.id];
+  const repEntry = mayorPetitions.mayorReplies?.[bear.id];
+  const closingEntry = mayorPetitions.closings?.[bear.id];
+  assert.ok(petEntry && typeof petEntry === 'object', `${bear.id} missing petitions in mayor-petitions.json`);
+  assert.ok(repEntry && typeof repEntry === 'object', `${bear.id} missing mayorReplies in mayor-petitions.json`);
+  assert.ok(Array.isArray(closingEntry) && closingEntry.length >= 1, `${bear.id} missing closings in mayor-petitions.json`);
+  for (const pid of [...allPolicyIds, 'general']) {
+    assert.ok(Array.isArray(petEntry[pid]) && petEntry[pid].length >= 1 && petEntry[pid].every(l => typeof l === 'string' && l.trim()), `${bear.id} missing petition lines for ${pid}`);
+    assert.ok(Array.isArray(repEntry[pid]) && repEntry[pid].length >= 1 && repEntry[pid].every(l => typeof l === 'string' && l.trim()), `${bear.id} missing mayor reply lines for ${pid}`);
+  }
+}
+
+// Determinism & multiplayer consistency (independent of state.player)
+const petitionStateA = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 1,
+  minutes: 495,
+  weather: 'sunny',
+  election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['park', 'eco', 'library'] }
+};
+const petitionStateB = { ...petitionStateA, player: 'bear-04' };
+const petA = pickMayorPetition(petitionStateA);
+const petB = pickMayorPetition(petitionStateB);
+assert.ok(petA && petB, 'Active office-hour slot should produce a mayor petition');
+assert.deepEqual(petA, petB, 'Mayor petition visitor and lines must be identical across multiplayer clients');
+assert.equal(petA.room, 'hall-3f');
+assert.equal(petA.mayorId, 'bear-03');
+assert.notEqual(petA.visitorId, petA.mayorId, 'Visitor must never be the mayor');
+assert.ok(['park', 'eco', 'library'].includes(petA.policyId), 'Selected policy should come from active mayor policies');
+assert.equal(petA.lines.length, 3);
+assert.equal(petA.lines[0].speaker, petA.visitorId);
+assert.equal(petA.lines[1].speaker, petA.mayorId);
+assert.equal(petA.lines[2].speaker, petA.visitorId);
+assert.ok(mayorPetitions.petitions[petA.visitorId][petA.policyId].includes(petA.lines[0].text));
+assert.ok(mayorPetitions.mayorReplies[petA.mayorId][petA.policyId].includes(petA.lines[1].text));
+
+// Different active mayorPolicies & different mayors change petition topics & replies
+const transitOnlyState = {
+  ...petitionStateA,
+  election: { term: 3, mayorId: 'bear-04', mayorName: '哈瑞寶小熊', mayorPolicies: ['transit'] }
+};
+const transitPet = pickMayorPetition(transitOnlyState);
+assert.ok(transitPet);
+assert.equal(transitPet.policyId, 'transit');
+assert.equal(transitPet.mayorId, 'bear-04');
+assert.ok(mayorPetitions.petitions[transitPet.visitorId].transit.includes(transitPet.lines[0].text));
+assert.ok(mayorPetitions.mayorReplies['bear-04'].transit.includes(transitPet.lines[1].text));
+
+// Across active slots in a day, all 4 non-mayor residents get turns visiting
+const seenVisitorsDay1 = new Set();
+for (const min of [495, 615, 735, 855, 975]) {
+  const p = pickMayorPetition({ ...petitionStateA, minutes: min });
+  assert.ok(p, `Expected active petition at minute ${min} on day 1`);
+  assert.notEqual(p.visitorId, 'bear-03');
+  seenVisitorsDay1.add(p.visitorId);
+}
+assert.equal(seenVisitorsDay1.size, 4, 'All 4 non-mayor bears should rotate through active slots');
+
+// Quiet office slots return null (occasional visits, not nonstop)
+assert.equal(pickMayorPetition({ ...petitionStateA, minutes: 555 }), null, 'Quiet office slot on day 1 should return null');
+assert.ok(pickMayorPetition({ ...petitionStateA, day: 2, minutes: 555 }), 'Slot 1 becomes active on day 2');
+
+// Outside office hours (early morning, evening, night, invalid minutes) never triggers
+for (const offMin of [0, 329, 360, 479, 1020, 1080, 1200, 1260, 1439, NaN, Infinity]) {
+  const offState = { ...petitionStateA, minutes: offMin };
+  assert.equal(isMayorOfficeHours(offState), false, `Minute ${offMin} must be outside mayor office hours`);
+  assert.equal(pickMayorPetition(offState), null, `pickMayorPetition must return null at minute ${offMin}`);
+  assert.equal(evaluateMayorPetition(offState, { currentRoom: 'hall-3f' }), null, `evaluateMayorPetition must not trigger at minute ${offMin}`);
+}
+
+// Do-not-disturb guards: talking to mayor or visitor, modal open, other room, or same-slot/cooldown
+assert.equal(canStartMayorPetition(petitionStateA, { currentRoom: 'island' }), false);
+assert.equal(evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f', talkingBearId: petA.mayorId }), null, 'Must not trigger while talking to mayor');
+assert.equal(evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f', talkingBearId: petA.visitorId }), null, 'Must not trigger while talking to visitor');
+assert.equal(evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f', detailsOpen: true }), null, 'Must not trigger while dialogue details are open');
+assert.equal(evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f', isPaused: true }), null, 'Must not trigger while UI modal is paused');
+assert.equal(evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f', isSleeping: true }), null, 'Must not trigger while sleeping');
+
+const triggeredPet = evaluateMayorPetition(petitionStateA, { currentRoom: 'hall-3f' });
+assert.deepEqual(triggeredPet, petA);
+assert.equal(
+  evaluateMayorPetition(petitionStateA, {
+    currentRoom: 'hall-3f',
+    lastPetition: { day: petA.day, slotIndex: petA.slotIndex, slotKey: petA.slotKey, minutes: petA.minutes }
+  }),
+  null,
+  'Must not re-trigger in the same slot'
+);
+assert.equal(
+  isMayorPetitionOnCooldown({ ...petitionStateA, minutes: 520 }, { day: 1, slotIndex: 0, slotKey: '1:0', minutes: 495 }),
+  true
+);
+assert.equal(
+  isMayorPetitionOnCooldown({ ...petitionStateA, minutes: 615 }, { day: 1, slotIndex: 0, slotKey: '1:0', minutes: 495 }),
+  false
+);
+
+// Malformed petition asset or corrupt election fields fall back safely without throwing
+for (const brokenPetitions of [null, {}, [], { petitions: null, mayorReplies: null, closings: null }]) {
+  assert.doesNotThrow(() => {
+    const fb = pickMayorPetition(
+      { ...freshSave(), day: 1, minutes: 495, election: { mayorId: '__proto__', mayorPolicies: ['__proto__', 'unknown'] } },
+      { petitions: brokenPetitions }
+    );
+    assert.ok(fb && fb.mayorId === 'bear-02');
+    assert.ok(fb.lines.every(l => typeof l.text === 'string' && l.text.trim().length > 0));
+  });
+}
+assert.deepEqual(mayorPetitionTimingFor(null).standPoint, [492, 238]);
+assert.equal(mayorPetitionSlotFor({ day: 1, minutes: 200 }), null);
+
+// Mayor [0] dialogue priority remains unchanged during active petition hours
+const mayorDuringPetition = residentDialogue(
+  residents.find(r => r.id === 'bear-03'),
+  petitionStateA,
+  { room: 'hall-3f' }
+);
+assert.match(mayorDuringPetition[0], /第 2 屆小熊島長 紅毛熊美美/);
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, and mayor petition tests passed!');
