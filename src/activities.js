@@ -1626,6 +1626,263 @@ const SAFE_INTERACTION_FALLBACK = {
   'bear-05': { greet: '哇！我正在邁開小碎步在島上探險喔！', reply: '超級棒！等一下也一起去前面看看吧！' }
 };
 
+export const MAX_WISH_HISTORY_DAYS = 60;
+
+export const DAILY_WISH_CONGRATS = Object.freeze({
+  'bear-01': Object.freeze({
+    name: '小濤',
+    lines: Object.freeze([
+      '咦，你今天把島上的心願都靜靜完成了呀……其實我剛才就有偷偷注意到，辛苦了呢。',
+      '原來今天的心願已經全部圓滿了呀。不張揚卻一步一步做好，這樣的小熊島日常讓人覺得好安心。',
+      '不知不覺就把今天的三個心願都收進手札裡了呢……好我會在思考看看，明天還要去哪裡發現有趣的小事！'
+    ])
+  }),
+  'bear-02': Object.freeze({
+    name: '胖胖',
+    lines: Object.freeze([
+      '慢慢來就好……你把今天的心願一件一件都完成了呢，來長椅坐著歇歇腳吧。',
+      '繞遠路是最快的捷徑！今天在島上走走停停，不知不覺就把心願都圓滿了呢。',
+      '呼……遠方的山影和海風都在替你拍拍手喔，今天的島嶼時光過得真踏實。'
+    ])
+  }),
+  'bear-03': Object.freeze({
+    name: '紅毛熊美美',
+    lines: Object.freeze([
+      '今天完成心願的樣子，就像夕陽把花圃染成暖暖的蜜桃金色一樣溫柔呢。',
+      '把今天的三個小小心願都收進手札裡了呀……這份光亮，真想寫進未來的筆記裡珍藏。',
+      '微風吹過剛整理好的花葉，好像也在祝賀你把今天過得閃閃發亮呢。'
+    ])
+  }),
+  'bear-04': Object.freeze({
+    name: '哈瑞寶小熊',
+    lines: Object.freeze([
+      '……嗯，我聽見了。今天的心願，全都好好完成了。',
+      '一件一件做完……海風也替你記住了。先喝口熱飲休息一下吧。',
+      '……辛苦了。手札裡多了一天的腳印，很溫暖。'
+    ])
+  }),
+  'bear-05': Object.freeze({
+    name: 'zion',
+    lines: Object.freeze([
+      '哇！！今天的三個心願全都超級帥氣地完成了耶！站在這裡看覺得超了不起！',
+      '超級厲害！我也可以像你一樣，每天都在小熊島找到滿滿的小冒險嗎！',
+      '哇啊啊！全部達成啦！連雲朵看起來都比平常更高、更亮了喔！'
+    ])
+  })
+});
+
+/** Pick a deterministic, personality-matched resident congratulation for completing daily wishes. */
+export function pickDailyWishCongrats(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const bearList = [...VALID_BEAR_IDS];
+  const playerId = typeof safeState.player === 'string' && VALID_BEAR_IDS.has(safeState.player)
+    ? safeState.player
+    : null;
+  const candidates = playerId ? bearList.filter(id => id !== playerId) : bearList;
+  const pool = candidates.length ? candidates : bearList;
+
+  const day = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const totalCompleted = Number.isInteger(safeState.dailyWishRecord?.totalCompleted) && safeState.dailyWishRecord.totalCompleted >= 0
+    ? safeState.dailyWishRecord.totalCompleted
+    : 0;
+  const variant = Number.isInteger(options?.variant) ? Math.abs(options.variant) : 0;
+  const seed = Math.abs((day - 1) + totalCompleted * 2 + variant);
+
+  const bearId = typeof options?.bearId === 'string' && VALID_BEAR_IDS.has(options.bearId)
+    ? options.bearId
+    : pool[seed % pool.length];
+
+  const entry = Object.hasOwn(DAILY_WISH_CONGRATS, bearId)
+    ? DAILY_WISH_CONGRATS[bearId]
+    : DAILY_WISH_CONGRATS['bear-01'];
+  const line = entry.lines[(Math.floor(seed / pool.length) + Math.floor(totalCompleted / pool.length) + variant) % entry.lines.length];
+  return {
+    bearId,
+    speakerName: entry.name,
+    line
+  };
+}
+
+/** Sanitize persisted daily wish completion record while preserving non-punishing cumulative counts. */
+export function sanitizeDailyWishRecord(raw, fallbackDay = 1) {
+  const safeFallbackDay = Number.isInteger(fallbackDay) && fallbackDay >= 1 ? fallbackDay : 1;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const cleanDays = Array.isArray(src.completedDays)
+    ? [...new Set(src.completedDays.filter(d => Number.isInteger(d) && d >= 1))].sort((a, b) => a - b)
+    : [];
+  const completedDays = cleanDays.slice(-MAX_WISH_HISTORY_DAYS);
+  const totalCompleted = Number.isInteger(src.totalCompleted) && src.totalCompleted >= 0
+    ? Math.max(src.totalCompleted, completedDays.length)
+    : completedDays.length;
+
+  let lastCongrats = null;
+  const lc = src.lastCongrats;
+  if (totalCompleted > 0 && lc && typeof lc === 'object' && !Array.isArray(lc)) {
+    const speakerId = typeof lc.speakerId === 'string' && VALID_BEAR_IDS.has(lc.speakerId) ? lc.speakerId : null;
+    const line = typeof lc.line === 'string' ? lc.line.trim().slice(0, 220) : '';
+    if (speakerId && line) {
+      const entry = Object.hasOwn(DAILY_WISH_CONGRATS, speakerId) ? DAILY_WISH_CONGRATS[speakerId] : null;
+      const speakerName = typeof lc.speakerName === 'string' && lc.speakerName.trim()
+        ? lc.speakerName.trim().slice(0, 40)
+        : (entry?.name ?? '小熊朋友');
+      const day = Number.isInteger(lc.day) && lc.day >= 1
+        ? lc.day
+        : (completedDays[completedDays.length - 1] ?? safeFallbackDay);
+      lastCongrats = { day, speakerId, speakerName, line };
+    }
+  }
+  return { totalCompleted, completedDays, lastCongrats };
+}
+
+/** Ensure state.dailyGoals is initialized for the active in-game day. */
+export function ensureDailyGoalsState(state, day = state?.day ?? 1) {
+  const d = Number.isInteger(day) && day >= 1 ? day : 1;
+  if (!state || typeof state !== 'object') return { day: d, done: [], bonusClaimed: false, collectionGoal: null };
+  if (!state.dailyGoals || state.dailyGoals.day !== d) {
+    state.dailyGoals = {
+      day: d,
+      done: [],
+      bonusClaimed: false,
+      collectionGoal: pickDailyCollectionGoal(d, state) ?? null
+    };
+  } else if (!Object.hasOwn(state.dailyGoals, 'collectionGoal') && !state.dailyGoals.bonusClaimed && !(state.dailyGoals.done?.length)) {
+    state.dailyGoals.collectionGoal = pickDailyCollectionGoal(d, state) ?? null;
+  }
+  return state.dailyGoals;
+}
+
+/** Record completion of today's daily wish set without double-counting the same day or resetting after gaps. */
+export function recordDailyWishCompletion(state, options = {}) {
+  if (!state || typeof state !== 'object') {
+    return { recorded: false, day: 1, totalCompleted: 0, completedDays: [], congrats: null, record: sanitizeDailyWishRecord(null) };
+  }
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const record = sanitizeDailyWishRecord(state.dailyWishRecord, day);
+  state.dailyWishRecord = record;
+
+  if (record.completedDays.includes(day) || record.lastCongrats?.day === day) {
+    return {
+      recorded: false,
+      day,
+      totalCompleted: record.totalCompleted,
+      completedDays: [...record.completedDays],
+      congrats: null,
+      record
+    };
+  }
+
+  const nextDays = [...record.completedDays, day].sort((a, b) => a - b).slice(-MAX_WISH_HISTORY_DAYS);
+  const nextTotal = Math.max(record.totalCompleted + 1, nextDays.length);
+  const congrats = pickDailyWishCongrats(
+    { ...state, day, dailyWishRecord: { ...record, totalCompleted: nextTotal } },
+    options
+  );
+  const nextRecord = {
+    totalCompleted: nextTotal,
+    completedDays: nextDays,
+    lastCongrats: {
+      day,
+      speakerId: congrats.bearId,
+      speakerName: congrats.speakerName,
+      line: congrats.line
+    }
+  };
+  state.dailyWishRecord = nextRecord;
+  return {
+    recorded: true,
+    day,
+    totalCompleted: nextTotal,
+    completedDays: [...nextDays],
+    congrats,
+    record: nextRecord
+  };
+}
+
+/** Mark one daily wish goal done; when all goals for the day finish, record history and emit warm resident feedback. */
+export function completeDailyWishGoal(state, goalId, options = {}) {
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1);
+  if (!state || typeof state !== 'object' || typeof goalId !== 'string' || !goalId) {
+    return {
+      completedGoal: null,
+      allCompleted: false,
+      newlyCompletedDay: false,
+      badgeAwarded: false,
+      congrats: null,
+      record: sanitizeDailyWishRecord(state?.dailyWishRecord, day)
+    };
+  }
+  ensureDailyGoalsState(state, day);
+  if (!Array.isArray(state.dailyGoals.done)) state.dailyGoals.done = [];
+  const todays = dailyGoalsForDay(day, state);
+  const match = todays.find(g => g.id === goalId) ?? null;
+  const currentRecord = sanitizeDailyWishRecord(state.dailyWishRecord, day);
+  state.dailyWishRecord = currentRecord;
+
+  if (!match || state.dailyGoals.done.includes(goalId)) {
+    return {
+      completedGoal: null,
+      allCompleted: state.dailyGoals.done.length >= todays.length,
+      newlyCompletedDay: false,
+      badgeAwarded: false,
+      congrats: null,
+      record: currentRecord
+    };
+  }
+
+  state.dailyGoals.done.push(goalId);
+  const allCompleted = state.dailyGoals.done.length >= todays.length;
+  if (!allCompleted) {
+    return {
+      completedGoal: match,
+      allCompleted: false,
+      newlyCompletedDay: false,
+      badgeAwarded: false,
+      congrats: null,
+      record: currentRecord
+    };
+  }
+
+  const completion = recordDailyWishCompletion(state, { ...options, day });
+  let badgeAwarded = false;
+  if (!state.dailyGoals.bonusClaimed && completion.recorded) {
+    state.dailyGoals.bonusClaimed = true;
+    state.badges = (Number.isInteger(state.badges) && state.badges >= 0 ? state.badges : 0) + 1;
+    state.bag = Array.isArray(state.bag) ? state.bag : [];
+    if (state.bag.length < 6) state.bag.push('honey-croissant');
+    badgeAwarded = true;
+  } else if (!state.dailyGoals.bonusClaimed) {
+    state.dailyGoals.bonusClaimed = true;
+  }
+
+  return {
+    completedGoal: match,
+    allCompleted: true,
+    newlyCompletedDay: completion.recorded,
+    badgeAwarded,
+    congrats: completion.congrats,
+    record: completion.record
+  };
+}
+
+/** Return formatted daily wish completion history for the journal notebook UI. */
+export function getDailyWishJournalSummary(state = {}) {
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const record = sanitizeDailyWishRecord(state?.dailyWishRecord, day);
+  const completedToday = record.completedDays.includes(day)
+    || (state?.dailyGoals?.day === day && Boolean(state?.dailyGoals?.bonusClaimed) && (state?.dailyGoals?.done?.length ?? 0) >= 3);
+  return {
+    day,
+    totalCompleted: record.totalCompleted,
+    completedDays: [...record.completedDays],
+    completedToday,
+    lastCongrats: record.lastCongrats ? { ...record.lastCongrats } : null
+  };
+}
+
 let residentsCache;
 let residentSchedulesCache;
 let residentInteractionsCache;
