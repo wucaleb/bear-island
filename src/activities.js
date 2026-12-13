@@ -1192,6 +1192,189 @@ export function countCaughtFish(fishCaught) {
   return FISH_CATALOG.filter(f => caughtSet.has(f.id)).length;
 }
 
+export const FISH_CATALOG_CONGRATS = Object.freeze({
+  'bear-01': Object.freeze({
+    name: '小濤',
+    lines: Object.freeze([
+      '原來碼頭這幾種魚和海灣秘寶真的能全部湊齊呀……看你每次安靜守著浮標，就覺得這片海也悄悄記住你的耐心了呢。',
+      '唔，釣魚圖鑑竟然已經收錄到最後一頁了……連稀有漂流瓶跟小刺豚都被你遇見，真是低調又厲害的觀察力呀。'
+    ])
+  }),
+  'bear-02': Object.freeze({
+    name: '胖胖',
+    lines: Object.freeze([
+      '慢慢來果然是最棒的節奏呢，就這樣一竿一竿把整本釣魚圖鑑集滿了。走吧，待會兒去長椅坐著喝杯熱茶歇歇腳。',
+      '不急不趕，從清晨到夜晚的海色都看遍了呀……能把全部魚兒收進手札，真是安穩又幸福的收穫呢。'
+    ])
+  }),
+  'bear-03': Object.freeze({
+    name: '紅毛熊美美',
+    lines: Object.freeze([
+      '銀藍的小沙丁、粉橘的小鯛魚、還有夜晚透亮的水母光影……整片海灣的色彩都收進你的釣魚圖鑑裡了，像一本會發光的水彩畫冊呢。',
+      '連夕陽色的小刺豚和深海漂流瓶都畫上最後一筆了呀！這本圖鑑每一頁的光澤，都溫柔得讓人想好好珍藏呢。'
+    ])
+  }),
+  'bear-04': Object.freeze({
+    name: '哈瑞寶小熊',
+    lines: Object.freeze([
+      '……嗯，每一條魚都好好記下來了。在南岸吹過這麼多次海風……能靜靜走到這裡，真好。',
+      '最後一頁也填滿了……海潮聲跟你的耐心，都好好留在手札裡。辛苦了。'
+    ])
+  }),
+  'bear-05': Object.freeze({
+    name: 'zion',
+    lines: Object.freeze([
+      '哇！！釣魚圖鑑全部集滿了耶！連躲在深水裡的小秘密都沒放過，你根本是超級大海冒險家！我也可以跟著你學拋竿嗎！',
+      '哇啊啊！6 種海域寶藏全都登錄完成啦！站在木棧道往整片大海看過去，覺得今天超級閃閃發亮的！'
+    ])
+  })
+});
+
+/** Check whether every fish species in FISH_CATALOG has been caught at least once. */
+export function isFishCatalogComplete(fishCaught) {
+  return FISH_CATALOG.length > 0 && countCaughtFish(fishCaught) >= FISH_CATALOG.length;
+}
+
+/** Pick a deterministic, personality-matched resident congratulation for completing the fish almanac. */
+export function pickFishCatalogCongrats(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const bearList = [...VALID_BEAR_IDS];
+  const playerId = typeof safeState.player === 'string' && VALID_BEAR_IDS.has(safeState.player)
+    ? safeState.player
+    : null;
+  const candidates = playerId ? bearList.filter(id => id !== playerId) : bearList;
+  const pool = candidates.length ? candidates : bearList;
+
+  const day = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const minutes = Number.isFinite(safeState.minutes) ? normalizeScheduleMinutes(safeState.minutes) : 495;
+  const variant = Number.isInteger(options?.variant) ? Math.abs(options.variant) : 0;
+
+  const bearId = typeof options?.bearId === 'string' && VALID_BEAR_IDS.has(options.bearId)
+    ? options.bearId
+    : pool[Math.abs(day + Math.floor(minutes / 60) + variant) % pool.length];
+
+  const entry = Object.hasOwn(FISH_CATALOG_CONGRATS, bearId)
+    ? FISH_CATALOG_CONGRATS[bearId]
+    : FISH_CATALOG_CONGRATS['bear-01'];
+  const lines = entry.lines;
+  const line = lines[Math.abs(day + variant) % lines.length];
+  return {
+    bearId,
+    speakerName: entry.name,
+    line
+  };
+}
+
+/** Build or normalize a persisted fish almanac completion reward record. */
+export function buildFishCatalogReward(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const fallback = pickFishCatalogCongrats(safeState, options);
+  const speakerId = typeof options?.speakerId === 'string' && VALID_BEAR_IDS.has(options.speakerId)
+    ? options.speakerId
+    : fallback.bearId;
+  const entry = Object.hasOwn(FISH_CATALOG_CONGRATS, speakerId) ? FISH_CATALOG_CONGRATS[speakerId] : null;
+  const speakerName = typeof options?.speakerName === 'string' && options.speakerName.trim()
+    ? options.speakerName.trim().slice(0, 40)
+    : (entry?.name ?? fallback.speakerName);
+  const line = typeof options?.line === 'string' && options.line.trim()
+    ? options.line.trim().slice(0, 220)
+    : (entry?.lines?.[0] ?? fallback.line);
+  const completedDay = Number.isInteger(options?.completedDay) && options.completedDay >= 1
+    ? options.completedDay
+    : (Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1);
+  return {
+    completed: true,
+    celebrated: options?.celebrated !== false,
+    completedDay,
+    speakerId,
+    speakerName,
+    line,
+    legacy: Boolean(options?.legacy)
+  };
+}
+
+/** Return the unlocked journal memorial payload when all fish species are caught, or null if incomplete. */
+export function getFishCatalogMemorial(state = {}) {
+  if (!state || typeof state !== 'object') return null;
+  if (!isFishCatalogComplete(state.fishCaught)) return null;
+  const raw = state.fishCatalogReward && typeof state.fishCatalogReward === 'object' && !Array.isArray(state.fishCatalogReward)
+    ? state.fishCatalogReward
+    : null;
+  const reward = raw
+    ? buildFishCatalogReward(state, {
+        speakerId: raw.speakerId,
+        speakerName: raw.speakerName,
+        line: raw.line,
+        completedDay: raw.completedDay,
+        celebrated: raw.celebrated,
+        legacy: raw.legacy
+      })
+    : buildFishCatalogReward(state, { legacy: true });
+  return {
+    ...reward,
+    totalFish: FISH_CATALOG.length,
+    fishes: FISH_CATALOG.map(f => ({ id: f.id, icon: f.icon, name: f.name, rarity: f.rarity }))
+  };
+}
+
+/** Record a caught fish into save state and trigger one-time completion reward when the catalog becomes full. */
+export function recordFishCatch(state, fishOrId, context = {}) {
+  if (!state || typeof state !== 'object') {
+    return { fishId: null, isNewFish: false, complete: false, newlyCompleted: false, reward: null, congrats: null };
+  }
+  const fishId = typeof fishOrId === 'string'
+    ? fishOrId
+    : (fishOrId && typeof fishOrId === 'object' && typeof fishOrId.id === 'string' ? fishOrId.id : null);
+  const isValidFish = Boolean(fishId && FISH_CATALOG.some(f => f.id === fishId));
+
+  const cleanCaught = Array.isArray(state.fishCaught)
+    ? [...new Set(state.fishCaught.filter(id => typeof id === 'string' && id))]
+    : [];
+  state.fishCaught = cleanCaught;
+
+  const wasCompleteBefore = isFishCatalogComplete(cleanCaught);
+  const isNewFish = isValidFish && !cleanCaught.includes(fishId);
+  if (isNewFish) cleanCaught.push(fishId);
+
+  const complete = isFishCatalogComplete(cleanCaught);
+  if (!complete) {
+    state.fishCatalogReward = null;
+    return { fishId, isNewFish, complete: false, newlyCompleted: false, reward: null, congrats: null };
+  }
+
+  const existing = state.fishCatalogReward && typeof state.fishCatalogReward === 'object' && !Array.isArray(state.fishCatalogReward)
+    ? state.fishCatalogReward
+    : null;
+  if (existing && existing.celebrated) {
+    state.fishCatalogReward = buildFishCatalogReward(state, existing);
+    return { fishId, isNewFish, complete: true, newlyCompleted: false, reward: state.fishCatalogReward, congrats: null };
+  }
+
+  if (wasCompleteBefore && !existing) {
+    // Unmigrated in-memory legacy state that was already complete before this catch: backfill quietly without spam.
+    state.fishCatalogReward = buildFishCatalogReward(state, { ...context, legacy: true, celebrated: true });
+    return { fishId, isNewFish, complete: true, newlyCompleted: false, reward: state.fishCatalogReward, congrats: null };
+  }
+
+  const congrats = pickFishCatalogCongrats(state, context);
+  state.fishCatalogReward = buildFishCatalogReward(state, {
+    ...context,
+    speakerId: congrats.bearId,
+    speakerName: congrats.speakerName,
+    line: congrats.line,
+    celebrated: true,
+    legacy: false
+  });
+  return {
+    fishId,
+    isNewFish,
+    complete: true,
+    newlyCompleted: true,
+    reward: state.fishCatalogReward,
+    congrats
+  };
+}
+
 export function countCollectedTreasures(treasures) {
   if (!Array.isArray(treasures)) return 0;
   const foundSet = new Set(treasures.filter(id => typeof id === 'string'));

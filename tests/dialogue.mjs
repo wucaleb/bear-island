@@ -26,6 +26,11 @@ import {
   pickRandomCatch,
   pickFishingLine,
   countCaughtFish,
+  FISH_CATALOG_CONGRATS,
+  isFishCatalogComplete,
+  pickFishCatalogCongrats,
+  getFishCatalogMemorial,
+  recordFishCatch,
   periodFromMinutes,
   MARATHON_CHECKPOINT_INDICES,
   createWalkChallengeSession,
@@ -661,6 +666,84 @@ assert.doesNotThrow(() => {
 // Catalog count remains compatible when legacy fish IDs exist in save data
 assert.equal(countCaughtFish(['anchovy', 'sea-bream']), 0);
 assert.equal(countCaughtFish(['anchovy', 'salt-sardine', 'salt-sardine', 'coral-bream']), 2);
+
+// Fishing catalog completion reward: completeness check, one-time celebration, personality lines & memorial safety
+assert.equal(isFishCatalogComplete([]), false);
+assert.equal(isFishCatalogComplete(null), false);
+assert.equal(isFishCatalogComplete(['anchovy', 'sea-bream', 'a', 'b', 'c', 'd']), false);
+assert.equal(isFishCatalogComplete(['salt-sardine', 'salt-sardine', 'salt-sardine', 'salt-sardine', 'salt-sardine', 'salt-sardine']), false);
+assert.equal(isFishCatalogComplete(FISH_CATALOG.slice(0, -1).map(f => f.id)), false);
+assert.equal(isFishCatalogComplete(FISH_CATALOG.map(f => f.id)), true);
+
+const fishCongratsStyleChecks = {
+  'bear-01': /……|呀|呢/,
+  'bear-02': /慢慢|不急不趕/,
+  'bear-03': /銀藍|粉橘|色彩|水彩|光澤/,
+  'bear-04': /……/,
+  'bear-05': /哇|超級|我也可以/
+};
+for (const bear of residents) {
+  const entry = FISH_CATALOG_CONGRATS[bear.id];
+  assert.ok(entry && entry.name === bear.name, `Missing fish congrats entry for ${bear.id}`);
+  assert.ok(Array.isArray(entry.lines) && entry.lines.length >= 2, `${bear.id} fish congrats needs >= 2 lines`);
+  assert.ok(entry.lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  assert.ok(entry.lines.some(l => fishCongratsStyleChecks[bear.id].test(l)), `${bear.id} fish congrats should match personality`);
+
+  const cA = pickFishCatalogCongrats({ player: bear.id, day: 3, minutes: 720 });
+  const cB = pickFishCatalogCongrats({ player: bear.id, day: 3, minutes: 720 });
+  assert.deepEqual(cA, cB, 'pickFishCatalogCongrats must be deterministic');
+  assert.notEqual(cA.bearId, bear.id, 'Congratulating resident should not be the player bear');
+}
+assert.doesNotThrow(() => {
+  const bad = pickFishCatalogCongrats({ player: '__proto__', day: -1, minutes: NaN }, { bearId: '__proto__' });
+  assert.ok(bad && bad.line && bad.speakerName);
+});
+
+const fishProgressState = { ...freshSave(), player: 'bear-01', day: 4, minutes: 600 };
+for (const fish of FISH_CATALOG.slice(0, -1)) {
+  const res = recordFishCatch(fishProgressState, fish.id, { day: 4, minutes: 600 });
+  assert.equal(res.isNewFish, true);
+  assert.equal(res.complete, false);
+  assert.equal(res.newlyCompleted, false);
+  assert.equal(res.reward, null);
+  assert.equal(res.congrats, null);
+  assert.equal(getFishCatalogMemorial(fishProgressState), null, 'Incomplete fish catalog must not unlock memorial');
+}
+
+// Catching the final species triggers celebration & memorial exactly once
+const lastFish = FISH_CATALOG[FISH_CATALOG.length - 1];
+const completeRes = recordFishCatch(fishProgressState, lastFish.id, { day: 4, minutes: 600, variant: 1 });
+assert.equal(completeRes.isNewFish, true);
+assert.equal(completeRes.complete, true);
+assert.equal(completeRes.newlyCompleted, true);
+assert.ok(completeRes.congrats && completeRes.congrats.bearId !== 'bear-01');
+assert.equal(completeRes.reward.completedDay, 4);
+assert.equal(completeRes.reward.celebrated, true);
+assert.equal(completeRes.reward.legacy, false);
+const unlockedMemorial = getFishCatalogMemorial(fishProgressState);
+assert.ok(unlockedMemorial && unlockedMemorial.completed === true && unlockedMemorial.totalFish === FISH_CATALOG.length);
+assert.equal(unlockedMemorial.speakerId, completeRes.congrats.bearId);
+assert.equal(unlockedMemorial.line, completeRes.congrats.line);
+
+// Subsequent catches never re-trigger celebration or overwrite original memorial speaker/day
+fishProgressState.day = 9;
+const repeatFishRes = recordFishCatch(fishProgressState, 'salt-sardine', { day: 9, minutes: 900, variant: 2 });
+assert.equal(repeatFishRes.isNewFish, false);
+assert.equal(repeatFishRes.complete, true);
+assert.equal(repeatFishRes.newlyCompleted, false);
+assert.equal(repeatFishRes.congrats, null);
+assert.equal(fishProgressState.fishCatalogReward.completedDay, 4);
+assert.equal(fishProgressState.fishCatalogReward.speakerId, completeRes.congrats.bearId);
+
+// Un-migrated in-memory legacy full state catching a fish backfills quietly without repeat congrats spam
+const legacyMemFishState = { ...freshSave(), player: 'bear-03', day: 10, fishCaught: FISH_CATALOG.map(f => f.id) };
+assert.ok(getFishCatalogMemorial(legacyMemFishState), 'Legacy full state must render memorial even before save migration');
+const legacyCatchRes = recordFishCatch(legacyMemFishState, 'coral-bream', { day: 10 });
+assert.equal(legacyCatchRes.complete, true);
+assert.equal(legacyCatchRes.newlyCompleted, false);
+assert.equal(legacyCatchRes.congrats, null);
+assert.equal(legacyMemFishState.fishCatalogReward?.legacy, true);
+assert.equal(legacyMemFishState.fishCatalogReward?.celebrated, true);
 
 // 7. Walk challenge (環島散步挑戰): sequential checkpoints, incomplete non-recording, save round-trip & data-driven congrats
 const scenery = JSON.parse(fs.readFileSync(new URL('../assets/scenery/island.json', import.meta.url), 'utf8'));
