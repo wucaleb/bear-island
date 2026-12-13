@@ -15,6 +15,7 @@
     <button id="photo-btn" aria-label="拍照明信片">📷 拍照留念</button>
     <button id="journal">手札</button>
     <button id="choose-character">選角</button>
+    <button id="settings-btn" aria-label="遊戲設定">⚙️ 設定</button>
     <button id="help" aria-label="操作說明">操作說明</button>
   </nav>
 </div>
@@ -88,6 +89,37 @@
 </dialog>
 <dialog id="election-modal" aria-labelledby="election-title"></dialog>
 <dialog id="leaderboard-modal" aria-labelledby="leaderboard-title"></dialog>
+<dialog id="settings-modal" aria-labelledby="settings-title">
+  <button id="settings-close" type="button" class="dismiss" aria-label="關閉設定">×</button>
+  <h2 id="settings-title">⚙️ 遊戲設定</h2>
+  <div class="settings-group">
+    <div class="settings-row">
+      <label for="setting-volume">整體音量</label>
+      <span id="setting-volume-val" class="settings-val">80%</span>
+    </div>
+    <input id="setting-volume" class="settings-range" type="range" min="0" max="100" step="5" value="80" aria-label="整體音量">
+  </div>
+  <div class="settings-group">
+    <span class="settings-label">對話文字速度</span>
+    <div id="setting-speed-group" class="settings-seg" role="group" aria-label="對話文字速度">
+      <button type="button" data-speed="slow" aria-pressed="false">慢</button>
+      <button type="button" data-speed="medium" aria-pressed="true">中</button>
+      <button type="button" data-speed="fast" aria-pressed="false">快</button>
+    </div>
+  </div>
+  <div class="settings-group">
+    <span class="settings-label">字體大小</span>
+    <div id="setting-font-group" class="settings-seg" role="group" aria-label="字體大小">
+      <button type="button" data-font-size="small" aria-pressed="false">小</button>
+      <button type="button" data-font-size="medium" aria-pressed="true">中</button>
+      <button type="button" data-font-size="large" aria-pressed="false">大</button>
+    </div>
+  </div>
+  <div class="settings-actions">
+    <button id="settings-reset" type="button" class="settings-reset">恢復預設</button>
+    <button id="settings-done" type="button" class="settings-done">完成</button>
+  </div>
+</dialog>
 <div id="touch-stick" aria-label="移動搖桿" aria-hidden="true"><span class="stick-ring"></span><span id="stick-knob" class="stick-knob"></span></div>
 <div id="toast" hidden role="status"></div>
 <div class="actions"><button id="interact" hidden>互動</button></div>

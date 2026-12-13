@@ -60,6 +60,7 @@ async function start() {
   // An in-progress election modal never survives a full page reload.
   state.ongoingElectionDay = 0;
   const sound = islandSound();
+  sound.setVolume(state.settings?.volume ?? 0.8);
   const initialSpawn = resolveSaveLocation(state, map, roomById, walkable);
   const exitById = new Map(rooms.filter(room => room.exit)
     .map(room => [room.id,{name:'出入口',label:'回到島上',point:room.exit,kind:'exit'}]));
@@ -208,6 +209,10 @@ async function start() {
         onCloseDetails:() => { this.talkingResident = null; },
         onType:() => sound.play('type'),
         onPage:() => sound.play('page'),
+        onSettingsChange:next => {
+          sound.setVolume(next.volume);
+          this.save();
+        },
         getTreasures:() => TREASURES,
         getDailyGoals:() => {
           const day = state.day ?? 1;
