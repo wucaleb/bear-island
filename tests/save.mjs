@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto } from '../src/save.js';
+import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { pickMissingCollectionHint, dailyGoalsForDay } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
@@ -467,4 +467,29 @@ assert.deepEqual(badCollectionGoalLoaded.treasures, ['pine-cone']);
 assert.deepEqual(badCollectionGoalLoaded.fishCaught, ['sea-squid']);
 assert.deepEqual(badCollectionGoalLoaded.dailyGoals, { day: 5, done: ['fish'], bonusClaimed: false });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, and collection compatibility tests passed.');
+// 8. Player settings: defaults, round-trip, legacy save compatibility, and boundary safety
+assert.deepEqual(DEFAULT_SETTINGS, { volume: 0.8, textSpeed: 'medium', fontSize: 'medium' });
+assert.deepEqual(defaults.settings, DEFAULT_SETTINGS);
+assert.equal(TEXT_SPEED_MS.slow > TEXT_SPEED_MS.medium && TEXT_SPEED_MS.medium > TEXT_SPEED_MS.fast, true);
+assert.equal(FONT_SIZE_SCALE.small < FONT_SIZE_SCALE.medium && FONT_SIZE_SCALE.medium < FONT_SIZE_SCALE.large, true);
+
+const settingsStore = memStore();
+assert.equal(writeSave({ ...freshSave(), settings: { volume: 0, textSpeed: 'fast', fontSize: 'large' } }, settingsStore), true);
+const settingsReloaded = readSave(settingsStore);
+assert.deepEqual(settingsReloaded.settings, { volume: 0, textSpeed: 'fast', fontSize: 'large' });
+
+// Legacy v1 save without settings field
+const legacySaveLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', day: 3 })
+}));
+assert.deepEqual(legacySaveLoaded.settings, DEFAULT_SETTINGS);
+
+// Boundary and invalid values
+assert.deepEqual(sanitizeSettings(null), DEFAULT_SETTINGS);
+assert.deepEqual(sanitizeSettings([]), DEFAULT_SETTINGS);
+assert.deepEqual(sanitizeSettings({ volume: -0.5, textSpeed: 'turbo', fontSize: 'huge' }), { volume: 0, textSpeed: 'medium', fontSize: 'medium' });
+assert.deepEqual(sanitizeSettings({ volume: 2.5, textSpeed: 'slow', fontSize: 'small' }), { volume: 1, textSpeed: 'slow', fontSize: 'small' });
+assert.deepEqual(sanitizeSettings({ volume: Number.NaN, textSpeed: 123, fontSize: null }), DEFAULT_SETTINGS);
+assert.deepEqual(sanitizeSettings({ volume: 0.3333 }), { volume: 0.33, textSpeed: 'medium', fontSize: 'medium' });
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, and settings compatibility tests passed.');

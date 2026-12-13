@@ -1,7 +1,10 @@
 *{box-sizing:border-box}
 html,body,#island{width:100%;height:100%;margin:0;overflow:hidden}
 html,body{background:#2b6973}
-body{color:#354941;font-family:system-ui,sans-serif;overscroll-behavior:none}
+body{color:#354941;font-family:system-ui,sans-serif;overscroll-behavior:none;--ui-font-scale:1}
+body[data-font-size="small"]{--ui-font-scale:0.88}
+body[data-font-size="medium"]{--ui-font-scale:1}
+body[data-font-size="large"]{--ui-font-scale:1.18}
 #island{position:fixed;inset:0;touch-action:none}
 canvas{display:block}
 button{cursor:pointer;font:inherit;color:inherit;border:0;background:none;touch-action:none}
@@ -115,14 +118,14 @@ aside{
 .rpg-head{
   display:flex;align-items:baseline;gap:8px;margin:0 0 5px;padding-right:26px;
 }
-aside h2{margin:0;font-size:1.02rem;font-weight:750;font-family:Georgia,"Noto Serif CJK TC",serif;color:#283c34}
+aside h2{margin:0;font-size:calc(1.02rem * var(--ui-font-scale,1));font-weight:750;font-family:Georgia,"Noto Serif CJK TC",serif;color:#283c34}
 .kicker{font-size:.72rem;letter-spacing:.14em;font-weight:700;color:#788574}
 aside #close{
   position:absolute;top:7px;right:8px;width:28px;height:28px;
   font-size:1.15rem;border-radius:7px;color:#5a6b60;
 }
 aside #close:hover{background:#e3e5d6;color:#283c34}
-aside p{margin:0;font-size:.94rem;line-height:1.58;min-height:1.6em;letter-spacing:.02em}
+aside p{margin:0;font-size:calc(.94rem * var(--ui-font-scale,1));line-height:1.58;min-height:1.6em;letter-spacing:.02em}
 .rpg-foot{
   display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:8px;
 }
@@ -161,7 +164,7 @@ aside #detail-extra:hover{background:#c58042}
   border:1px solid #fff5db;border-radius:15px;
 }
 #guide{right:14px;top:60px;max-width:min(280px,calc(100% - 28px));padding:13px 34px 13px 15px}
-#guide p{font-size:.83rem;line-height:1.5;margin:6px 0 0}
+#guide p{font-size:calc(.83rem * var(--ui-font-scale,1));line-height:1.5;margin:6px 0 0}
 .dismiss{position:absolute;right:5px;top:5px;width:30px;height:30px;font-size:1.2rem;border-radius:8px}
 .dismiss:hover{background:#e2e6d8}
 
@@ -596,7 +599,7 @@ body[data-overlay=true] #touch-stick{
     bottom:max(10px,env(safe-area-inset-bottom,10px));
     width:calc(100% - 20px);padding:10px 14px 9px;
   }
-  aside p{font-size:.88rem}
+  aside p{font-size:calc(.88rem * var(--ui-font-scale,1))}
   #guide,#notebook{right:max(10px,env(safe-area-inset-right,10px));top:52px}
   #run-hud{top:52px}
   #toast{top:52px}
@@ -642,7 +645,7 @@ body[data-overlay=true] #touch-stick{
     min-height:66px;padding:8px 14px 7px;
     width:min(560px,calc(100% - 110px));
   }
-  aside p{font-size:.84rem;line-height:1.45}
+  aside p{font-size:calc(.84rem * var(--ui-font-scale,1));line-height:1.45}
 }
 @media(max-width:700px){
   #character-picker{width:min(460px,calc(100% - 26px))}
@@ -819,4 +822,40 @@ body[data-overlay=true] #touch-stick{
   border:1px solid rgba(132,102,68,.3);border-radius:10px;padding:9px 14px;font-size:.86rem;cursor:pointer;
   background:#fffaf0;color:#5a452f;
 }
+
+/* Settings dialog */
+#settings-modal{
+  width:min(360px,calc(100% - 28px));max-height:calc(100dvh - 28px);
+  padding:20px 20px 18px;border:1px solid #e7d19b;border-radius:18px;
+  background:#faf0dcf8;color:#354941;box-shadow:0 18px 54px #162f3295;
+  overflow:auto;
+}
+#settings-modal::backdrop{background:#1836368c}
+#settings-modal h2{margin:0 28px 14px 0;font:700 1.2rem/1.3 Georgia,"Noto Serif CJK TC",serif}
+.settings-group{margin:0 0 14px}
+.settings-row{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px}
+.settings-row label,.settings-label{display:block;font-size:.86rem;font-weight:700;color:#354941;margin:0 0 6px}
+.settings-row label{margin:0}
+.settings-val{font-size:.84rem;font-weight:700;color:#6e4b2b;font-variant-numeric:tabular-nums}
+.settings-range{width:100%;accent-color:#4f7a5f;height:28px;cursor:pointer;touch-action:pan-y}
+.settings-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.settings-seg button{
+  min-height:36px;padding:6px 10px;border-radius:10px;
+  background:#efe0c2;border:1px solid #d5bd8c;
+  font-size:.88rem;font-weight:700;color:#354941;
+}
+.settings-seg button:hover{background:#e4d0a6}
+.settings-seg button[aria-pressed="true"]{background:#385c4e;border-color:#385c4e;color:#fff4dc}
+.settings-actions{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.settings-reset{
+  padding:8px 14px;border-radius:10px;border:1px solid #d5bd8c;
+  background:#fffaf0;color:#5a452f;font-size:.84rem;font-weight:650;
+}
+.settings-reset:hover{background:#f2e6cf}
+.settings-done{
+  padding:8px 18px;border-radius:10px;
+  background:#385c4e;color:#fff4dc;font-size:.86rem;font-weight:700;
+}
+.settings-done:hover{background:#466e5c}
+
 

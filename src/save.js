@@ -4,6 +4,19 @@ const climates = ['sunny', 'cloudy', 'rain'];
 const musicModes = ['off', 'auto', 'canon', 'ghibli', 'lullaby', 'cafe', 'waltz'];
 const validBearIds = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
 const validPolicies = ['park', 'library', 'transit', 'festival', 'cafe', 'eco'];
+export const TEXT_SPEED_MS = Object.freeze({ slow: 42, medium: 22, fast: 8 });
+export const FONT_SIZE_SCALE = Object.freeze({ small: 0.88, medium: 1, large: 1.18 });
+export const DEFAULT_SETTINGS = Object.freeze({ volume: 0.8, textSpeed: 'medium', fontSize: 'medium' });
+
+export function sanitizeSettings(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const volume = Number.isFinite(src.volume)
+    ? Math.round(Math.max(0, Math.min(1, src.volume)) * 100) / 100
+    : DEFAULT_SETTINGS.volume;
+  const textSpeed = Object.hasOwn(TEXT_SPEED_MS, src.textSpeed) ? src.textSpeed : DEFAULT_SETTINGS.textSpeed;
+  const fontSize = Object.hasOwn(FONT_SIZE_SCALE, src.fontSize) ? src.fontSize : DEFAULT_SETTINGS.fontSize;
+  return { volume, textSpeed, fontSize };
+}
 export const DEFAULT_MAYOR_POLICIES = {
   'bear-01': ['festival', 'cafe', 'transit'],
   'bear-02': [],
@@ -71,6 +84,8 @@ export function sanitizeRunRecords(rawList) {
   return clean.sort((a, b) => a.time - b.time).slice(0, 5);
 }
 
+const MAX_ELECTION_HISTORY = 24;
+
 export function sanitizeElectionHistory(rawList) {
   if (!Array.isArray(rawList)) return [];
   const clean = [];
@@ -78,7 +93,7 @@ export function sanitizeElectionHistory(rawList) {
     const parsed = sanitizeElectionSave(item);
     if (parsed) clean.push(parsed);
   }
-  return clean;
+  return clean.slice(-MAX_ELECTION_HISTORY);
 }
 
 export function buildElectionSaveRecord(results, playerId = null, prevElection = null, campaign = null, islandDay = 1) {
@@ -117,7 +132,7 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
   const record = buildElectionSaveRecord(results, playerId, { term: maxTerm }, campaign, state.day ?? 1);
   if (!record) return null;
   state.election = record;
-  state.electionHistory = [...prevHistory, record];
+  state.electionHistory = [...prevHistory, record].slice(-MAX_ELECTION_HISTORY);
   state.ongoingElectionDay = 0;
   return record;
 }
@@ -152,7 +167,8 @@ export const freshSave = () => ({
   lettersRead: [], trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
-  election: null, electionHistory: []
+  election: null, electionHistory: [],
+  settings: { ...DEFAULT_SETTINGS }
 });
 
 export function readSave(storage = globalThis.localStorage) {
@@ -224,6 +240,7 @@ export function readSave(storage = globalThis.localStorage) {
     } else if (state.electionHistory.length && !state.election) {
       state.election = state.electionHistory[state.electionHistory.length - 1];
     }
+    state.settings = sanitizeSettings(raw.settings);
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.
   }

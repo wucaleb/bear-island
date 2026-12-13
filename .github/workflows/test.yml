@@ -50,6 +50,9 @@ jobs:
       - name: Run save test suite
         run: node tests/save.mjs
 
+      - name: Run long-play health check suite
+        run: node tests/long-play.mjs
+
       - name: Run scene transition & doorway test suite
         run: node tests/transitions.mjs
 
