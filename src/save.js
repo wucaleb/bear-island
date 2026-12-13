@@ -71,6 +71,8 @@ export function sanitizeRunRecords(rawList) {
   return clean.sort((a, b) => a.time - b.time).slice(0, 5);
 }
 
+const MAX_ELECTION_HISTORY = 24;
+
 export function sanitizeElectionHistory(rawList) {
   if (!Array.isArray(rawList)) return [];
   const clean = [];
@@ -78,7 +80,7 @@ export function sanitizeElectionHistory(rawList) {
     const parsed = sanitizeElectionSave(item);
     if (parsed) clean.push(parsed);
   }
-  return clean;
+  return clean.slice(-MAX_ELECTION_HISTORY);
 }
 
 export function buildElectionSaveRecord(results, playerId = null, prevElection = null, campaign = null, islandDay = 1) {
@@ -117,7 +119,7 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
   const record = buildElectionSaveRecord(results, playerId, { term: maxTerm }, campaign, state.day ?? 1);
   if (!record) return null;
   state.election = record;
-  state.electionHistory = [...prevHistory, record];
+  state.electionHistory = [...prevHistory, record].slice(-MAX_ELECTION_HISTORY);
   state.ongoingElectionDay = 0;
   return record;
 }
