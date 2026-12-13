@@ -49,7 +49,10 @@ import {
   pickCatchphraseLine,
   shouldIncludeCatchphrase,
   pickWeatherMoodLine,
-  getWeatherMoodDialogues
+  getWeatherMoodDialogues,
+  isSunnyNightOutdoors,
+  pickStargazeLine,
+  getStargazeDialogues
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -57,6 +60,7 @@ const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/resid
 const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/interactions.json', import.meta.url), 'utf8'));
 const locationDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/location-dialogues.json', import.meta.url), 'utf8'));
 const weatherMoods = JSON.parse(fs.readFileSync(new URL('../assets/characters/weather-moods.json', import.meta.url), 'utf8'));
+const stargazeDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/stargaze-dialogues.json', import.meta.url), 'utf8'));
 const roomIds = JSON.parse(fs.readFileSync(new URL('../assets/interiors/rooms.json', import.meta.url), 'utf8'));
 const weathers = ['sunny', 'cloudy', 'rain'];
 
@@ -1146,4 +1150,164 @@ assert.doesNotThrow(() => {
   assert.equal(pickWeatherMoodLine('bear-99', freshSave()), null);
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, and weather mood dialogue tests passed!');
+// 11. Clear night outdoor stargazing dialogues (sunny + night + outdoor only, [0] priority intact, encounter rotation, fallback safety)
+assert.ok(getStargazeDialogues()?.bears, 'stargaze-dialogues.json should be loaded via getStargazeDialogues');
+
+const stargazeStyleChecks = {
+  'bear-01': /……|原來|呢|呀/,
+  'bear-02': /慢慢|不趕時間/,
+  'bear-03': /靛藍|銀|粉金|淺金|微光|光澤/,
+  'bear-04': /……/,
+  'bear-05': /哇！|超級|我也可以/
+};
+
+for (const min of [1180, 1185, 1260, 120, 329]) {
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'island'), true, `minutes=${min} sunny island should be stargaze eligible`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'beach'), true, `minutes=${min} sunny beach should be stargaze eligible`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'park'), true, `minutes=${min} sunny park should be stargaze eligible`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'cloudy', minutes: min }, 'beach'), false, `cloudy night must not trigger stargaze`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'rain', minutes: min }, 'beach'), false, `rain night must not trigger stargaze`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'cafe'), false, `indoor cafe must not trigger stargaze`);
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'home-2'), false, `indoor home-2 must not trigger stargaze`);
+}
+for (const min of [330, 495, 720, 1020, 1080, 1179]) {
+  assert.equal(isSunnyNightOutdoors({ weather: 'sunny', minutes: min }, 'beach'), false, `non-night minutes=${min} must not trigger stargaze`);
+}
+assert.equal(isSunnyNightOutdoors({ weather: 'sunny' }, 'beach'), false, 'Missing minutes must not trigger stargaze');
+
+for (const bear of residents) {
+  const entries = stargazeDialogues.bears?.[bear.id];
+  assert.ok(Array.isArray(entries) && entries.length >= 2, `${bear.id} missing stargaze dialogue entries`);
+  assert.ok(entries.every(l => typeof l === 'string' && l.trim().length > 0), `${bear.id} stargaze lines must be non-empty`);
+  assert.ok(entries.some(l => stargazeStyleChecks[bear.id].test(l)), `${bear.id} stargaze lines should match confirmed personality`);
+
+  const pickedSeen = new Set();
+  const dialogueSeen = new Set();
+  for (const room of ['island', 'beach', 'park']) {
+    for (let day = 1; day <= 4; day++) {
+      for (const minutes of [1185, 1260]) {
+        const st = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day, minutes };
+        const line = pickStargazeLine(bear.id, st, { room });
+        assert.ok(entries.includes(line), `${bear.id} sunny night ${room} should pick valid stargaze line`);
+        pickedSeen.add(line);
+
+        const dialogue = residentDialogue(bear, st, { room });
+        assert.ok(dialogue.includes(line), `${bear.id} sunny night ${room} residentDialogue should include stargaze line`);
+        const expectedLoc = pickLocationLine(bear.id, room, st);
+        if (expectedLoc) assert.ok(dialogue.includes(expectedLoc), 'Stargaze line must not overwrite location line');
+        dialogueSeen.add(line);
+      }
+    }
+  }
+  assert.equal(pickedSeen.size, entries.length, `${bear.id} should rotate through all stargaze lines`);
+  assert.equal(dialogueSeen.size, entries.length, `${bear.id} stargaze lines should all be selectable in residentDialogue`);
+
+  // Non-trigger conditions: cloudy night, rain night, indoors at night (explicit & implicit home), daytime/sunset outdoors
+  const forbiddenCases = [
+    [{ ...freshSave(), weather: 'cloudy', day: 1, minutes: 1260 }, { room: 'beach' }, 'cloudy night beach'],
+    [{ ...freshSave(), weather: 'rain', day: 1, minutes: 1260 }, { room: 'park' }, 'rain night park'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 1260 }, { room: 'cafe' }, 'sunny night indoors (cafe)'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 1260 }, { room: 'home-2' }, 'sunny night indoors (home-2)'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 1260 }, {}, 'sunny night implicit home room'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 720 }, { room: 'beach' }, 'sunny day beach'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 1080 }, { room: 'park' }, 'sunny sunset park']
+  ];
+  for (const [st, opts, label] of forbiddenCases) {
+    assert.equal(pickStargazeLine(bear.id, st, opts), null, `${bear.id} must not pick stargaze line for ${label}`);
+    const dialogue = residentDialogue(bear, st, opts);
+    assert.ok(!dialogue.some(l => entries.includes(l)), `${bear.id} residentDialogue must not include stargaze line for ${label}`);
+  }
+}
+
+// [0] priority remains intact during sunny night outdoors
+const mayorPangStargaze = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 1, minutes: 1260 }, { room: 'beach' });
+assert.match(mayorPangStargaze[0], /第一屆小熊島市長胖胖/);
+assert.ok(mayorPangStargaze.includes(pickStargazeLine('bear-02', { ...freshSave(), weather: 'sunny', day: 1, minutes: 1260 }, { room: 'beach' })));
+
+const electedStargaze = residentDialogue(xiaotao, { ...electedState, weather: 'sunny', minutes: 1260 }, { room: 'park' });
+assert.match(electedStargaze[0], /第 2 屆小熊島長 小濤/);
+assert.ok(electedStargaze.includes(pickStargazeLine('bear-01', { ...electedState, weather: 'sunny', minutes: 1260 }, { room: 'park' })));
+
+const campaignStargaze = residentDialogue(xiaotao, { ...campaignState, weather: 'sunny', minutes: 1260 }, { room: 'island' });
+assert.match(campaignStargaze[0], /政見差異/);
+assert.ok(campaignStargaze.includes(pickStargazeLine('bear-01', { ...campaignState, weather: 'sunny', minutes: 1260 }, { room: 'island' })));
+
+// Encounter rotation includes stargaze exchanges ONLY during sunny night outdoors
+for (const [idA, idB, expectedSpecial] of [['bear-01', 'bear-05', true], ['bear-01', 'bear-02', false]]) {
+  let sawStargaze = false;
+  let sawNormal = false;
+  for (let day = 1; day <= 12; day++) {
+    const st = { ...freshSave(), player: 'bear-04', weather: 'sunny', day, minutes: 1185 };
+    const encA = pickEncounterDialogue(idA, idB, st, interactions, { room: 'beach' });
+    const encB = pickEncounterDialogue(idB, idA, st, interactions, { room: 'beach' });
+    assert.deepEqual(encA, encB, `Sunny night outdoor encounter for ${idA}:${idB} must be symmetric`);
+    assert.equal(encA.isSpecialPair, expectedSpecial);
+    if (encA.theme === 'stargaze') {
+      sawStargaze = true;
+      for (const turn of encA.lines) {
+        assert.ok(stargazeDialogues.bears[turn.speaker].includes(turn.text), `Stargaze encounter line for ${turn.speaker} must come from stargaze-dialogues.json`);
+      }
+    } else {
+      sawNormal = true;
+    }
+  }
+  assert.ok(sawStargaze && sawNormal, `${idA}:${idB} sunny night outdoor encounter should rotate between stargaze and regular exchanges`);
+
+  // Must NEVER pick stargaze during cloudy/rain night, indoor rooms, or daytime
+  for (const [st, room, label] of [
+    [{ ...freshSave(), weather: 'cloudy', day: 1, minutes: 1260 }, 'beach', 'cloudy night'],
+    [{ ...freshSave(), weather: 'rain', day: 1, minutes: 1260 }, 'park', 'rain night'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 1260 }, 'cafe', 'indoor night'],
+    [{ ...freshSave(), weather: 'sunny', day: 1, minutes: 720 }, 'island', 'sunny day']
+  ]) {
+    for (let day = 1; day <= 6; day++) {
+      const enc = pickEncounterDialogue(idA, idB, { ...st, day }, interactions, { room });
+      assert.notEqual(enc.theme, 'stargaze', `${idA}:${idB} must not pick stargaze during ${label}`);
+    }
+  }
+}
+
+// evaluateResidentEncounter on sunny night outdoors (19:45 before 20:00 sleep) can trigger stargaze encounter without throwing
+let evalSawStargaze = false;
+for (let day = 1; day <= 10; day++) {
+  const ev = evaluateResidentEncounter(
+    [
+      { bearId: 'bear-01', room: 'beach', x: 430, y: 175 },
+      { bearId: 'bear-03', room: 'beach', x: 445, y: 180 }
+    ],
+    { ...freshSave(), player: 'bear-02', weather: 'sunny', day, minutes: 1185 },
+    { currentRoom: 'beach' }
+  );
+  assert.ok(ev && ev.lines.length === 2);
+  if (ev.theme === 'stargaze') evalSawStargaze = true;
+}
+assert.ok(evalSawStargaze, 'evaluateResidentEncounter should reach stargaze exchange across sunny night rotations outdoors');
+
+// Missing or malformed stargaze data falls back safely without throwing
+for (const brokenStargaze of [
+  null,
+  {},
+  [],
+  { bears: null },
+  { bears: { 'bear-01': null } },
+  { bears: { 'bear-01': ['', '   ', null, 123] } }
+]) {
+  assert.doesNotThrow(() => {
+    const st = { ...freshSave(), player: 'bear-04', weather: 'sunny', day: 1, minutes: 1260 };
+    assert.equal(pickStargazeLine('bear-01', st, { room: 'beach', stargazeDialogues: brokenStargaze }), null);
+    const lines = residentDialogue(xiaotao, st, { room: 'beach', stargazeDialogues: brokenStargaze });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+    const enc = pickEncounterDialogue('bear-01', 'bear-05', st, interactions, { room: 'beach', stargazeDialogues: brokenStargaze });
+    assert.ok(enc && enc.lines.length === 2 && enc.theme !== 'stargaze');
+  });
+}
+assert.doesNotThrow(() => {
+  const st = { ...freshSave(), weather: 'sunny', minutes: 1260 };
+  assert.equal(pickStargazeLine(null, st, { room: 'beach' }), null);
+  assert.equal(pickStargazeLine('__proto__', st, { room: 'beach' }), null);
+  assert.equal(pickStargazeLine('bear-99', st, { room: 'beach' }), null);
+  assert.equal(pickStargazeLine('bear-01', st, { room: '__proto__' }), null);
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, and stargaze dialogue tests passed!');
