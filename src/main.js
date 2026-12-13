@@ -1899,7 +1899,7 @@ async function start() {
         name: playerBear?.name ?? '小熊選手',
         time: finalTime,
         rivalName: rival.name,
-        won,
+        won: win,
         day: state.day ?? 1
       });
       const isRecord = !state.bestTrackRun || finalTime < state.bestTrackRun;
