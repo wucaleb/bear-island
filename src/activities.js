@@ -252,6 +252,64 @@ export const weatherLines = {
   }
 };
 
+const VALID_WEATHER_MOOD_WEATHERS = new Set(['sunny', 'cloudy', 'rain']);
+
+function normalizeMoodLineChoices(raw) {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed ? [trimmed] : [];
+  }
+  if (Array.isArray(raw)) {
+    return raw.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
+  }
+  if (raw && typeof raw === 'object' && Array.isArray(raw.lines)) {
+    return raw.lines.filter(item => typeof item === 'string' && item.trim()).map(item => item.trim());
+  }
+  return [];
+}
+
+/**
+ * Pick a data-driven weather-linked mood line for a bear based on current weather and day/period rotation.
+ */
+export function pickWeatherMoodLine(residentOrId, state = {}, weatherMoodsOverride) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const weather = typeof state?.weather === 'string' ? state.weather : '';
+  if (!VALID_WEATHER_MOOD_WEATHERS.has(weather)) return null;
+
+  const data = weatherMoodsOverride !== undefined ? weatherMoodsOverride : getWeatherMoodDialogues();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+  let raw = null;
+  const bearsMap = Object.hasOwn(data, 'bears') && data.bears && typeof data.bears === 'object' ? data.bears : null;
+  if (bearsMap && Object.hasOwn(bearsMap, bearId)) {
+    const byWeather = bearsMap[bearId];
+    if (byWeather && typeof byWeather === 'object' && Object.hasOwn(byWeather, weather)) {
+      raw = byWeather[weather];
+    }
+  }
+  if (!raw) {
+    const weathersMap = Object.hasOwn(data, 'weathers') && data.weathers && typeof data.weathers === 'object' ? data.weathers : null;
+    const weatherSection = weathersMap && Object.hasOwn(weathersMap, weather) && weathersMap[weather] && typeof weathersMap[weather] === 'object'
+      ? weathersMap[weather]
+      : null;
+    const sectionBears = weatherSection && Object.hasOwn(weatherSection, 'bears') && weatherSection.bears && typeof weatherSection.bears === 'object'
+      ? weatherSection.bears
+      : null;
+    if (sectionBears && Object.hasOwn(sectionBears, bearId)) {
+      raw = sectionBears[bearId];
+    }
+  }
+
+  const choices = normalizeMoodLineChoices(raw);
+  if (!choices.length) return null;
+
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
+
 export function pickWeatherLine(bearId, state, period = 'day') {
   const weather = state?.weather;
   const entry = weather && Object.hasOwn(weatherLines, weather) ? weatherLines[weather]?.[bearId] : null;
@@ -532,6 +590,9 @@ export function residentDialogue(resident, state, options = {}) {
 
   const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
+
+  const weatherMoodLine = pickWeatherMoodLine(id, state, options?.weatherMoods);
+  if (weatherMoodLine) lines.push(weatherMoodLine);
 
   if (shouldIncludeCatchphrase(id, state, options)) {
     const catchphrase = pickCatchphraseLine(resident, state, options);
@@ -1346,6 +1407,7 @@ let residentsCache;
 let residentSchedulesCache;
 let residentInteractionsCache;
 let residentLocationDialoguesCache;
+let weatherMoodDialoguesCache;
 let walkChallengeDialoguesCache;
 let campaignDataCache;
 
@@ -1363,6 +1425,10 @@ export function setResidentInteractions(interactions) {
 
 export function setResidentLocationDialogues(locationDialogues) {
   residentLocationDialoguesCache = locationDialogues ?? null;
+}
+
+export function setWeatherMoodDialogues(weatherMoods) {
+  weatherMoodDialoguesCache = weatherMoods ?? null;
 }
 
 export function setWalkChallengeDialogues(dialogues) {
@@ -1481,6 +1547,12 @@ export function getResidentLocationDialogues() {
   if (residentLocationDialoguesCache !== undefined) return residentLocationDialoguesCache;
   residentLocationDialoguesCache = readCharacterAssetJson('location-dialogues.json');
   return residentLocationDialoguesCache ?? null;
+}
+
+export function getWeatherMoodDialogues() {
+  if (weatherMoodDialoguesCache !== undefined) return weatherMoodDialoguesCache;
+  weatherMoodDialoguesCache = readCharacterAssetJson('weather-moods.json');
+  return weatherMoodDialoguesCache ?? null;
 }
 
 export function getWalkChallengeDialogues() {
