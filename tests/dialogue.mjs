@@ -81,7 +81,17 @@ import {
   isResidentApproachOnCooldown,
   pickApproachDialogue,
   evaluateResidentApproach,
-  recordResidentApproach
+  recordResidentApproach,
+  NICKNAME_INTERACTION_THRESHOLD,
+  BEAR_NICKNAMES,
+  deriveBearInteractionCount,
+  recordResidentInteraction,
+  getAcceptedNickname,
+  evaluateNicknameProposal,
+  acceptNicknameProposal,
+  declineNicknameProposal,
+  shouldUseNicknameInDialogue,
+  pickNicknameLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -1914,4 +1924,132 @@ const midnightApproachState = {
 assert.equal(isResidentApproachOnCooldown(midnightApproachState, 60), true, 'Cross-day within 60m keeps cooldown');
 assert.equal(isResidentApproachOnCooldown({ ...midnightApproachState, minutes: 60 }, 60), false, 'Cross-day past 60m clears cooldown');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, and resident approach tests passed!');
+// 17. Nickname system (#63): personality-driven nicknames, cumulative derivation, accept/decline & mayor [0] priority
+const nickMemStore = () => {
+  const store = new Map();
+  return { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+};
+const bearNames = new Set(residents.map(r => r.name));
+for (const bear of residents) {
+  const entry = BEAR_NICKNAMES[bear.id];
+  assert.ok(entry, `Missing BEAR_NICKNAMES entry for ${bear.id}`);
+  assert.ok(Array.isArray(entry.candidates) && entry.candidates.length >= 2, `${bear.id} must define >= 2 nickname candidates`);
+  assert.ok(entry.proposalLines.length >= 1 && entry.acceptLines.length >= 1 && entry.declineLines.length >= 1 && entry.addressedLines.length >= 2);
+  for (const cand of entry.candidates) {
+    assert.ok(typeof cand === 'string' && cand.trim().length > 0);
+    assert.equal(bearNames.has(cand), false, `${bear.id} nickname ${cand} must not collide with bear names`);
+  }
+}
+
+// Style distinctiveness checks for personalities (胖胖溫吞、zion 活潑、美美浪漫等)
+assert.ok(BEAR_NICKNAMES['bear-02'].proposalLines.some(l => /慢慢來|長椅|暖呼呼/.test(l)));
+assert.ok(BEAR_NICKNAMES['bear-05'].proposalLines.some(l => /哇|超級|冒險/.test(l)));
+assert.ok(BEAR_NICKNAMES['bear-03'].proposalLines.some(l => /夕陽|水彩|花/.test(l)));
+assert.ok(BEAR_NICKNAMES['bear-04'].proposalLines.some(l => /……|海聲|書/.test(l)));
+assert.ok(BEAR_NICKNAMES['bear-01'].proposalLines.some(l => /偷偷|思考|細節|發現/.test(l)));
+
+// Below threshold on fresh save -> no proposal; never proposes for player's own bear
+const nickFresh = { ...freshSave(), player: 'bear-01', day: 2, minutes: 720 };
+assert.equal(deriveBearInteractionCount('bear-02', nickFresh), 0);
+assert.equal(evaluateNicknameProposal('bear-02', nickFresh), null);
+assert.equal(recordResidentInteraction(nickFresh, 'bear-01'), 0);
+assert.equal(evaluateNicknameProposal('bear-01', nickFresh), null);
+
+// Reaching threshold via conversation interactions
+for (let i = 1; i < NICKNAME_INTERACTION_THRESHOLD; i++) {
+  assert.equal(recordResidentInteraction(nickFresh, 'bear-02'), i);
+  assert.equal(evaluateNicknameProposal('bear-02', nickFresh), null);
+}
+assert.equal(recordResidentInteraction(nickFresh, 'bear-02'), NICKNAME_INTERACTION_THRESHOLD);
+const pangpangProposal = evaluateNicknameProposal('bear-02', nickFresh);
+assert.ok(pangpangProposal, 'Should propose nickname once cumulative interaction reaches threshold');
+assert.equal(pangpangProposal.bearId, 'bear-02');
+assert.equal(pangpangProposal.nickname, BEAR_NICKNAMES['bear-02'].candidates[0]);
+assert.ok(pangpangProposal.line.includes(pangpangProposal.nickname));
+
+// Existing save records (friendship + dailyWishRecord) also derive cumulative interaction without extra UI numbers
+const legacyBondState = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 4,
+  friendship: { 'bear-03': 2 },
+  dailyWishRecord: { totalCompleted: 1, completedDays: [3], lastCongrats: null }
+};
+assert.ok(deriveBearInteractionCount('bear-03', legacyBondState) >= NICKNAME_INTERACTION_THRESHOLD);
+const meimeiProposal = evaluateNicknameProposal('bear-03', legacyBondState);
+assert.ok(meimeiProposal && meimeiProposal.nickname === BEAR_NICKNAMES['bear-03'].candidates[0]);
+
+// Accept nickname -> stored in save, prevents re-proposal, occasionally used in dialogue while preserving mayor/election [0]
+const acceptRes = acceptNicknameProposal(nickFresh, 'bear-02', pangpangProposal.nickname);
+assert.equal(acceptRes.accepted, true);
+assert.equal(getAcceptedNickname('bear-02', nickFresh), pangpangProposal.nickname);
+assert.ok(acceptRes.reaction.includes(pangpangProposal.nickname));
+assert.equal(evaluateNicknameProposal('bear-02', nickFresh), null, 'Accepted bear must not re-propose nickname');
+
+const nickRoundTripStore = nickMemStore();
+assert.equal(writeSave(nickFresh, nickRoundTripStore), true);
+const nickReloaded = readSave(nickRoundTripStore);
+assert.equal(getAcceptedNickname('bear-02', nickReloaded), pangpangProposal.nickname);
+
+// Occasional use: across time buckets, some include nickname and some do not; forced includeNickname always includes it
+let sawWithNickname = false;
+let sawWithoutNickname = false;
+for (let bucket = 0; bucket < 6; bucket++) {
+  const probe = { ...nickReloaded, minutes: 360 + bucket * 120 };
+  const lines = residentDialogue(pangpang, probe);
+  assert.match(lines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority must remain untouched when nickname is active');
+  if (lines.some(l => l.includes(pangpangProposal.nickname))) sawWithNickname = true;
+  else sawWithoutNickname = true;
+}
+assert.equal(sawWithNickname, true, 'Accepted nickname should occasionally appear in bear dialogue');
+assert.equal(sawWithoutNickname, true, 'Accepted nickname should appear occasionally, not forced on every bucket');
+
+const forcedNickLines = residentDialogue(pangpang, { ...nickReloaded, ongoingElectionDay: 2 }, { includeNickname: true });
+assert.match(forcedNickLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority remains first even during election with nickname');
+assert.ok(forcedNickLines.some(l => l.includes(pangpangProposal.nickname)), 'Forced includeNickname adds nickname line');
+assert.ok(pickNicknameLine('bear-02', nickReloaded).includes(pangpangProposal.nickname));
+
+const zionNickState = { ...freshSave(), player: 'bear-01', day: 3, minutes: 720 };
+acceptNicknameProposal(zionNickState, 'bear-05', BEAR_NICKNAMES['bear-05'].candidates[0]);
+const campaignWithNick = residentDialogue(residents.find(r => r.id === 'bear-05'), { ...zionNickState, ongoingElectionDay: 1 }, { includeNickname: true });
+assert.match(campaignWithNick[0], /選戰第 1 天/, 'Ongoing election [0] priority remains untouched when non-mayor uses nickname');
+assert.ok(campaignWithNick.some(l => l.includes(BEAR_NICKNAMES['bear-05'].candidates[0])));
+
+// Decline nickname -> respects player choice, does not use declined nickname, no same-day re-proposal
+const declineState = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 3,
+  minutes: 720,
+  nicknames: { byBear: {}, declined: {}, interactions: { 'bear-05': NICKNAME_INTERACTION_THRESHOLD } }
+};
+const zionOffer1 = evaluateNicknameProposal('bear-05', declineState);
+assert.ok(zionOffer1);
+const declineRes1 = declineNicknameProposal(declineState, 'bear-05');
+assert.equal(declineRes1.declined, true);
+assert.equal(getAcceptedNickname('bear-05', declineState), null);
+assert.equal(evaluateNicknameProposal('bear-05', declineState), null, 'Must not re-propose on same day after decline');
+assert.equal(shouldUseNicknameInDialogue('bear-05', declineState, { includeNickname: true }), false);
+const declinedBearLines = residentDialogue(residents.find(r => r.id === 'bear-05'), declineState, { includeNickname: true });
+assert.equal(declinedBearLines.some(l => l.includes(zionOffer1.nickname)), false, 'Declined nickname must never be used');
+
+// Later day + enough extra interactions can gently propose alternate candidate once; second decline stops permanently
+declineState.day = 5;
+declineState.nicknames.interactions['bear-05'] += 4;
+const zionOffer2 = evaluateNicknameProposal('bear-05', declineState);
+assert.ok(zionOffer2 && zionOffer2.nickname === BEAR_NICKNAMES['bear-05'].candidates[1]);
+declineNicknameProposal(declineState, 'bear-05');
+declineState.day = 20;
+declineState.nicknames.interactions['bear-05'] += 20;
+assert.equal(evaluateNicknameProposal('bear-05', declineState), null, 'Second decline permanently respects player preference');
+
+// Missing or malformed nicknames state never throws
+assert.doesNotThrow(() => {
+  const broken = { ...freshSave(), player: 'bear-01', nicknames: null };
+  assert.equal(getAcceptedNickname('bear-02', broken), null);
+  assert.equal(pickNicknameLine('bear-02', broken), null);
+  const lines = residentDialogue(pangpang, broken);
+  assert.ok(Array.isArray(lines) && lines.length >= 2);
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, and nickname tests passed!');

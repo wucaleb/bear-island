@@ -682,6 +682,11 @@ export function residentDialogue(resident, state, options = {}) {
   const greeting = pairGreetings[id]?.[playerId] ?? baseDialogue ?? '……今天也在島上散步嗎？';
   lines.push(greeting);
 
+  if (shouldUseNicknameInDialogue(id, state, options)) {
+    const nicknameLine = pickNicknameLine(id, state, options);
+    if (nicknameLine) lines.push(nicknameLine);
+  }
+
   const act = residentActivityFor(id, state, options?.schedules);
   if (act?.dialogue && act.source !== 'mayor') lines.push(act.dialogue);
 
@@ -4000,4 +4005,305 @@ export function recordResidentApproach(state, bearId, options = {}) {
     lastBearId: VALID_BEAR_IDS.has(bearId) ? bearId : null
   };
   return state.residentApproach;
+}
+
+export const NICKNAME_INTERACTION_THRESHOLD = 6;
+export const NICKNAME_REOFFER_EXTRA_INTERACTIONS = 4;
+
+export const BEAR_NICKNAMES = Object.freeze({
+  'bear-01': Object.freeze({
+    style: '低調細心觀察派',
+    candidates: Object.freeze(['小觀察家', '散步同好']),
+    proposalLines: Object.freeze([
+      '咦，我們也一起在島上聊了不少新發現呢……如果不介意的話，以後悄悄叫你「{nickname}」好嗎？',
+      '其實我偷偷記住了每次和你逛島的小細節……好我會在思考看看，以後就叫你「{nickname}」可以嗎？'
+    ]),
+    acceptLines: Object.freeze([
+      '太好了，其實我心裡早就有點想這麼叫你了……「{nickname}」，以後也一起發現有趣的小事吧。'
+    ]),
+    declineLines: Object.freeze([
+      '了解，沒關係的……原本的稱呼就很親切了，我們照常在島上散步就好。'
+    ]),
+    addressedLines: Object.freeze([
+      '對了，{nickname}，剛才經過麵包店時我又發現一個不起眼的小角落……你待會兒想去看看嗎？',
+      '{nickname}，今天這陣海風吹起來滿舒服的……不用急著去哪裡，照自己的步調走就好。',
+      '咦，{nickname}你剛好也來這裡散步呀？我還在思考看看待會兒要去哪邊吹風呢。'
+    ])
+  }),
+  'bear-02': Object.freeze({
+    style: '溫吞療癒慢步派',
+    candidates: Object.freeze(['慢步夥伴', '發呆搭檔']),
+    proposalLines: Object.freeze([
+      '呼……不知不覺和你在長椅旁待了這麼久呢。慢慢來就好……以後叫你「{nickname}」，你覺得好嗎？',
+      '繞遠路的時候總會遇見你呀……乾脆以後就叫你「{nickname}」吧，聽起來暖呼呼的，可以嗎？'
+    ]),
+    acceptLines: Object.freeze([
+      '呵呵……「{nickname}」，唸起來剛剛好呢。不急不趕，以後也一起慢慢散步吧。'
+    ]),
+    declineLines: Object.freeze([
+      '沒事沒事，慢慢來就好……照原本這樣叫你，一樣很自在呢。'
+    ]),
+    addressedLines: Object.freeze([
+      '{nickname}呀，走累了就坐在旁邊長椅發發呆吧，遠方的山影今天也安安穩穩的。',
+      '慢慢來就好，{nickname}……今天的海風很適合不趕時間地繞個遠路呢。',
+      '{nickname}，剛出爐的麵包香氣飄過來了，待會兒要不要一起去坐著歇歇腳？'
+    ])
+  }),
+  'bear-03': Object.freeze({
+    style: '浪漫植物美學派',
+    candidates: Object.freeze(['小蜜桃光', '花間詩友']),
+    proposalLines: Object.freeze([
+      '和你在花圃旁聊了這麼多回，每次看到你都像看見夕陽的暖光呢……以後可以叫你「{nickname}」嗎？',
+      '我在未來的筆記本裡悄悄替你取了一個像水彩一樣的名字……叫你「{nickname}」，你會喜歡嗎？'
+    ]),
+    acceptLines: Object.freeze([
+      '真好呀～「{nickname}」，聽起來就像被淡粉色花瓣和金色光線包住一樣溫柔呢。'
+    ]),
+    declineLines: Object.freeze([
+      '沒關係的，原來那樣叫你也很像熟悉的詩行一樣柔和呢。'
+    ]),
+    addressedLines: Object.freeze([
+      '{nickname}，你看西邊花圃的顏色，今天是不是也像蜜桃金水彩一樣柔和呀？',
+      '剛才微風輕輕吹過葉片呢，{nickname}……真想把這樣安靜美好的時光也寫進筆記裡。',
+      '{nickname}來了呀，陽光剛好灑在步道邊的小花上，要不要一起看看今天的色澤？'
+    ])
+  }),
+  'bear-04': Object.freeze({
+    style: '安靜書頁海聲派',
+    candidates: Object.freeze(['小書籤', '海風友']),
+    proposalLines: Object.freeze([
+      '……和你相處久了，覺得像翻到熟悉的那一頁。以後……可以叫你「{nickname}」嗎？',
+      '……嗯，我聽見海聲了。如果以後輕聲叫你「{nickname}」，可以嗎？'
+    ]),
+    acceptLines: Object.freeze([
+      '……好。{nickname}。我會好好記在心裡的。'
+    ]),
+    declineLines: Object.freeze([
+      '……嗯，沒關係。就照原本那樣叫你，也很好。'
+    ]),
+    addressedLines: Object.freeze([
+      '{nickname}……今天的海聲很輕。想歇一下的時候，隨時可以過來。',
+      '……嗯，我聽見了，{nickname}。咖啡還溫著，慢慢走就好。',
+      '{nickname}……剛才書頁被海風翻過一角，剛好讓我想起你。'
+    ])
+  }),
+  'bear-05': Object.freeze({
+    style: '活潑小小冒險派',
+    candidates: Object.freeze(['超級隊長', '小冒險王']),
+    proposalLines: Object.freeze([
+      '哇！！我們一起在島上冒險這麼多次，你對我來說超級可靠的！以後可以叫你「{nickname}」嗎？',
+      '我也可以幫好朋友取綽號吧！我想到一個超級帥氣的名字——以後叫你「{nickname}」好不好！'
+    ]),
+    acceptLines: Object.freeze([
+      '哇啊啊！太棒了！！以後你就是我的「{nickname}」啦！今天也要超級有精神喔！'
+    ]),
+    declineLines: Object.freeze([
+      '嘿嘿沒關係！不管叫什麼，我們還是超級厲害的冒險夥伴！'
+    ]),
+    addressedLines: Object.freeze([
+      '哇！{nickname}！你看那邊的雲朵超級高的，今天也要一起去探險嗎！',
+      '{nickname}你看！我今天邁開小碎步走得超級快，我也可以跟上你的腳步喔！',
+      '嘿嘿，{nickname}！從這裡往廣場上看過去超級壯觀的，我們等一下去哪裡玩？'
+    ])
+  })
+});
+
+function ensureNicknamesState(state) {
+  if (!state.nicknames || typeof state.nicknames !== 'object' || Array.isArray(state.nicknames)) {
+    state.nicknames = { byBear: {}, declined: {}, interactions: {} };
+  }
+  if (!state.nicknames.byBear || typeof state.nicknames.byBear !== 'object' || Array.isArray(state.nicknames.byBear)) {
+    state.nicknames.byBear = {};
+  }
+  if (!state.nicknames.declined || typeof state.nicknames.declined !== 'object' || Array.isArray(state.nicknames.declined)) {
+    state.nicknames.declined = {};
+  }
+  if (!state.nicknames.interactions || typeof state.nicknames.interactions !== 'object' || Array.isArray(state.nicknames.interactions)) {
+    state.nicknames.interactions = {};
+  }
+  return state.nicknames;
+}
+
+function resolveBearNicknameEntry(residentOrId) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  if (!Object.hasOwn(BEAR_NICKNAMES, bearId)) return null;
+  return { bearId, entry: BEAR_NICKNAMES[bearId] };
+}
+
+function formatNicknameTemplate(template, nickname) {
+  return String(template ?? '').replace(/\{nickname\}/g, nickname);
+}
+
+/**
+ * Derive cumulative interaction count for a bear from conversations, friendship,
+ * keepsakes, daily wish completions, and spontaneous approaches.
+ */
+export function deriveBearInteractionCount(bearId, state = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return 0;
+  if (state?.player === bearId) return 0;
+
+  const interMap = state?.nicknames?.interactions;
+  const talkCount = interMap && typeof interMap === 'object' && Object.hasOwn(interMap, bearId)
+    && Number.isFinite(interMap[bearId]) && interMap[bearId] > 0
+    ? Math.min(999, Math.floor(interMap[bearId]))
+    : 0;
+
+  const friendMap = state?.friendship;
+  const friendship = friendMap && typeof friendMap === 'object' && Object.hasOwn(friendMap, bearId)
+    && Number.isFinite(friendMap[bearId]) && friendMap[bearId] > 0
+    ? Math.min(5, Math.floor(friendMap[bearId]))
+    : 0;
+
+  const keepsakeId = BEAR_KEEPSAKES[bearId]?.id ?? null;
+  const hasKeepsake = Boolean(keepsakeId && Array.isArray(state?.keepsakes) && state.keepsakes.includes(keepsakeId));
+
+  const wishCompleted = Number.isInteger(state?.dailyWishRecord?.totalCompleted) && state.dailyWishRecord.totalCompleted > 0
+    ? state.dailyWishRecord.totalCompleted
+    : 0;
+
+  const approachBonus = state?.residentApproach?.lastBearId === bearId ? 1 : 0;
+
+  return talkCount + friendship * 2 + (hasKeepsake ? 2 : 0) + Math.min(8, wishCompleted * 2) + approachBonus;
+}
+
+/** Record one conversation/encounter interaction with a resident bear. */
+export function recordResidentInteraction(state, bearId) {
+  if (!state || typeof state !== 'object') return 0;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return 0;
+  if (state.player === bearId) return 0;
+  const store = ensureNicknamesState(state);
+  const prev = Number.isFinite(store.interactions[bearId]) && store.interactions[bearId] > 0
+    ? Math.floor(store.interactions[bearId])
+    : 0;
+  const next = Math.min(999, prev + 1);
+  store.interactions[bearId] = next;
+  return next;
+}
+
+/** Return the player's accepted nickname given by a specific bear, or null if none. */
+export function getAcceptedNickname(bearId, state = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  if (state?.player === bearId) return null;
+  const byBear = state?.nicknames?.byBear;
+  if (!byBear || typeof byBear !== 'object' || Array.isArray(byBear) || !Object.hasOwn(byBear, bearId)) return null;
+  const rec = byBear[bearId];
+  const raw = typeof rec?.nickname === 'string' ? rec.nickname.trim().slice(0, 16) : '';
+  return raw || null;
+}
+
+/** Evaluate whether a bear should propose a personality-matched nickname in dialogue. */
+export function evaluateNicknameProposal(bearId, state = {}, options = {}) {
+  const resolved = resolveBearNicknameEntry(bearId);
+  if (!resolved) return null;
+  if (state?.player === bearId) return null;
+  if (getAcceptedNickname(bearId, state)) return null;
+
+  const threshold = Number.isInteger(options?.threshold) && options.threshold >= 1
+    ? options.threshold
+    : NICKNAME_INTERACTION_THRESHOLD;
+  const score = deriveBearInteractionCount(bearId, state);
+  if (score < threshold) return null;
+
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const declinedMap = state?.nicknames?.declined;
+  const decl = declinedMap && typeof declinedMap === 'object' && !Array.isArray(declinedMap) && Object.hasOwn(declinedMap, bearId)
+    ? declinedMap[bearId]
+    : null;
+  let candidateIdx = 0;
+  if (decl && typeof decl === 'object') {
+    const declCount = Number.isInteger(decl.count) && decl.count >= 1 ? decl.count : 1;
+    const declDay = Number.isInteger(decl.day) && decl.day >= 1 ? decl.day : 1;
+    const declScore = Number.isInteger(decl.score) && decl.score >= 0 ? decl.score : 0;
+    if (declCount >= 2) return null;
+    if (day <= declDay || score < declScore + NICKNAME_REOFFER_EXTRA_INTERACTIONS) return null;
+    candidateIdx = 1 % resolved.entry.candidates.length;
+  }
+
+  const nickname = resolved.entry.candidates[candidateIdx];
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  const lineIdx = Math.abs(day + score + bearOffset) % resolved.entry.proposalLines.length;
+  const line = formatNicknameTemplate(resolved.entry.proposalLines[lineIdx], nickname);
+
+  return {
+    bearId,
+    nickname,
+    line,
+    score,
+    acceptLabel: '叫我「' + nickname + '」',
+    declineLabel: '還是叫原名'
+  };
+}
+
+/** Persist an accepted nickname for a bear and return its personality reaction line. */
+export function acceptNicknameProposal(state, bearId, nickname, options = {}) {
+  const resolved = resolveBearNicknameEntry(bearId);
+  if (!state || typeof state !== 'object' || !resolved || state.player === bearId) {
+    return { accepted: false, bearId: null, nickname: null, reaction: null };
+  }
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const cleanNick = typeof nickname === 'string' && nickname.trim()
+    ? nickname.trim().slice(0, 16)
+    : resolved.entry.candidates[0];
+  const store = ensureNicknamesState(state);
+  store.byBear[bearId] = { nickname: cleanNick, acceptedDay: day };
+  if (Object.hasOwn(store.declined, bearId)) delete store.declined[bearId];
+  const reaction = formatNicknameTemplate(resolved.entry.acceptLines[0], cleanNick);
+  return { accepted: true, bearId, nickname: cleanNick, reaction };
+}
+
+/** Record a polite decline so the bear respects the player's choice without nagging. */
+export function declineNicknameProposal(state, bearId, options = {}) {
+  const resolved = resolveBearNicknameEntry(bearId);
+  if (!state || typeof state !== 'object' || !resolved || state.player === bearId) {
+    return { declined: false, bearId: null, reaction: null };
+  }
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const score = deriveBearInteractionCount(bearId, state);
+  const store = ensureNicknamesState(state);
+  const prev = Object.hasOwn(store.declined, bearId) && store.declined[bearId] && typeof store.declined[bearId] === 'object'
+    ? store.declined[bearId]
+    : null;
+  const prevCount = Number.isInteger(prev?.count) && prev.count >= 1 ? prev.count : 0;
+  store.declined[bearId] = { day, score, count: Math.min(10, prevCount + 1) };
+  return { declined: true, bearId, reaction: resolved.entry.declineLines[0] };
+}
+
+/** Deterministically decide whether a bear addresses the player by nickname in this dialogue. */
+export function shouldUseNicknameInDialogue(bearId, state = {}, options = {}) {
+  if (!getAcceptedNickname(bearId, state)) return false;
+  if (options?.includeNickname === true) return true;
+  if (options?.includeNickname === false) return false;
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const interMap = state?.nicknames?.interactions;
+  const talkCount = interMap && typeof interMap === 'object' && Object.hasOwn(interMap, bearId) && Number.isFinite(interMap[bearId])
+    ? Math.max(0, Math.floor(interMap[bearId]))
+    : 0;
+  const bearOffset = typeof bearId === 'string' && bearId.length
+    ? Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0)
+    : 0;
+  return Math.abs(day + Math.floor(minutes / 120) + talkCount + bearOffset) % 2 === 0;
+}
+
+/** Pick a personality-matched dialogue line addressing the player by their accepted nickname. */
+export function pickNicknameLine(residentOrId, state = {}, options = {}) {
+  const resolved = resolveBearNicknameEntry(residentOrId);
+  if (!resolved) return null;
+  const nickname = getAcceptedNickname(resolved.bearId, state);
+  if (!nickname) return null;
+  const pool = resolved.entry.addressedLines;
+  if (!pool.length) return null;
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const interMap = state?.nicknames?.interactions;
+  const talkCount = interMap && typeof interMap === 'object' && Object.hasOwn(interMap, resolved.bearId) && Number.isFinite(interMap[resolved.bearId])
+    ? Math.max(0, Math.floor(interMap[resolved.bearId]))
+    : 0;
+  const idx = Math.abs(day + Math.floor(minutes / 180) + talkCount) % pool.length;
+  return formatNicknameTemplate(pool[idx], nickname);
 }

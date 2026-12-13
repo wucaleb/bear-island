@@ -128,7 +128,7 @@ aside #close{
 aside #close:hover{background:#e3e5d6;color:#283c34}
 aside p{margin:0;font-size:calc(.94rem * var(--ui-font-scale,1));line-height:1.58;min-height:1.6em;letter-spacing:.02em}
 .rpg-foot{
-  display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:8px;
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:8px;
 }
 .rpg-page{
   margin-right:auto;font-size:.74rem;font-weight:700;color:#788574;

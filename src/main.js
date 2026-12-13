@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -261,7 +261,8 @@ async function start() {
           const hearts = '♥'.repeat(lv) + '♡'.repeat(Math.max(0, 5 - lv));
           const wish = dailyWishForBear(b.id, state.day ?? 1);
           const gifted = (state.giftedToday ?? []).includes(b.id);
-          return b.name + '  ' + hearts + (gifted ? ' · 今日已送禮' : (wish ? ' · 想吃 ' + wish.icon + wish.name : ''));
+          const nickname = getAcceptedNickname(b.id, state);
+          return b.name + '  ' + hearts + (nickname ? ' · 叫你「' + nickname + '」' : '') + (gifted ? ' · 今日已送禮' : (wish ? ' · 想吃 ' + wish.icon + wish.name : ''));
         }),
         getKeepsakes:() => (state.keepsakes ?? []).map(id => {
           const k = Object.values(BEAR_KEEPSAKES).find(x => x.id === id);
@@ -4377,6 +4378,31 @@ async function start() {
       };
     }
 
+    acceptNicknameChoice(resident, proposal, displayName) {
+      const outcome = acceptNicknameProposal(state, resident.data.id, proposal.nickname);
+      if (!outcome.accepted) return;
+      sound.play('finish');
+      const { sprite } = resident;
+      if (sprite) {
+        this.spawnFloatingGlyph(sprite.x - 8, sprite.y - 26, '💬', '#243a33', '#fff9ec', 20);
+        this.spawnFloatingGlyph(sprite.x + 8, sprite.y - 30, '♥', '#e36f7d', '#fff9ec', 20);
+      }
+      this.save();
+      this.ui.show('♥ 專屬暱稱', displayName, [outcome.reaction], null, null, () => {
+        if (this.talkingResident === resident) this.talkingResident = null;
+      });
+    }
+
+    declineNicknameChoice(resident, title, displayName) {
+      const outcome = declineNicknameProposal(state, resident.data.id);
+      if (!outcome.declined) return;
+      sound.play('page');
+      this.save();
+      this.ui.show(title, displayName, [outcome.reaction], null, null, () => {
+        if (this.talkingResident === resident) this.talkingResident = null;
+      });
+    }
+
     talk(resident) {
       const {data,sprite,profile,indoorVisit} = resident;
       const resPt = this.walkerTalkPoint(resident);
@@ -4398,10 +4424,31 @@ async function start() {
           const face = faceAlong(this.position.x - sprite.x,this.position.y * this.floorScale - sprite.y,'down');
           sprite.setFrame(profile.idle[face]);
         }
+        recordResidentInteraction(state, data.id);
         const lines = residentDialogue(data, state, { room: this.current?.id });
-        if (markMorningDreamTalked(data.id, state)) this.save();
+        markMorningDreamTalked(data.id, state);
+        this.save();
         const todayEv = dailyEventForDay(state.day ?? 1, state);
         const canStroll = todayEv.id === 'stroll-invite' && !todayEv.resolved && todayEv.hostId === data.id;
+        const nicknameProposal = canStroll ? null : evaluateNicknameProposal(data.id, state);
+        if (nicknameProposal) {
+          const proposalLines = [...lines, nicknameProposal.line];
+          this.ui.show(
+            title,
+            displayName,
+            proposalLines,
+            nicknameProposal.acceptLabel,
+            () => this.acceptNicknameChoice(resident, nicknameProposal, displayName),
+            () => {
+              if (this.talkingResident === resident) this.talkingResident = null;
+            },
+            {
+              label: nicknameProposal.declineLabel,
+              handler: () => this.declineNicknameChoice(resident, title, displayName)
+            }
+          );
+          return;
+        }
         const giftExtra = this.buildGiftExtra(resident);
         const strollLabel = canStroll ? '🐾 答應一起散步' : null;
         const strollHandler = canStroll ? () => this.acceptDailyStroll(resident, todayEv) : null;
@@ -4876,6 +4923,7 @@ async function start() {
       this.cancelResidentApproach(false);
       this.residentApproachCooldownAt = performance.now() + 20000;
       recordResidentApproach(state, data.id);
+      recordResidentInteraction(state, data.id);
       this.save();
 
       walker.facing = faceAlong(this.position.x - walker.pos.x, (this.position.y - walker.pos.y) * this.floorScale, walker.facing ?? 'down');

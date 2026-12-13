@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
+import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
 import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
@@ -743,4 +743,58 @@ assert.deepEqual(sanitizeResidentApproach({ day: 3, count: 99, lastDay: 3, lastM
   lastBearId: 'bear-03'
 });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, and resident approach tests passed.');
+// 13. Nickname system record: defaults, round-trip, legacy save compatibility & sanitization
+assert.deepEqual(defaults.nicknames, { byBear: {}, declined: {}, interactions: {} });
+
+const legacyNoNicknames = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 8, player: 'bear-01', friendship: { 'bear-02': 3 } })
+}));
+assert.deepEqual(legacyNoNicknames.nicknames, { byBear: {}, declined: {}, interactions: {} });
+
+const nicknameSaveState = {
+  ...freshSave(),
+  day: 9,
+  player: 'bear-01',
+  nicknames: {
+    byBear: { 'bear-02': { nickname: '慢步夥伴', acceptedDay: 6 } },
+    declined: { 'bear-05': { day: 8, score: 6, count: 1 } },
+    interactions: { 'bear-02': 7, 'bear-05': 6 }
+  }
+};
+const nicknameStore = memStore();
+assert.equal(writeSave(nicknameSaveState, nicknameStore), true);
+assert.deepEqual(readSave(nicknameStore).nicknames, nicknameSaveState.nicknames);
+
+const corruptNicknameLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 5,
+    nicknames: {
+      byBear: {
+        '__proto__': { nickname: 'hacker', acceptedDay: 1 },
+        'bear-99': { nickname: 'ghost', acceptedDay: 1 },
+        'bear-03': { nickname: '   ', acceptedDay: 2 },
+        'bear-04': { nickname: '  小書籤  ', acceptedDay: -4 }
+      },
+      declined: {
+        'bear-01': { day: 0, score: -5, count: 99 },
+        'unknown': { day: 2, score: 4, count: 1 }
+      },
+      interactions: {
+        'bear-02': 1500,
+        'bear-03': -3,
+        'bear-04': 4.9,
+        '__proto__': 8
+      }
+    }
+  })
+}));
+assert.equal(({}).polluted, undefined);
+assert.deepEqual(corruptNicknameLoaded.nicknames, {
+  byBear: { 'bear-04': { nickname: '小書籤', acceptedDay: 1 } },
+  declined: { 'bear-01': { day: 1, score: 0, count: 10 } },
+  interactions: { 'bear-02': 999, 'bear-04': 4 }
+});
+assert.deepEqual(sanitizeNicknames(['bad']), { byBear: {}, declined: {}, interactions: {} });
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, and nickname tests passed.');
