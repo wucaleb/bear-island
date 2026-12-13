@@ -50,6 +50,9 @@ jobs:
       - name: Run save test suite
         run: node tests/save.mjs
 
+      - name: Run scene transition & doorway test suite
+        run: node tests/transitions.mjs
+
       - name: Build offline bundle and verify inline JS
         run: |
           python3 build-offline.py
