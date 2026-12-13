@@ -53,6 +53,9 @@ jobs:
       - name: Run long-play health check suite
         run: node tests/long-play.mjs
 
+      - name: Run scene transition & doorway test suite
+        run: node tests/transitions.mjs
+
       - name: Build offline bundle and verify inline JS
         run: |
           python3 build-offline.py
