@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
+import { islandSound } from '../src/audio.js';
 import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
@@ -493,6 +494,32 @@ assert.deepEqual(sanitizeSettings({ volume: -0.5, textSpeed: 'turbo', fontSize: 
 assert.deepEqual(sanitizeSettings({ volume: 2.5, textSpeed: 'slow', fontSize: 'small' }), { volume: 1, textSpeed: 'slow', fontSize: 'small' });
 assert.deepEqual(sanitizeSettings({ volume: Number.NaN, textSpeed: 123, fontSize: null }), DEFAULT_SETTINGS);
 assert.deepEqual(sanitizeSettings({ volume: 0.3333 }), { volume: 0.33, textSpeed: 'medium', fontSize: 'medium' });
+assert.deepEqual(sanitizeSettings({ volume: Infinity, textSpeed: '__proto__', fontSize: 'toString' }), DEFAULT_SETTINGS);
+
+const corruptSettingsLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', day: 4, settings: 'corrupt' })
+}));
+assert.deepEqual(corruptSettingsLoaded.settings, DEFAULT_SETTINGS);
+
+const protoSettingsLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    room: 'island',
+    day: 4,
+    settings: { volume: -2, textSpeed: 'constructor', fontSize: 'valueOf' }
+  })
+}));
+assert.deepEqual(protoSettingsLoaded.settings, { volume: 0, textSpeed: 'medium', fontSize: 'medium' });
+
+// Audio master volume clamping (mute to max + invalid fallback)
+const soundCtrl = islandSound();
+assert.equal(soundCtrl.getVolume(), 0.8);
+assert.equal(soundCtrl.setVolume(0), 0);
+assert.equal(soundCtrl.getVolume(), 0);
+assert.equal(soundCtrl.setVolume(1), 1);
+assert.equal(soundCtrl.setVolume(-0.3), 0);
+assert.equal(soundCtrl.setVolume(2.5), 1);
+assert.equal(soundCtrl.setVolume(Number.NaN), 0.8);
 
 // 9b. Hidden exploration spots: discovery trigger, no-repeat guard, save round-trip & legacy save compatibility
 assert.deepEqual(defaults.hiddenSpots, []);
