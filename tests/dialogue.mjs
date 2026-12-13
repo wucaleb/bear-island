@@ -57,7 +57,12 @@ import {
   getWeatherMoodDialogues,
   isSunnyNightOutdoors,
   pickStargazeLine,
-  getStargazeDialogues
+  getStargazeDialogues,
+  DAILY_WISH_CONGRATS,
+  pickDailyWishCongrats,
+  completeDailyWishGoal,
+  recordDailyWishCompletion,
+  getDailyWishJournalSummary
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -1393,4 +1398,77 @@ assert.doesNotThrow(() => {
   assert.equal(pickStargazeLine('bear-01', st, { room: '__proto__' }), null);
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, and stargaze dialogue tests passed!');
+// Daily wish completion feedback, resident rotation & non-punishing cumulative history
+for (const bear of residents) {
+  const entry = DAILY_WISH_CONGRATS[bear.id];
+  assert.ok(entry && entry.name === bear.name, `Missing daily wish congrats for ${bear.id}`);
+  assert.ok(Array.isArray(entry.lines) && entry.lines.length >= 2);
+  assert.ok(entry.lines.every(l => typeof l === 'string' && l.trim().length > 0));
+}
+
+const wishCongratsSpeakers = new Set();
+const wishCongratsLines = new Set();
+for (let d = 1; d <= 12; d++) {
+  const c = pickDailyWishCongrats({ ...freshSave(), player: 'bear-01', day: d, dailyWishRecord: { totalCompleted: d - 1, completedDays: [], lastCongrats: null } });
+  assert.notEqual(c.bearId, 'bear-01', 'Player bear should not congratulate itself');
+  assert.ok(c.line.trim().length > 0);
+  wishCongratsSpeakers.add(c.bearId);
+  wishCongratsLines.add(c.line);
+}
+assert.ok(wishCongratsSpeakers.size >= 4, 'Daily wish congrats must rotate across resident bears');
+assert.ok(wishCongratsLines.size >= 6, 'Daily wish congrats must rotate across personality lines');
+assert.doesNotThrow(() => {
+  const fb = pickDailyWishCongrats({ player: '__proto__', day: -3 });
+  assert.ok(fb && fb.bearId && fb.line.trim().length > 0);
+});
+
+const wishState = { ...freshSave(), player: 'bear-02', day: 1 };
+const day1Goals = dailyGoalsForDay(1, wishState);
+assert.equal(day1Goals.length, 3);
+const step1 = completeDailyWishGoal(wishState, day1Goals[0].id);
+assert.equal(step1.completedGoal?.id, day1Goals[0].id);
+assert.equal(step1.allCompleted, false);
+assert.equal(step1.newlyCompletedDay, false);
+assert.equal(step1.record.totalCompleted, 0);
+
+const step2 = completeDailyWishGoal(wishState, day1Goals[1].id);
+assert.equal(step2.allCompleted, false);
+assert.equal(wishState.badges, 0);
+
+const step3 = completeDailyWishGoal(wishState, day1Goals[2].id);
+assert.equal(step3.allCompleted, true);
+assert.equal(step3.newlyCompletedDay, true);
+assert.equal(step3.badgeAwarded, true);
+assert.ok(step3.congrats && step3.congrats.bearId !== 'bear-02');
+assert.equal(wishState.badges, 1);
+assert.equal(wishState.dailyWishRecord.totalCompleted, 1);
+assert.deepEqual(wishState.dailyWishRecord.completedDays, [1]);
+
+// Same-day duplicate completion must not double-count or award duplicate badge
+const dupStep = completeDailyWishGoal(wishState, day1Goals[2].id);
+assert.equal(dupStep.completedGoal, null);
+assert.equal(dupStep.newlyCompletedDay, false);
+assert.equal(dupStep.badgeAwarded, false);
+const dupDirect = recordDailyWishCompletion(wishState, { day: 1 });
+assert.equal(dupDirect.recorded, false);
+assert.equal(wishState.dailyWishRecord.totalCompleted, 1);
+assert.deepEqual(wishState.dailyWishRecord.completedDays, [1]);
+assert.equal(wishState.badges, 1);
+
+// Skipping day 2 (interruption) and completing day 3 preserves cumulative count without resetting
+wishState.day = 3;
+wishState.dailyGoals = { day: 3, done: [], bonusClaimed: false };
+const day3Goals = dailyGoalsForDay(3, wishState);
+for (const g of day3Goals) {
+  completeDailyWishGoal(wishState, g.id);
+}
+assert.equal(wishState.dailyWishRecord.totalCompleted, 2);
+assert.deepEqual(wishState.dailyWishRecord.completedDays, [1, 3]);
+assert.equal(wishState.badges, 2);
+const journalSummary = getDailyWishJournalSummary(wishState);
+assert.equal(journalSummary.totalCompleted, 2);
+assert.deepEqual(journalSummary.completedDays, [1, 3]);
+assert.equal(journalSummary.completedToday, true);
+assert.equal(journalSummary.lastCongrats?.day, 3);
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, and daily wish feedback tests passed!');

@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -165,6 +165,7 @@ export const freshSave = () => ({
   trackRuns: [], marathonRuns: [], marathonCount: 0,
   bestBeachScore: 0, fishCaught: [], fishCatalogReward: null, badges: 0,
   dailyGoals: { day: 1, done: [], bonusClaimed: false },
+  dailyWishRecord: { totalCompleted: 0, completedDays: [], lastCongrats: null },
   bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], keepsakes: [],
   lettersRead: [], trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
@@ -218,6 +219,14 @@ export function readSave(storage = globalThis.localStorage) {
       if (cg) sanitizedGoals.collectionGoal = cg;
       else if (raw.dailyGoals.collectionGoal === null) sanitizedGoals.collectionGoal = null;
       state.dailyGoals = sanitizedGoals;
+    }
+    if (raw.dailyWishRecord !== undefined) {
+      state.dailyWishRecord = sanitizeDailyWishRecord(raw.dailyWishRecord, state.day);
+    } else if (state.dailyGoals.bonusClaimed && state.dailyGoals.done.length >= 3) {
+      state.dailyWishRecord = sanitizeDailyWishRecord(
+        { totalCompleted: 1, completedDays: [state.dailyGoals.day] },
+        state.dailyGoals.day
+      );
     }
     if (Array.isArray(raw.fishCaught)) state.fishCaught = [...new Set(raw.fishCaught.filter(x => typeof x === 'string'))];
     if (isFishCatalogComplete(state.fishCaught)) {

@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -116,11 +116,12 @@ export function bindInterface(state, bears, places, actions) {
     fieldTools.hidden = !open;
     menuToggle.setAttribute('aria-expanded',String(open));
   };
-  const notify = message => {
+  const notify = (message, durationMs = 2600) => {
     clearTimeout(timer);
     toast.textContent = message;
     toast.hidden = false;
-    timer = setTimeout(() => { toast.hidden = true; },2600);
+    const ms = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 2600;
+    timer = setTimeout(() => { toast.hidden = true; }, ms);
   };
   const renderPage = () => {
     finishTyping();
@@ -233,6 +234,33 @@ export function bindInterface(state, bears, places, actions) {
         li.textContent = (g.done ? '✓ ' : '○ ') + g.icon + ' ' + g.label;
         return li;
       }));
+    }
+    const wishRecordEl = by('daily-wish-record');
+    if (wishRecordEl) {
+      const summary = getDailyWishJournalSummary(state);
+      const countLine = document.createElement('p');
+      countLine.textContent = summary.totalCompleted > 0
+        ? '✿ 心願紀錄：累計完成 ' + summary.totalCompleted + ' 次（中斷不歸零）'
+        : '🌿 心願紀錄：累計完成 0 次（依自己的步調慢慢完成即可，中斷不歸零）';
+      const nodes = [countLine];
+      if (summary.completedDays.length > 0) {
+        const daysLine = document.createElement('p');
+        const shownDays = summary.completedDays.length <= 8
+          ? summary.completedDays
+          : summary.completedDays.slice(-6);
+        const dayText = shownDays.map(d => '第 ' + d + ' 天').join('、');
+        daysLine.textContent = summary.completedDays.length <= 8
+          ? '完成日期：' + dayText
+          : '最近完成日期：' + dayText + '（共 ' + summary.totalCompleted + ' 次）';
+        nodes.push(daysLine);
+      }
+      if (summary.lastCongrats) {
+        const quote = document.createElement('p');
+        quote.className = 'daily-wish-quote';
+        quote.textContent = '💬 第 ' + summary.lastCongrats.day + ' 天 · ' + summary.lastCongrats.speakerName + '：「' + summary.lastCongrats.line + '」';
+        nodes.push(quote);
+      }
+      wishRecordEl.replaceChildren(...nodes);
     }
     const evNoteEl = by('daily-event-note');
     if (evNoteEl) {

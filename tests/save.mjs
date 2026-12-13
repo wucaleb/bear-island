@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -595,4 +595,88 @@ assert.ok(corruptRewardLoaded.fishCatalogReward);
 assert.equal(corruptRewardLoaded.fishCatalogReward.completedDay, 5);
 assert.ok(corruptRewardLoaded.fishCatalogReward.line.trim().length > 0);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, and hidden spot tests passed.');
+// 11. Daily wish completion record: defaults, round-trip, legacy save migration, duplicate & gap safety
+assert.deepEqual(defaults.dailyWishRecord, { totalCompleted: 0, completedDays: [], lastCongrats: null });
+
+// Legacy save without dailyWishRecord and incomplete day loads cleanly with 0 count
+const legacyNoWishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 4,
+    player: 'bear-01',
+    dailyGoals: { day: 4, done: ['fish'], bonusClaimed: false }
+  })
+}));
+assert.deepEqual(legacyNoWishLoaded.dailyWishRecord, { totalCompleted: 0, completedDays: [], lastCongrats: null });
+
+// Legacy save without dailyWishRecord that already finished all 3 wishes backfills without duplicate counting
+const legacyDoneWishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 6,
+    player: 'bear-03',
+    dailyGoals: { day: 6, done: ['fish', 'bake', 'gift'], bonusClaimed: true }
+  })
+}));
+assert.equal(legacyDoneWishLoaded.dailyWishRecord.totalCompleted, 1);
+assert.deepEqual(legacyDoneWishLoaded.dailyWishRecord.completedDays, [6]);
+assert.equal(recordDailyWishCompletion(legacyDoneWishLoaded, { day: 6 }).recorded, false);
+assert.equal(legacyDoneWishLoaded.dailyWishRecord.totalCompleted, 1);
+
+// Round-trip save after completing day 1 & day 3 (skipping day 2) keeps cumulative count
+const wishSaveState = { ...freshSave(), player: 'bear-01', day: 1 };
+for (const g of dailyGoalsForDay(1, wishSaveState)) completeDailyWishGoal(wishSaveState, g.id);
+wishSaveState.day = 3;
+wishSaveState.dailyGoals = { day: 3, done: [], bonusClaimed: false };
+for (const g of dailyGoalsForDay(3, wishSaveState)) completeDailyWishGoal(wishSaveState, g.id);
+const wishStore = memStore();
+assert.equal(writeSave(wishSaveState, wishStore), true);
+const wishReloaded = readSave(wishStore);
+assert.deepEqual(wishReloaded.dailyWishRecord, wishSaveState.dailyWishRecord);
+assert.equal(wishReloaded.dailyWishRecord.totalCompleted, 2);
+assert.deepEqual(wishReloaded.dailyWishRecord.completedDays, [1, 3]);
+
+// Corrupt / tampered / large dailyWishRecord sanitizes cleanly without prototype pollution or unbounded array
+const corruptWishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 10,
+    dailyWishRecord: {
+      totalCompleted: -5,
+      completedDays: [5, -1, 5, 'bad', 2, 0, null],
+      lastCongrats: { speakerId: '__proto__', line: '  ', day: -2 }
+    }
+  })
+}));
+assert.equal(({}).polluted, undefined);
+assert.equal(corruptWishLoaded.dailyWishRecord.totalCompleted, 2);
+assert.deepEqual(corruptWishLoaded.dailyWishRecord.completedDays, [2, 5]);
+assert.equal(corruptWishLoaded.dailyWishRecord.lastCongrats, null);
+
+const zeroTamperedWishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 3,
+    dailyWishRecord: {
+      totalCompleted: 0,
+      completedDays: [],
+      lastCongrats: { speakerId: 'bear-01', speakerName: '小濤', line: 'fake', day: 3 }
+    }
+  })
+}));
+assert.equal(zeroTamperedWishLoaded.dailyWishRecord.lastCongrats, null);
+
+const manyDaysWishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 100,
+    dailyWishRecord: {
+      totalCompleted: 85,
+      completedDays: Array.from({ length: 85 }, (_, i) => i + 1)
+    }
+  })
+}));
+assert.equal(manyDaysWishLoaded.dailyWishRecord.totalCompleted, 85);
+assert.equal(manyDaysWishLoaded.dailyWishRecord.completedDays.length, MAX_WISH_HISTORY_DAYS);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, and daily wish record tests passed.');

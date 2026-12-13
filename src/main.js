@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -2080,12 +2080,13 @@ async function start() {
       sound.play(win ? 'finish' : 'collect');
       this.spawnFloatingGlyph(441, 180, win ? '🏆' : '🏁', '#e6a84c', '#fffaf0', 28, 2.2);
       this.save();
-      this.completeDailyGoal('track');
+      const wishOutcome = this.completeDailyGoal('track');
       const lines = [
         (win ? '你比 ' + rival.name + ' 先衝過紅土終點線！' : rival.name + ' 只差一步先一步觸線了！') + '（完賽成績：' + finalTime.toFixed(1) + ' 秒）',
         isRecord ? '🏆 刷新操場雙圈最佳紀錄！' : '目前操場雙圈最佳紀錄：' + state.bestTrackRun.toFixed(1) + ' 秒',
         parkBadgeLine,
-        rewardLine
+        rewardLine,
+        ...this.formatWishOutcomeLines(wishOutcome)
       ].filter(Boolean);
       this.ui.show(
         '🏁 操場運動會 · 雙圈衝線',
@@ -2302,11 +2303,13 @@ async function start() {
       sound.play(isNew ? 'finish' : 'collect');
       this.spawnFloatingGlyph(435, 540, catchOutcome.newlyCompleted ? '🏆' : caught.icon, '#243a33', '#fffaf0', 26, 2.0);
       this.save();
-      this.completeDailyGoal('fish');
+      const fishWishRes = this.completeDailyGoal('fish');
       const fishGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-fish');
+      let colFishWishRes = null;
       if (fishGoal && (isNew || caught.id === fishGoal.targetId)) {
-        this.completeDailyGoal('collect-fish');
+        colFishWishRes = this.completeDailyGoal('collect-fish');
       }
+      const wishOutcome = colFishWishRes?.newlyCompletedDay ? colFishWishRes : fishWishRes;
       if (catchOutcome.newlyCompleted) {
         this.ui.notify('🏆 港口釣魚圖鑑全收集達成！已寫入手札紀念頁 ✨');
       }
@@ -2337,6 +2340,7 @@ async function start() {
           caught.text,
           reactionLine,
           ...completionPages,
+          ...this.formatWishOutcomeLines(wishOutcome),
           !catchOutcome.newlyCompleted
             ? '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。'
             : '',
@@ -2411,8 +2415,8 @@ async function start() {
         sound.play('finish');
         this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 28, '🥐✨', '#c9782b', '#fffaf0', 24, 1.8);
         this.save();
-        this.completeDailyGoal('bake');
-        this.ui.show('🥐✨ 完美金黃出爐！', '特濃蜂蜜可頌', [special?.text ?? '', bagMsg], '再烤一爐', () => this.startOvenGame());
+        const wishOutcome = this.completeDailyGoal('bake');
+        this.ui.show('🥐✨ 完美金黃出爐！', '特濃蜂蜜可頌', [special?.text ?? '', bagMsg, ...this.formatWishOutcomeLines(wishOutcome)].filter(Boolean), '再烤一爐', () => this.startOvenGame());
       } else if (pos >= 40 && pos <= 92) {
         this.closeOvenGame();
         state.bag = state.bag ?? [];
@@ -2425,8 +2429,8 @@ async function start() {
         sound.play('oven');
         this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 28, '🥐', '#b47238', '#fffaf0', 22, 1.5);
         this.save();
-        this.completeDailyGoal('bake');
-        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '停在金色發亮區間還能烤出雙倍好感的「特濃蜂蜜可頌」喔！'], '再烤一爐', () => this.startOvenGame());
+        const wishOutcome = this.completeDailyGoal('bake');
+        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '停在金色發亮區間還能烤出雙倍好感的「特濃蜂蜜可頌」喔！', ...this.formatWishOutcomeLines(wishOutcome)], '再烤一爐', () => this.startOvenGame());
       } else {
         sound.play('page');
         this.ui.notify('火候還差一點點（停在金色區間按 Space），再試一次吧！');
@@ -2490,14 +2494,15 @@ async function start() {
       }
       sound.play(score >= 5 ? 'finish' : 'collect');
       this.save();
-      if (score >= 3) this.completeDailyGoal('beach');
+      const wishOutcome = score >= 3 ? this.completeDailyGoal('beach') : null;
       this.ui.show(
         '🐚 貝殼沙灘 · 退潮尋寶結算',
         isRecord ? '🏆 刷新沙灘尋寶紀錄！' : '✿ 尋寶時間到！',
         [
           '這次在 25 秒內一共撿到了 ' + score + ' 顆潮汐貝殼！',
           isRecord ? '新紀錄已寫進手札！' : '目前最高紀錄：' + state.bestBeachScore + ' 顆',
-          bonusLine
+          bonusLine,
+          ...this.formatWishOutcomeLines(wishOutcome)
         ].filter(Boolean),
         '再玩一次',
         () => this.startBeachHunt()
@@ -2581,37 +2586,40 @@ async function start() {
     }
 
     ensureDailyGoals(day = state.day ?? 1) {
-      if (!state.dailyGoals || state.dailyGoals.day !== day) {
-        state.dailyGoals = {
-          day,
-          done: [],
-          bonusClaimed: false,
-          collectionGoal: pickDailyCollectionGoal(day, state) ?? null
-        };
-      } else if (!Object.hasOwn(state.dailyGoals, 'collectionGoal') && !state.dailyGoals.bonusClaimed && !(state.dailyGoals.done?.length)) {
-        state.dailyGoals.collectionGoal = pickDailyCollectionGoal(day, state) ?? null;
-      }
-      return state.dailyGoals;
+      return ensureDailyGoalsState(state, day);
+    }
+
+    formatWishOutcomeLines(wishOutcome) {
+      if (!wishOutcome?.newlyCompletedDay || !wishOutcome?.congrats) return [];
+      const total = wishOutcome.record?.totalCompleted ?? 1;
+      return [
+        '✿ 今日島嶼心願全部完成！（累計完成 ' + total + ' 次，已記進手札）',
+        wishOutcome.congrats.speakerName + ' 祝賀你：「' + wishOutcome.congrats.line + '」'
+      ];
     }
 
     completeDailyGoal(goalId) {
       const day = state.day ?? 1;
-      this.ensureDailyGoals(day);
-      const todays = dailyGoalsForDay(day, state);
-      const match = todays.find(g => g.id === goalId);
-      if (!match || state.dailyGoals.done.includes(goalId)) return;
-      state.dailyGoals.done.push(goalId);
-      if (state.dailyGoals.done.length >= todays.length && !state.dailyGoals.bonusClaimed) {
-        state.dailyGoals.bonusClaimed = true;
-        state.badges = (state.badges ?? 0) + 1;
-        state.bag = state.bag ?? [];
-        if (state.bag.length < 6) state.bag.push('honey-croissant');
+      const outcome = completeDailyWishGoal(state, goalId, { day, minutes: state.minutes });
+      if (!outcome.completedGoal) return outcome;
+      if (outcome.allCompleted) {
         sound.play('finish');
-        this.ui.notify('✿ 完成今日全部 3 項島嶼心願！獲得暖心徽章 🏅（目前 ' + state.badges + ' 枚）');
+        if (this.position) {
+          this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '✿', '#d97a4a', '#fffaf0', 24, 1.8);
+        }
+        const total = outcome.record?.totalCompleted ?? 1;
+        const congratsLine = outcome.congrats
+          ? ' · ' + outcome.congrats.speakerName + '：「' + outcome.congrats.line + '」'
+          : '';
+        this.ui.notify(
+          '✿ 完成今日全部 3 項島嶼心願！獲得暖心徽章 🏅（累計 ' + total + ' 次）' + congratsLine,
+          5400
+        );
       } else {
-        this.ui.notify('✓ 今日心願達成：' + match.icon + ' ' + match.label);
+        this.ui.notify('✓ 今日心願達成：' + outcome.completedGoal.icon + ' ' + outcome.completedGoal.label);
       }
       this.save();
+      return outcome;
     }
 
     renderCottageDecor(roomId) {
@@ -2773,12 +2781,14 @@ async function start() {
         this.drawRoomPins();
         this.save();
         const colGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-treasure');
+        let wishOutcome = null;
         if (colGoal && (isNew || t.id === colGoal.targetId || t.room === colGoal.targetRoom)) {
-          this.completeDailyGoal('collect-treasure');
+          wishOutcome = this.completeDailyGoal('collect-treasure');
         }
         this.ui.show(isNew ? '✨ 新收藏登錄手札' : '島嶼小發現',t.icon + ' ' + t.name,[
           t.text,
-          '目前已收藏 ' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。'
+          '目前已收藏 ' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。',
+          ...this.formatWishOutcomeLines(wishOutcome)
         ]);
       } else if (item.kind === 'daily-event') {
         const ev = item.event;
@@ -3389,8 +3399,11 @@ async function start() {
         this.spawnFloatingGlyph(sprite.x + (i - 1.5) * 10, sprite.y - 26 - i * 4, i % 2 ? '✿' : '♥', '#e36f7d', '#fff9ec', 20);
       }
       this.save();
-      this.completeDailyGoal('gift');
-      const lines = giftReaction(data, treat, isWish, next, unlocked);
+      const wishOutcome = this.completeDailyGoal('gift');
+      const lines = [
+        ...giftReaction(data, treat, isWish, next, unlocked),
+        ...this.formatWishOutcomeLines(wishOutcome)
+      ];
       this.ui.show('♥ 友誼升溫', data.name, lines, null, null, () => {
         if (this.talkingResident === resident) this.talkingResident = null;
       });
