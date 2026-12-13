@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -2999,9 +2999,7 @@ async function start() {
           return;
         }
         if (this.current.id === 'lighthouse' && item.name === '燈塔透鏡') {
-          if (!state.tomorrowWeather || !weatherNames[state.tomorrowWeather]) {
-            state.tomorrowWeather = predictWeatherForDay(state.day ?? 1);
-          }
+          state.tomorrowWeather = resolveTomorrowWeather(state);
           this.ui.show(
             this.current.area ?? '東北海角',
             '燈塔透鏡 · 海象觀測',
@@ -3715,14 +3713,22 @@ async function start() {
 
     showSleepPrompt() {
       if (!this.sleep) return;
+      const forecast = getTomorrowWeatherForecast(state);
+      state.tomorrowWeather = forecast.weather;
+      const rolePrefix = forecast.role === 'mayor' ? '👑 ' : '📋 ';
       this.ui.show(
         this.current.area ?? '島嶼生活',
-        this.sleep.item.name + ' · 安穩入睡中',
-        '溫暖的被窩讓人安心。想多躺一會兒或按 P 拍明信片留念都沒關係，準備好迎接明天時再按空白鍵喔。',
+        this.sleep.item.name + ' · 睡前結算與明日預報',
+        '溫暖的被窩讓人安心，準備好迎接明天時再按空白鍵睡到清晨（也可按 P 拍明信片留念）。'
+          + rolePrefix + forecast.roleLabel + '「' + forecast.speakerName + '」提醒：「' + forecast.line + '」',
         '睡到清晨（隔天）',
         () => this.finishSleepToDawn(),
         null,
-        { label: '先起床', handler: () => this.wakeUpNow() }
+        {
+          label: '先起床',
+          handler: () => this.wakeUpNow(),
+          badge: forecast.weatherIcon + ' 明日預報：' + forecast.weatherLabel
+        }
       );
     }
 
@@ -3763,8 +3769,10 @@ async function start() {
       this.player.setAlpha(1);
       this.shadow.setAlpha(1);
       this.facing = 'down';
+      const prevDay = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+      const nextWeather = resolveTomorrowWeather(state);
       state.minutes = 390;
-      state.day = (state.day ?? 1) + 1;
+      state.day = prevDay + 1;
       state.foundToday = [];
       state.shopClaimedToday = [];
       state.giftedToday = [];
@@ -3773,11 +3781,9 @@ async function start() {
       state.dailyGoals = { day: state.day, done: [], bonusClaimed: false };
       this.ensureDailyGoals(state.day);
       this.syncResidentVisibility();
-      if (state.tomorrowWeather && weatherNames[state.tomorrowWeather]) {
-        state.weather = state.tomorrowWeather;
-        const wBtn = document.querySelector('#weather');
-        if (wBtn) wBtn.textContent = weatherNames[state.weather];
-      }
+      state.weather = nextWeather;
+      const wBtn = document.querySelector('#weather');
+      if (wBtn) wBtn.textContent = weatherNames[state.weather];
       state.tomorrowWeather = predictWeatherForDay(state.day);
       recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
       if (faded) this.cameras.main.fadeIn(620,29,37,61);

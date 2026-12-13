@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -248,12 +248,14 @@ export function readSave(storage = globalThis.localStorage) {
     if ([0, 0.45, 1].includes(raw.timeScale)) state.timeScale = raw.timeScale;
     for (const k of ['sound','guide','fireplaceWarm','trackWinToday']) if (typeof raw[k] === 'boolean') state[k] = raw[k];
     if (climates.includes(raw.weather)) state.weather = raw.weather;
-    if (climates.includes(raw.tomorrowWeather)) state.tomorrowWeather = raw.tomorrowWeather;
+    const hasValidTomorrow = climates.includes(raw.tomorrowWeather);
+    if (hasValidTomorrow) state.tomorrowWeather = raw.tomorrowWeather;
     if (musicModes.includes(raw.music)) state.music = raw.music;
     if (Array.isArray(raw.discovered)) state.discovered = [...new Set(raw.discovered.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.hiddenSpots)) state.hiddenSpots = [...new Set(raw.hiddenSpots.filter(x => typeof x === 'string' && x))];
     if (Array.isArray(raw.outdoor) && raw.outdoor.length === 2 && raw.outdoor.every(Number.isFinite)) state.outdoor = raw.outdoor;
     if (Number.isInteger(raw.day) && raw.day >= 1) state.day = raw.day;
+    if (!hasValidTomorrow) state.tomorrowWeather = predictWeatherForDay(state.day);
     if (Array.isArray(raw.treasures)) state.treasures = [...new Set(raw.treasures.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.foundToday)) state.foundToday = [...new Set(raw.foundToday.filter(x => typeof x === 'string'))];
     if (Number.isFinite(raw.bestRun) && raw.bestRun > 0) state.bestRun = raw.bestRun;

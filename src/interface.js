@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -279,6 +279,26 @@ export function bindInterface(state, bears, places, actions) {
       evNoteEl.textContent = ev.resolved
         ? '✓ 今日島嶼日常小插曲「' + ev.title + '」已完成（可隨時自由探索其他角落）'
         : '✨ 今日可選小插曲 · ' + ev.title + '：' + ev.hint;
+    }
+    const weatherBox = by('tomorrow-weather-box');
+    if (weatherBox) {
+      const forecast = getTomorrowWeatherForecast(state);
+      const head = document.createElement('div');
+      head.className = 'weather-forecast-head';
+      const title = document.createElement('strong');
+      title.textContent = '🌤️ 明日天氣預報（第 ' + forecast.forecastDay + ' 天）';
+      const pill = document.createElement('span');
+      pill.className = 'weather-forecast-pill';
+      pill.dataset.weather = forecast.weather;
+      pill.textContent = forecast.weatherIcon + ' ' + forecast.weatherLabel;
+      head.append(title, pill);
+
+      const quote = document.createElement('p');
+      quote.className = 'weather-forecast-quote';
+      const roleIcon = forecast.role === 'mayor' ? '👑 ' : '📋 ';
+      quote.textContent = roleIcon + forecast.roleLabel + '「' + forecast.speakerName + '」：「' + forecast.line + '」';
+
+      weatherBox.replaceChildren(head, quote);
     }
     by('discovery-count').textContent = '已發現 ' + places.filter(p => state.discovered.includes(p.id)).length + '／' + places.length;
     const list = by('discoveries');

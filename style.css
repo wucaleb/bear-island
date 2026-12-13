@@ -816,6 +816,13 @@ body[data-overlay=true] #touch-stick{
 .daily-wish-record p{margin:0;font-size:.77rem;}
 .daily-wish-quote{padding:5px 8px;border-radius:8px;background:#fffaf0b8;border-left:3px solid #6c8d71;color:#344c3f;font-size:.76rem;line-height:1.44;}
 .daily-event-note{margin:8px 0 0;padding-top:7px;border-top:1px dashed rgba(130,104,70,.22);font-size:.79rem;color:#54654d;line-height:1.4;}
+.weather-forecast-box{margin:0 0 10px;padding:9px 11px;border-radius:12px;background:#eef3ec;border:1px solid #c6d4c2;display:grid;gap:6px;}
+.weather-forecast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:#2f4b3e;}
+.weather-forecast-pill{font-size:.75rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#385c4e;color:#fff4dc;white-space:nowrap;}
+.weather-forecast-pill[data-weather=sunny]{background:#b87634;color:#fff9ec;}
+.weather-forecast-pill[data-weather=cloudy]{background:#5e6f73;color:#f7f9f7;}
+.weather-forecast-pill[data-weather=rain]{background:#45687a;color:#f2f9fc;}
+#notebook .weather-forecast-quote{margin:0;padding:6px 8px;border-radius:8px;background:#fffaf0cc;border-left:3px solid #6c8d71;font-size:.77rem;color:#344c3f;line-height:1.48;}
 .mailbox-list{list-style:none;margin:6px 0 12px;padding:0;display:grid;gap:6px;}
 .mailbox-card{border-radius:10px;background:#fffaf0;border:1px solid #d9c59d;overflow:hidden;}
 .mailbox-card[data-unread=true]{background:#fdf5df;border-color:#c89c54;}
