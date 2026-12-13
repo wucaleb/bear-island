@@ -68,6 +68,7 @@ const custom = {
   shopClaimedToday: ['bakery'],
   friendship: { 'bear-01': 4.8, 'bear-02': 2 },
   giftedToday: ['bear-01'],
+  morningDreamTalked: { day: 7, bears: ['bear-01', 'bear-03', 'bear-01', 'unknown-bear'] },
   keepsakes: ['keep-01'],
   lettersRead: ['letter-1'],
   trackWinToday: true,
@@ -118,6 +119,7 @@ assert.deepEqual(reloaded.friendship, { 'bear-01': 4, 'bear-02': 2 });
 assert.equal(reloaded.ongoingElectionDay, 2);
 assert.equal(reloaded.marathonCount, 6);
 assert.equal(reloaded.bestRun, 21.4);
+assert.deepEqual(reloaded.morningDreamTalked, { day: 7, bears: ['bear-01', 'bear-03'] });
 assert.equal(reloaded.election.mayorId, 'bear-01');
 assert.equal(reloaded.electionHistory.length, 1);
 

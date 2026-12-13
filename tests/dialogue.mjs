@@ -58,6 +58,10 @@ import {
   isSunnyNightOutdoors,
   pickStargazeLine,
   getStargazeDialogues,
+  isMorningPeriod,
+  pickMorningDreamLine,
+  markMorningDreamTalked,
+  getMorningDreamDialogues,
   DAILY_WISH_CONGRATS,
   pickDailyWishCongrats,
   completeDailyWishGoal,
@@ -71,6 +75,7 @@ const interactions = JSON.parse(fs.readFileSync(new URL('../assets/characters/in
 const locationDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/location-dialogues.json', import.meta.url), 'utf8'));
 const weatherMoods = JSON.parse(fs.readFileSync(new URL('../assets/characters/weather-moods.json', import.meta.url), 'utf8'));
 const stargazeDialogues = JSON.parse(fs.readFileSync(new URL('../assets/characters/stargaze-dialogues.json', import.meta.url), 'utf8'));
+const morningDreams = JSON.parse(fs.readFileSync(new URL('../assets/characters/morning-dreams.json', import.meta.url), 'utf8'));
 const roomIds = JSON.parse(fs.readFileSync(new URL('../assets/interiors/rooms.json', import.meta.url), 'utf8'));
 const weathers = ['sunny', 'cloudy', 'rain'];
 
@@ -1471,4 +1476,119 @@ assert.deepEqual(journalSummary.completedDays, [1, 3]);
 assert.equal(journalSummary.completedToday, true);
 assert.equal(journalSummary.lastCongrats?.day, 3);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, and daily wish feedback tests passed!');
+// 13. Morning wake-up dream dialogues (data-driven, morning-only, first-talk tracking, [0] priority intact, fallback safety)
+assert.ok(getMorningDreamDialogues()?.bears, 'morning-dreams.json should be loaded via getMorningDreamDialogues');
+
+const dreamStyleChecks = {
+  'bear-01': /……|原來|呢/,
+  'bear-02': /慢慢|不趕時間|從容/,
+  'bear-03': /粉橘|淡金|水彩|微光|光芒|閃閃發亮|白袍|名校/,
+  'bear-04': /……/,
+  'bear-05': /哇|超級|我也可以/
+};
+
+for (const min of [330, 390, 495, 599]) {
+  assert.equal(isMorningPeriod({ minutes: min }), true, `minutes=${min} should be morning period`);
+}
+for (const min of [0, 120, 329, 600, 720, 1020, 1080, 1180, 1260, NaN, undefined]) {
+  assert.equal(isMorningPeriod({ minutes: min }), false, `minutes=${String(min)} must not be morning period`);
+}
+assert.equal(isMorningPeriod(null), false);
+
+for (const bear of residents) {
+  const entries = morningDreams.bears?.[bear.id];
+  assert.ok(Array.isArray(entries) && entries.length >= 2, `${bear.id} missing morning dream dialogue entries`);
+  assert.ok(entries.every(l => typeof l === 'string' && l.trim().length > 0), `${bear.id} morning dream lines must be non-empty`);
+  assert.ok(entries.some(l => dreamStyleChecks[bear.id].test(l)), `${bear.id} morning dream lines should match confirmed personality`);
+
+  // Morning period selects & rotates through all dream lines for first talk
+  const pickedSeen = new Set();
+  const dialogueSeen = new Set();
+  for (let day = 1; day <= 6; day++) {
+    for (const minutes of [390, 495, 570]) {
+      const st = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day, minutes };
+      const line = pickMorningDreamLine(bear.id, st);
+      assert.ok(entries.includes(line), `${bear.id} morning minutes=${minutes} should pick valid dream line`);
+      pickedSeen.add(line);
+
+      const dialogue = residentDialogue(bear, st, { room: 'island' });
+      assert.ok(dialogue.includes(line), `${bear.id} morning residentDialogue should include dream line`);
+      if (bear.id !== 'bear-02') {
+        assert.equal(dialogue[0], line, `${bear.id} non-mayor morning wake-up first line should be dream line`);
+      }
+      dialogueSeen.add(line);
+    }
+  }
+  assert.equal(pickedSeen.size, entries.length, `${bear.id} should rotate through all morning dream lines`);
+  assert.equal(dialogueSeen.size, entries.length, `${bear.id} morning dream lines should all be reachable via residentDialogue`);
+
+  // Non-morning periods never trigger dream lines
+  for (const [min, label] of [[600, 'day start'], [720, 'afternoon'], [1080, 'sunset'], [1260, 'night'], [120, 'late night']]) {
+    const nonMorningState = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: 2, minutes: min };
+    assert.equal(pickMorningDreamLine(bear.id, nonMorningState), null, `${bear.id} must not pick dream line at ${label} (${min})`);
+    const dialogue = residentDialogue(bear, nonMorningState, { room: 'island' });
+    assert.ok(!dialogue.some(l => entries.includes(l)), `${bear.id} residentDialogue must not include dream line at ${label} (${min})`);
+  }
+
+  // First-morning-talk tracking: first talk includes dream line, second talk same morning omits it, next morning resets
+  const talkState = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: 2, minutes: 390 };
+  const firstTalk = residentDialogue(bear, talkState, { room: 'island' });
+  assert.ok(firstTalk.some(l => entries.includes(l)), `${bear.id} first talk in morning should include dream line`);
+  assert.equal(markMorningDreamTalked(bear.id, talkState), true, `${bear.id} markMorningDreamTalked should mark first morning talk`);
+  assert.equal(markMorningDreamTalked(bear.id, talkState), false, `${bear.id} duplicate morning talk mark should return false`);
+  assert.equal(pickMorningDreamLine(bear.id, talkState), null, `${bear.id} second talk same morning must not repeat dream line`);
+  const secondTalk = residentDialogue(bear, talkState, { room: 'island' });
+  assert.ok(!secondTalk.some(l => entries.includes(l)), `${bear.id} second residentDialogue same morning must omit dream line`);
+
+  // Next day morning automatically resets dream eligibility
+  const nextDayState = { ...talkState, day: 3, minutes: 390 };
+  assert.ok(entries.includes(pickMorningDreamLine(bear.id, nextDayState)), `${bear.id} next day morning should be eligible for dream line again`);
+}
+
+// markMorningDreamTalked does not mark outside morning or with invalid inputs
+const noonState = { ...freshSave(), day: 2, minutes: 720 };
+assert.equal(markMorningDreamTalked('bear-01', noonState), false);
+assert.equal(markMorningDreamTalked('bear-99', { ...freshSave(), minutes: 495 }), false);
+assert.equal(markMorningDreamTalked('__proto__', { ...freshSave(), minutes: 495 }), false);
+
+// [0] priority remains intact for default mayor, elected mayor, and ongoing election during morning
+const morningMayorPang = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 1, minutes: 495 });
+assert.match(morningMayorPang[0], /第一屆小熊島市長胖胖/);
+assert.ok(morningMayorPang.includes(pickMorningDreamLine('bear-02', { ...freshSave(), day: 1, minutes: 495 })));
+
+const morningElectedState = { ...electedState, minutes: 495 };
+const morningElectedLines = residentDialogue(xiaotao, morningElectedState);
+assert.match(morningElectedLines[0], /第 2 屆小熊島長 小濤/);
+assert.ok(morningElectedLines.includes(pickMorningDreamLine('bear-01', morningElectedState)));
+
+const morningCampaignState = { ...campaignState, minutes: 495 };
+const morningCampaignLines = residentDialogue(xiaotao, morningCampaignState);
+assert.match(morningCampaignLines[0], /政見差異/);
+assert.ok(morningCampaignLines.includes(pickMorningDreamLine('bear-01', morningCampaignState)));
+
+// Missing or malformed morning-dreams data & corrupt morningDreamTalked fall back safely without throwing
+for (const brokenDreams of [
+  null,
+  {},
+  [],
+  { bears: null },
+  { bears: { 'bear-01': null } },
+  { bears: { 'bear-01': ['', '   ', null, 123] } }
+]) {
+  assert.doesNotThrow(() => {
+    const st = { ...freshSave(), player: 'bear-04', weather: 'sunny', day: 1, minutes: 495 };
+    assert.equal(pickMorningDreamLine('bear-01', st, { morningDreams: brokenDreams }), null);
+    const lines = residentDialogue(xiaotao, st, { room: 'island', morningDreams: brokenDreams });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  });
+}
+assert.doesNotThrow(() => {
+  const corruptTalkedState = { ...freshSave(), player: 'bear-04', day: 1, minutes: 495, morningDreamTalked: 'bad-data' };
+  assert.ok(morningDreams.bears['bear-01'].includes(pickMorningDreamLine('bear-01', corruptTalkedState)));
+  assert.equal(pickMorningDreamLine(null, corruptTalkedState), null);
+  assert.equal(pickMorningDreamLine('__proto__', corruptTalkedState), null);
+  assert.equal(pickMorningDreamLine('bear-99', corruptTalkedState), null);
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, and morning dream tests passed!');

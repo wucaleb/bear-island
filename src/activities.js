@@ -350,6 +350,70 @@ export function pickStargazeLine(residentOrId, state = {}, options = {}) {
   return choices[idx];
 }
 
+/**
+ * Return true only during morning waking hours (05:30-09:59).
+ */
+export function isMorningPeriod(state) {
+  if (!Number.isFinite(state?.minutes)) return false;
+  const norm = normalizeScheduleMinutes(state.minutes);
+  return norm >= 330 && norm < 600;
+}
+
+/**
+ * Pick a data-driven wake-up dream line for a bear on its first morning talk.
+ */
+export function pickMorningDreamLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  if (!isMorningPeriod(state)) return null;
+
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const talkedRecord = state?.morningDreamTalked;
+  const alreadyTalked = Boolean(
+    options?.ignoreTalked !== true
+    && talkedRecord
+    && typeof talkedRecord === 'object'
+    && !Array.isArray(talkedRecord)
+    && talkedRecord.day === day
+    && Array.isArray(talkedRecord.bears)
+    && talkedRecord.bears.includes(bearId)
+  );
+  if (alreadyTalked) return null;
+
+  const data = options && Object.hasOwn(options, 'morningDreams')
+    ? options.morningDreams
+    : getMorningDreamDialogues();
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+  const bearsMap = Object.hasOwn(data, 'bears') && data.bears && typeof data.bears === 'object' ? data.bears : null;
+  if (!bearsMap || !Object.hasOwn(bearsMap, bearId)) return null;
+
+  const choices = normalizeLineChoices(bearsMap[bearId]);
+  if (!choices.length) return null;
+
+  const norm = normalizeScheduleMinutes(state.minutes);
+  const idx = Math.abs(day + Math.floor(norm / 90)) % choices.length;
+  return choices[idx];
+}
+
+/**
+ * Record that a bear has already shared its morning wake-up dream today.
+ */
+export function markMorningDreamTalked(bearId, state) {
+  if (!state || typeof state !== 'object' || !VALID_BEAR_IDS.has(bearId)) return false;
+  if (!isMorningPeriod(state)) return false;
+  const day = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  if (!state.morningDreamTalked || typeof state.morningDreamTalked !== 'object' || Array.isArray(state.morningDreamTalked) || state.morningDreamTalked.day !== day) {
+    state.morningDreamTalked = { day, bears: [] };
+  }
+  if (!Array.isArray(state.morningDreamTalked.bears)) {
+    state.morningDreamTalked.bears = [];
+  }
+  if (state.morningDreamTalked.bears.includes(bearId)) return false;
+  state.morningDreamTalked.bears.push(bearId);
+  return true;
+}
+
 export function pickWeatherLine(bearId, state, period = 'day') {
   const weather = state?.weather;
   const entry = weather && Object.hasOwn(weatherLines, weather) ? weatherLines[weather]?.[bearId] : null;
@@ -601,6 +665,11 @@ export function residentDialogue(resident, state, options = {}) {
   } else if (ongoingDay >= 3) {
     lines.push('明天就要正式投票了，你決定好要把神聖的一票交給哪一位小熊候選人了嗎？');
   }
+  const morningDreamLine = pickMorningDreamLine(id, state, {
+    ...(options && Object.hasOwn(options, 'morningDreams') ? { morningDreams: options.morningDreams } : {}),
+    ...(options && Object.hasOwn(options, 'ignoreTalked') ? { ignoreTalked: options.ignoreTalked } : {})
+  });
+  if (morningDreamLine) lines.push(morningDreamLine);
   const policyFeedback = pickPolicyFeedbackLine(id, state, options?.campaign);
   if (policyFeedback) lines.push(policyFeedback);
   const todayEv = dailyEventForDay(state.day ?? 1, state);
@@ -1889,6 +1958,7 @@ let residentInteractionsCache;
 let residentLocationDialoguesCache;
 let weatherMoodDialoguesCache;
 let stargazeDialoguesCache;
+let morningDreamDialoguesCache;
 let walkChallengeDialoguesCache;
 let campaignDataCache;
 let hiddenSpotsCache;
@@ -1977,6 +2047,10 @@ export function setWeatherMoodDialogues(weatherMoods) {
 
 export function setStargazeDialogues(stargazeDialogues) {
   stargazeDialoguesCache = stargazeDialogues ?? null;
+}
+
+export function setMorningDreamDialogues(morningDreams) {
+  morningDreamDialoguesCache = morningDreams ?? null;
 }
 
 export function setWalkChallengeDialogues(dialogues) {
@@ -2107,6 +2181,12 @@ export function getStargazeDialogues() {
   if (stargazeDialoguesCache !== undefined) return stargazeDialoguesCache;
   stargazeDialoguesCache = readCharacterAssetJson('stargaze-dialogues.json');
   return stargazeDialoguesCache ?? null;
+}
+
+export function getMorningDreamDialogues() {
+  if (morningDreamDialoguesCache !== undefined) return morningDreamDialoguesCache;
+  morningDreamDialoguesCache = readCharacterAssetJson('morning-dreams.json');
+  return morningDreamDialoguesCache ?? null;
 }
 
 export function getWalkChallengeDialogues() {

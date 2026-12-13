@@ -166,7 +166,7 @@ export const freshSave = () => ({
   bestBeachScore: 0, fishCaught: [], fishCatalogReward: null, badges: 0,
   dailyGoals: { day: 1, done: [], bonusClaimed: false },
   dailyWishRecord: { totalCompleted: 0, completedDays: [], lastCongrats: null },
-  bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], keepsakes: [],
+  bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], morningDreamTalked: { day: 1, bears: [] }, keepsakes: [],
   lettersRead: [], trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
@@ -254,6 +254,17 @@ export function readSave(storage = globalThis.localStorage) {
       }
     }
     if (Array.isArray(raw.giftedToday)) state.giftedToday = [...new Set(raw.giftedToday.filter(x => typeof x === 'string'))];
+    if (raw.morningDreamTalked && typeof raw.morningDreamTalked === 'object' && !Array.isArray(raw.morningDreamTalked)) {
+      const talkedDay = Number.isInteger(raw.morningDreamTalked.day) && raw.morningDreamTalked.day >= 1
+        ? raw.morningDreamTalked.day
+        : state.day;
+      const bears = talkedDay === state.day && Array.isArray(raw.morningDreamTalked.bears)
+        ? [...new Set(raw.morningDreamTalked.bears.filter(id => validBearIds.includes(id)))]
+        : [];
+      state.morningDreamTalked = { day: state.day, bears };
+    } else {
+      state.morningDreamTalked = { day: state.day, bears: [] };
+    }
     if (Array.isArray(raw.keepsakes)) state.keepsakes = [...new Set(raw.keepsakes.filter(x => typeof x === 'string'))];
     if (Array.isArray(raw.lettersRead)) state.lettersRead = [...new Set(raw.lettersRead.filter(x => typeof x === 'string'))];
     if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;
