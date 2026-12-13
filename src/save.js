@@ -1,3 +1,5 @@
+import { isFishCatalogComplete, buildFishCatalogReward } from './activities.js?v=85';
+
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
 const climates = ['sunny', 'cloudy', 'rain'];
@@ -161,7 +163,7 @@ export const freshSave = () => ({
   sound: false, music: 'canon', guide: false, fireplaceWarm: true,
   outdoor: null, day: 1, treasures: [], foundToday: [], bestRun: null, bestTrackRun: null,
   trackRuns: [], marathonRuns: [], marathonCount: 0,
-  bestBeachScore: 0, fishCaught: [], badges: 0,
+  bestBeachScore: 0, fishCaught: [], fishCatalogReward: null, badges: 0,
   dailyGoals: { day: 1, done: [], bonusClaimed: false },
   bag: [], shopClaimedToday: [], friendship: {}, giftedToday: [], keepsakes: [],
   lettersRead: [], trackWinToday: false,
@@ -218,6 +220,23 @@ export function readSave(storage = globalThis.localStorage) {
       state.dailyGoals = sanitizedGoals;
     }
     if (Array.isArray(raw.fishCaught)) state.fishCaught = [...new Set(raw.fishCaught.filter(x => typeof x === 'string'))];
+    if (isFishCatalogComplete(state.fishCaught)) {
+      const rawReward = raw.fishCatalogReward && typeof raw.fishCatalogReward === 'object' && !Array.isArray(raw.fishCatalogReward)
+        ? raw.fishCatalogReward
+        : null;
+      state.fishCatalogReward = rawReward
+        ? buildFishCatalogReward(state, {
+            speakerId: rawReward.speakerId,
+            speakerName: rawReward.speakerName,
+            line: rawReward.line,
+            completedDay: rawReward.completedDay,
+            celebrated: true,
+            legacy: Boolean(rawReward.legacy)
+          })
+        : buildFishCatalogReward(state, { legacy: true, celebrated: true });
+    } else {
+      state.fishCatalogReward = null;
+    }
     if (Array.isArray(raw.bag)) state.bag = raw.bag.filter(x => typeof x === 'string').slice(0, 6);
     if (Array.isArray(raw.shopClaimedToday)) state.shopClaimedToday = raw.shopClaimedToday.filter(x => typeof x === 'string').slice(0, 12);
     if (raw.friendship && typeof raw.friendship === 'object' && !Array.isArray(raw.friendship)) {

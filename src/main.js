@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setWalkChallengeDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, pickDailyCollectionGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -2284,10 +2284,13 @@ async function start() {
       this.fishing = null;
       this.trackGraphics?.clear();
       this.ensureDailyGoals();
-      state.fishCaught = state.fishCaught ?? [];
-      const isNew = !state.fishCaught.includes(caught.id);
-      if (isNew) state.fishCaught.push(caught.id);
       this._fishingCount = (this._fishingCount ?? 0) + 1;
+      const catchOutcome = recordFishCatch(state, caught.id, {
+        day: state.day,
+        minutes: state.minutes,
+        variant: this._fishingCount
+      });
+      const isNew = catchOutcome.isNewFish;
       const reactionLine = pickFishingLine(caught, {
         weather,
         period,
@@ -2297,27 +2300,52 @@ async function start() {
         variant: this._fishingCount
       });
       sound.play(isNew ? 'finish' : 'collect');
-      this.spawnFloatingGlyph(435, 540, caught.icon, '#243a33', '#fffaf0', 26, 2.0);
+      this.spawnFloatingGlyph(435, 540, catchOutcome.newlyCompleted ? '🏆' : caught.icon, '#243a33', '#fffaf0', 26, 2.0);
       this.save();
       this.completeDailyGoal('fish');
       const fishGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-fish');
       if (fishGoal && (isNew || caught.id === fishGoal.targetId)) {
         this.completeDailyGoal('collect-fish');
       }
+      if (catchOutcome.newlyCompleted) {
+        this.ui.notify('🏆 港口釣魚圖鑑全收集達成！已寫入手札紀念頁 ✨');
+      }
       const ecoNote = hasMayorPolicy(state, 'eco')
         ? '🌿 環境保護政見加持：澄澈海灣讓罕見魚群更常靠近碼頭！'
         : '';
+      const completionPages = catchOutcome.newlyCompleted
+        ? [
+            '🏆 太棒了！港口釣魚圖鑑已全數集滿（' + FISH_CATALOG.length + '／' + FISH_CATALOG.length + ' 種）！第 ' + catchOutcome.reward.completedDay + ' 天的垂釣紀念頁已正式收錄進島嶼手札 ✿',
+            catchOutcome.congrats.speakerName + ' 跑來碼頭祝賀：「' + catchOutcome.congrats.line + '」'
+          ]
+        : [];
+      const extraBtn = catchOutcome.newlyCompleted
+        ? {
+            label: '📖 查看紀念頁',
+            handler: () => {
+              this.ui.close();
+              this.ui.openNotebook?.();
+            }
+          }
+        : null;
       this.ui.show(
-        isNew ? '🎣 新魚種登錄釣魚圖鑑！' : '🎣 南岸碼頭釣獲',
+        catchOutcome.newlyCompleted
+          ? '🏆 釣魚圖鑑全收集達成！'
+          : (isNew ? '🎣 新魚種登錄釣魚圖鑑！' : '🎣 南岸碼頭釣獲'),
         caught.icon + ' ' + caught.name,
         [
           caught.text,
           reactionLine,
-          '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。',
+          ...completionPages,
+          !catchOutcome.newlyCompleted
+            ? '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。'
+            : '',
           ecoNote
         ].filter(Boolean),
         '再拋一竿！',
-        () => this.startFishing()
+        () => this.startFishing(),
+        null,
+        extraBtn
       );
     }
 

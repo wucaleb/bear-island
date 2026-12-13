@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -531,5 +531,68 @@ const dirtyHiddenLoaded = readSave(memStore({
   [SAVE_KEY]: JSON.stringify({ version: 1, hiddenSpots: [islandSpot.id, '', 42, null, islandSpot.id, beachSpot.id] })
 }));
 assert.deepEqual(dirtyHiddenLoaded.hiddenSpots, [islandSpot.id, beachSpot.id]);
+
+// 10. Fish catalog completion reward: persistence, legacy save migration, no-spam & incomplete guard
+assert.equal(defaults.fishCatalogReward, null);
+
+// Legacy v1 save without fishCatalogReward that already caught all fish loads memorial & skips repeat celebration
+const legacyCompletedFishLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 8,
+    player: 'bear-02',
+    fishCaught: FISH_CATALOG.map(f => f.id)
+  })
+}));
+assert.ok(legacyCompletedFishLoaded.fishCatalogReward, 'Legacy completed fish save should backfill fishCatalogReward');
+assert.equal(legacyCompletedFishLoaded.fishCatalogReward.celebrated, true);
+assert.equal(legacyCompletedFishLoaded.fishCatalogReward.legacy, true);
+assert.notEqual(legacyCompletedFishLoaded.fishCatalogReward.speakerId, 'bear-02');
+assert.ok(getFishCatalogMemorial(legacyCompletedFishLoaded)?.completed === true, 'Legacy completed save must expose journal memorial');
+const afterLegacyFishCatch = recordFishCatch(legacyCompletedFishLoaded, 'salt-sardine', { day: 9 });
+assert.equal(afterLegacyFishCatch.newlyCompleted, false, 'Legacy completed save must not re-trigger celebration spam');
+
+// Incomplete saves (including bogus legacy fish IDs or tampered reward payload) never unlock reward/memorial
+for (const incompleteCaught of [
+  [],
+  ['salt-sardine', 'coral-bream'],
+  ['anchovy', 'sea-bream', 'x', 'y', 'z', 'w'],
+  FISH_CATALOG.slice(0, -1).map(f => f.id)
+]) {
+  const tamperedLoaded = readSave(memStore({
+    [SAVE_KEY]: JSON.stringify({
+      version: 1,
+      day: 6,
+      fishCaught: incompleteCaught,
+      fishCatalogReward: { completed: true, celebrated: true, completedDay: 3, speakerId: 'bear-01', line: 'fake' }
+    })
+  }));
+  assert.equal(tamperedLoaded.fishCatalogReward, null, 'Incomplete fishCaught must clear tampered fishCatalogReward');
+  assert.equal(getFishCatalogMemorial(tamperedLoaded), null);
+}
+
+// Completed save round-trips cleanly and sanitizes corrupt reward subfields without prototype pollution
+const completedFishState = { ...freshSave(), player: 'bear-05', day: 11, fishCaught: FISH_CATALOG.slice(0, -1).map(f => f.id) };
+const unlockRes = recordFishCatch(completedFishState, FISH_CATALOG[FISH_CATALOG.length - 1].id, { day: 11, minutes: 800 });
+assert.equal(unlockRes.newlyCompleted, true);
+const fishRewardStore = memStore();
+assert.equal(writeSave(completedFishState, fishRewardStore), true);
+const reloadedFishState = readSave(fishRewardStore);
+assert.deepEqual(reloadedFishState.fishCatalogReward, completedFishState.fishCatalogReward);
+assert.equal(recordFishCatch(reloadedFishState, 'sea-squid', { day: 12 }).newlyCompleted, false);
+
+const corruptRewardLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 5,
+    player: 'bear-04',
+    fishCaught: FISH_CATALOG.map(f => f.id),
+    fishCatalogReward: { speakerId: '__proto__', completedDay: -4, line: '   ' }
+  })
+}));
+assert.equal(({}).polluted, undefined);
+assert.ok(corruptRewardLoaded.fishCatalogReward);
+assert.equal(corruptRewardLoaded.fishCatalogReward.completedDay, 5);
+assert.ok(corruptRewardLoaded.fishCatalogReward.line.trim().length > 0);
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, and hidden spot tests passed.');

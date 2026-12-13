@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -397,6 +397,44 @@ export function bindInterface(state, bears, places, actions) {
         li.dataset.found = String(found);
         return li;
       }));
+    }
+    const fishMemorial = by('fish-memorial');
+    if (fishMemorial) {
+      const memorial = getFishCatalogMemorial(state);
+      fishMemorial.hidden = !memorial;
+      if (memorial) {
+        const head = document.createElement('div');
+        head.className = 'fish-memorial-head';
+        const title = document.createElement('strong');
+        title.textContent = '🏆 港口釣魚圖鑑紀念頁';
+        const badge = document.createElement('span');
+        badge.className = 'fish-memorial-badge';
+        badge.textContent = memorial.legacy
+          ? '全 ' + memorial.totalFish + ' 種已集滿'
+          : '第 ' + memorial.completedDay + ' 天全收集';
+        head.append(title, badge);
+
+        const desc = document.createElement('p');
+        desc.className = 'fish-memorial-desc';
+        desc.textContent = '南岸碼頭的晨霧、晴空與星夜，都替你記下了全數 ' + memorial.totalFish + ' 種海灣釣獲的陪伴時光。';
+
+        const stamps = document.createElement('div');
+        stamps.className = 'fish-memorial-stamps';
+        for (const f of memorial.fishes) {
+          const chip = document.createElement('span');
+          chip.className = 'fish-memorial-chip';
+          chip.textContent = f.icon + ' ' + f.name;
+          stamps.appendChild(chip);
+        }
+
+        const quote = document.createElement('p');
+        quote.className = 'fish-memorial-quote';
+        quote.textContent = '💬 來自「' + memorial.speakerName + '」的祝賀：「' + memorial.line + '」';
+
+        fishMemorial.replaceChildren(head, desc, stamps, quote);
+      } else {
+        fishMemorial.replaceChildren();
+      }
     }
     const polCurrent = by('political-current');
     const polHistEl = by('election-history');
