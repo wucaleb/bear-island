@@ -1995,7 +1995,47 @@ function normalizeExchangeLines(exchange, bearA, bearB) {
   return validLines.length >= 2 ? validLines : null;
 }
 
-export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride) {
+function selectEncounterPool(rawList, bearA, bearB, { weather, period, room } = {}) {
+  if (!Array.isArray(rawList)) return [];
+  const validExchanges = rawList
+    .map(ex => ({
+      weather: typeof ex?.weather === 'string' ? ex.weather : null,
+      period: typeof ex?.period === 'string' ? ex.period : null,
+      room: typeof ex?.room === 'string' ? ex.room : null,
+      theme: typeof ex?.theme === 'string' && ex.theme.trim() ? ex.theme.trim() : null,
+      lines: normalizeExchangeLines(ex, bearA, bearB)
+    }))
+    .filter(ex => ex.lines);
+
+  const contextMatched = validExchanges.filter(ex =>
+    (ex.weather || ex.period || ex.room)
+    && (!ex.weather || ex.weather === weather)
+    && (!ex.period || ex.period === period)
+    && (!ex.room || (room && ex.room === room))
+  );
+  const general = validExchanges.filter(ex => !ex.weather && !ex.period && !ex.room);
+  return contextMatched.length ? contextMatched : (general.length ? general : validExchanges);
+}
+
+function pickPoolExchange(pool, pairKey, day, bucket) {
+  const hash = [...pairKey].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
+  return pool[(day + bucket + hash) % pool.length];
+}
+
+export function hasSpecialEncounterPair(bearA, bearB, interactionsOverride) {
+  const pairKey = residentPairKey(bearA, bearB);
+  if (!pairKey) return false;
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const specialPairs = data && typeof data.specialPairs === 'object' && data.specialPairs !== null
+    ? data.specialPairs
+    : null;
+  if (!specialPairs || !Object.hasOwn(specialPairs, pairKey) || !Array.isArray(specialPairs[pairKey])) {
+    return false;
+  }
+  return specialPairs[pairKey].some(ex => Boolean(normalizeExchangeLines(ex, bearA, bearB)));
+}
+
+export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride, options = {}) {
   const pairKey = residentPairKey(bearA, bearB);
   if (!pairKey) return null;
   const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
@@ -2003,29 +2043,49 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride)
   const { day, minutes, bucket } = encounterBucket(state, cooldownMinutes);
   const period = periodFromMinutes(minutes);
   const weather = ['sunny', 'cloudy', 'rain'].includes(state?.weather) ? state.weather : 'sunny';
+  const room = typeof options?.room === 'string' && options.room.trim() ? options.room.trim() : null;
+  const context = { weather, period, room };
+
+  const specialPairs = data && typeof data.specialPairs === 'object' && data.specialPairs !== null ? data.specialPairs : null;
+  const rawSpecialList = specialPairs && Object.hasOwn(specialPairs, pairKey) && Array.isArray(specialPairs[pairKey])
+    ? specialPairs[pairKey]
+    : [];
+  const specialPool = selectEncounterPool(rawSpecialList, bearA, bearB, context);
+  if (specialPool.length) {
+    const chosen = pickPoolExchange(specialPool, pairKey, day, bucket);
+    return {
+      pairKey,
+      day,
+      minutes,
+      bucket,
+      weather,
+      period,
+      turnDurationSeconds,
+      isSpecialPair: true,
+      exchangeSource: 'special',
+      theme: chosen.theme,
+      lines: chosen.lines
+    };
+  }
 
   const pairs = data && typeof data.pairs === 'object' && data.pairs !== null ? data.pairs : null;
   const rawList = pairs && Object.hasOwn(pairs, pairKey) && Array.isArray(pairs[pairKey]) ? pairs[pairKey] : [];
-  const validExchanges = rawList
-    .map(ex => ({
-      weather: typeof ex?.weather === 'string' ? ex.weather : null,
-      period: typeof ex?.period === 'string' ? ex.period : null,
-      lines: normalizeExchangeLines(ex, bearA, bearB)
-    }))
-    .filter(ex => ex.lines);
-
-  const contextMatched = validExchanges.filter(ex =>
-    (ex.weather || ex.period)
-    && (!ex.weather || ex.weather === weather)
-    && (!ex.period || ex.period === period)
-  );
-  const general = validExchanges.filter(ex => !ex.weather && !ex.period);
-  const pool = contextMatched.length ? contextMatched : (general.length ? general : validExchanges);
-
-  if (pool.length) {
-    const hash = [...pairKey].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
-    const chosen = pool[(day + bucket + hash) % pool.length];
-    return { pairKey, day, minutes, bucket, weather, period, turnDurationSeconds, lines: chosen.lines };
+  const generalPool = selectEncounterPool(rawList, bearA, bearB, context);
+  if (generalPool.length) {
+    const chosen = pickPoolExchange(generalPool, pairKey, day, bucket);
+    return {
+      pairKey,
+      day,
+      minutes,
+      bucket,
+      weather,
+      period,
+      turnDurationSeconds,
+      isSpecialPair: false,
+      exchangeSource: 'general',
+      theme: chosen.theme,
+      lines: chosen.lines
+    };
   }
 
   // Safe fallback when interaction asset data is missing or incomplete
@@ -2045,6 +2105,9 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride)
     weather,
     period,
     turnDurationSeconds,
+    isSpecialPair: false,
+    exchangeSource: 'fallback',
+    theme: null,
     lines: [
       { speaker: firstId, text: firstGreet },
       { speaker: secondId, text: secondReply }
@@ -2097,7 +2160,7 @@ export function evaluateResidentEncounter(candidates, state, options = {}) {
       if (dist > distanceThreshold) continue;
       const pairKey = residentPairKey(a.bearId, b.bearId);
       if (!pairKey || isEncounterOnCooldown(pairKey, state, cooldownMap, cooldownMinutes)) continue;
-      const dialogue = pickEncounterDialogue(a.bearId, b.bearId, state, interactions);
+      const dialogue = pickEncounterDialogue(a.bearId, b.bearId, state, interactions, { room: a.room });
       if (!dialogue) continue;
       return {
         ...dialogue,
