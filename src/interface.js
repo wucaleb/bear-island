@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getNotebookLetters, markEventLetterRead } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -163,6 +163,11 @@ export function bindInterface(state, bears, places, actions) {
     extraAction = null;
     pages = [];
     pageIndex = 0;
+    const badgeEl = by('detail-badge');
+    if (badgeEl) {
+      badgeEl.textContent = '';
+      badgeEl.hidden = true;
+    }
     const cb = closeCallback;
     closeCallback = null;
     actions.clearSelection();
@@ -176,6 +181,12 @@ export function bindInterface(state, bears, places, actions) {
     finishTyping();
     by('district').textContent = area;
     by('place').textContent = title;
+    const badgeEl = by('detail-badge');
+    const badgeText = typeof extra?.badge === 'string' ? extra.badge.trim() : '';
+    if (badgeEl) {
+      badgeEl.textContent = badgeText;
+      badgeEl.hidden = !badgeText;
+    }
     pages = Array.isArray(message) ? message.filter(Boolean) : [String(message ?? '')];
     if (!pages.length) pages = [''];
     pageIndex = 0;
@@ -311,9 +322,45 @@ export function bindInterface(state, bears, places, actions) {
     const catalog = actions.getTreasures?.() ?? [];
     const foundSet = new Set(state.treasures ?? []);
     const bagSummary = by('bag-summary');
+    const specialsBox = by('shop-specials-box');
     const friendshipList = by('friendships');
     const keepsakeList = by('keepsakes');
+    const renderShopSpecials = () => {
+      if (!specialsBox) return;
+      const summary = getDailyShopSpecialsSummary(state);
+      if (!summary.specials.length) {
+        specialsBox.hidden = true;
+        specialsBox.replaceChildren();
+        return;
+      }
+      specialsBox.hidden = false;
+      const head = document.createElement('p');
+      head.className = 'shop-specials-title';
+      head.textContent = '🏷️ 商店街今日特選（第 ' + summary.day + ' 天）';
+      const ul = document.createElement('ul');
+      ul.className = 'shop-specials-list';
+      for (const sp of summary.specials) {
+        const li = document.createElement('li');
+        li.className = 'shop-special-row';
+        const info = document.createElement('span');
+        const tag = document.createElement('span');
+        tag.className = 'shop-special-tag';
+        tag.textContent = sp.badge;
+        const nameText = document.createTextNode(sp.treat.icon + ' ' + sp.shopName + '：' + sp.treat.name + '（' + sp.headline + '）');
+        info.append(tag, nameText);
+        const status = document.createElement('span');
+        status.className = 'shop-special-status';
+        status.dataset.claimed = String(sp.claimed);
+        status.textContent = sp.claimed
+          ? '今日已領 ✓'
+          : (sp.maxClaims > 1 ? '可領 ' + (sp.maxClaims - sp.claimedCount) + '/' + sp.maxClaims : '今日可領');
+        li.append(info, status);
+        ul.appendChild(li);
+      }
+      specialsBox.replaceChildren(head, ul);
+    };
     const renderBag = () => {
+      renderShopSpecials();
       if (bagSummary && actions.getBagSummary) {
         bagSummary.textContent = actions.getBagSummary();
       }

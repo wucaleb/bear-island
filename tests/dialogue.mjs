@@ -101,7 +101,16 @@ import {
   updateRainStreak,
   recordWeatherAndCheckRainLetter,
   markEventLetterRead,
-  getNotebookLetters
+  getNotebookLetters,
+  SHOP_TREATS,
+  ARTISAN_TREATS,
+  DAILY_SPECIAL_SHOPS,
+  dailyShopSpecial,
+  dailyShopSpecialsForDay,
+  getDailyShopSpecialsSummary,
+  dailyTreatForShop,
+  pickShopSpecialLine,
+  treatById
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2188,4 +2197,76 @@ const meimeiRes = residents.find(r => r.id === 'bear-03');
 const meimeiLines = residentDialogue(meimeiRes, mayorCheckState);
 assert.match(meimeiLines[0], /第 2 屆小熊島長/, 'Mayor [0] priority must stay intact with eventLetters present');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, and event-triggered letter tests passed!');
+// 19. Daily shop specials (#65): data-driven bakery & grocer specials, determinism, treat reuse, personality comments, & [0] priority
+const shopSpecialsData = JSON.parse(fs.readFileSync(new URL('../assets/buildings/shop-specials.json', import.meta.url), 'utf8'));
+assert.deepEqual(DAILY_SPECIAL_SHOPS, ['bakery', 'grocer']);
+assert.equal(shopSpecialsData.badge, '今日特選');
+
+const knownTreatIds = new Set([...SHOP_TREATS, ...ARTISAN_TREATS].map(t => t.id));
+for (const shopId of DAILY_SPECIAL_SHOPS) {
+  const entries = shopSpecialsData.shops?.[shopId];
+  assert.ok(Array.isArray(entries) && entries.length >= 3, `${shopId} should define >= 3 data-driven specials`);
+  for (const entry of entries) {
+    assert.ok(knownTreatIds.has(entry.treatId), `${entry.id} must reuse existing treatId`);
+    assert.equal(treatById(entry.treatId)?.shop, shopId, `${entry.id} treatId must belong to ${shopId}`);
+    assert.ok(typeof entry.headline === 'string' && entry.headline.trim().length > 0);
+    assert.ok(typeof entry.surpriseNote === 'string' && entry.surpriseNote.trim().length > 0);
+    assert.ok(typeof entry.flavorText === 'string' && entry.flavorText.trim().length > 0);
+    for (const bear of residents) {
+      assert.ok(typeof entry.bearComments?.[bear.id] === 'string' && entry.bearComments[bear.id].trim().length > 0, `Missing ${bear.id} comment for ${entry.id}`);
+    }
+  }
+}
+
+// Determinism across repeated calls (multiplayer consistency) and rotation across days
+for (const shopId of DAILY_SPECIAL_SHOPS) {
+  const seenIds = new Set();
+  for (let d = 1; d <= 5; d++) {
+    const first = dailyShopSpecial(shopId, d);
+    const second = dailyShopSpecial(shopId, d);
+    assert.deepEqual(first, second, `${shopId} day ${d} special must be deterministic across clients`);
+    assert.equal(first.badge, '今日特選');
+    assert.equal(dailyTreatForShop(shopId, d)?.id, first.treatId, 'dailyTreatForShop must align with dailyShopSpecial');
+    seenIds.add(first.id);
+  }
+  assert.ok(seenIds.size >= 3, `${shopId} should rotate across multiple specials across days`);
+}
+assert.equal(dailyTreatForShop('cafe', 1)?.shop, 'cafe', 'Cafe daily treat must remain unchanged');
+assert.equal(dailyShopSpecial('cafe', 1), null, 'Cafe is not part of bakery/grocer special rotation');
+assert.equal(dailyShopSpecial('__proto__', 1), null);
+
+// Safe fallback for invalid days & malformed override data
+for (const badDay of [undefined, null, 0, -2, 'bad']) {
+  const fb = dailyShopSpecial('bakery', badDay);
+  assert.ok(fb && fb.id === dailyShopSpecial('bakery', 1).id, `Invalid day ${String(badDay)} falls back to day 1`);
+}
+assert.doesNotThrow(() => {
+  const malformed = { badge: '', shops: { bakery: [{ id: 'bad', treatId: 'nonexistent' }], __proto__: { hacked: true } } };
+  const fb = dailyShopSpecial('bakery', 2, malformed);
+  assert.ok(fb && fb.treat && fb.treat.shop === 'bakery');
+  assert.equal(({}).hacked, undefined);
+});
+
+// Notebook summary reflects both shops and claim state
+const specialsList = dailyShopSpecialsForDay(2);
+assert.deepEqual(specialsList.map(s => s.shop), ['bakery', 'grocer']);
+const specialState = { ...freshSave(), day: 2, player: 'bear-01', shopClaimedToday: ['bakery'] };
+const specialSummary = getDailyShopSpecialsSummary(specialState);
+assert.equal(specialSummary.specials.find(s => s.shop === 'bakery')?.claimed, true);
+assert.equal(specialSummary.specials.find(s => s.shop === 'grocer')?.claimed, false);
+
+// 5-bear personality comments in bakery/grocer + preserving mayor/election [0] priority
+assert.ok(pickShopSpecialLine('bear-02', specialState, { room: 'bakery' }).match(/慢慢|幸福|穩重|暖呼呼|繞遠路|鬆/));
+assert.ok(pickShopSpecialLine('bear-05', specialState, { room: 'grocer' }).includes('哇'));
+assert.ok(pickShopSpecialLine('bear-04', specialState, { room: 'grocer' }).includes('……'));
+assert.equal(pickShopSpecialLine('__proto__', specialState, { room: 'bakery' }), null);
+
+const bakeryMayorLines = residentDialogue(pangpang, { ...freshSave(), day: 2, player: 'bear-01', minutes: 720 }, { room: 'bakery' });
+assert.match(bakeryMayorLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved when talking in bakery');
+assert.ok(bakeryMayorLines.includes(pickShopSpecialLine('bear-02', { day: 2 }, { room: 'bakery' })));
+
+const grocerElectionLines = residentDialogue(xiaotao, { ...freshSave(), day: 2, player: 'bear-04', ongoingElectionDay: 1, minutes: 720 }, { room: 'grocer' });
+assert.match(grocerElectionLines[0], /選戰第 1 天/, 'Election [0] priority preserved when talking in grocer');
+assert.ok(grocerElectionLines.includes(pickShopSpecialLine('bear-01', { day: 2 }, { room: 'grocer' })));
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, and daily shop special tests passed!');

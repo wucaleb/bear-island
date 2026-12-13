@@ -713,6 +713,14 @@ export function residentDialogue(resident, state, options = {}) {
     if (catchphrase) lines.push(catchphrase);
   }
 
+  const shopSpecialLine = pickShopSpecialLine(id, state, {
+    room: roomId,
+    ...(options && Object.hasOwn(options, 'shopId') ? { shopId: options.shopId } : {}),
+    ...(options && Object.hasOwn(options, 'includeShopSpecial') ? { includeShopSpecial: options.includeShopSpecial } : {}),
+    ...(options && Object.hasOwn(options, 'shopSpecials') ? { specials: options.shopSpecials } : {})
+  });
+  if (shopSpecialLine) lines.push(shopSpecialLine);
+
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
     lines.push('對了，今天突然好想吃 ' + wish.shopName + ' 的 ' + wish.icon + ' ' + wish.name + ' 呢～');
@@ -2144,6 +2152,7 @@ let mayorPetitionsCache;
 let approachDialoguesCache;
 let campaignDataCache;
 let hiddenSpotsCache;
+let shopSpecialsCache;
 
 function normalizeHiddenSpot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -2250,6 +2259,17 @@ export function setApproachDialogues(dialogues) {
 export function setCampaignData(campaign) {
   campaignDataCache = campaign ?? null;
   syncPolicyDialogues(campaignDataCache);
+}
+
+export function setShopSpecials(specials) {
+  shopSpecialsCache = specials ?? null;
+}
+
+export function getShopSpecials() {
+  if (shopSpecialsCache !== undefined) return shopSpecialsCache;
+  const loaded = readAssetJson('assets/buildings/shop-specials.json');
+  shopSpecialsCache = loaded && typeof loaded === 'object' ? loaded : null;
+  return shopSpecialsCache;
 }
 
 function readAssetJson(relativePath) {
@@ -2777,7 +2797,127 @@ export const ARTISAN_TREATS = [
   { id: 'honey-croissant', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '特濃蜂蜜可頌', bonusHearts: 2, text: '金黃酥脆、刷上島上花蜜的現烤可頌，咬下去還會掉酥皮！送給小熊能直接升溫雙倍好感。' }
 ];
 
+export const DAILY_SPECIAL_SHOPS = Object.freeze(['bakery', 'grocer']);
+
+function normalizeShopSpecialEntry(raw, shopId) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const treatId = typeof raw.treatId === 'string' ? raw.treatId.trim() : '';
+  const treat = treatById(treatId);
+  if (!id || !treat || treat.shop !== shopId) return null;
+  const headline = typeof raw.headline === 'string' && raw.headline.trim() ? raw.headline.trim() : treat.name;
+  const surpriseNote = typeof raw.surpriseNote === 'string' && raw.surpriseNote.trim()
+    ? raw.surpriseNote.trim()
+    : '今日特選驚喜：老闆免費招待，歡迎帶去分享給島上小熊！';
+  const flavorText = typeof raw.flavorText === 'string' && raw.flavorText.trim()
+    ? raw.flavorText.trim()
+    : treat.text;
+  const bearComments = {};
+  if (raw.bearComments && typeof raw.bearComments === 'object' && !Array.isArray(raw.bearComments)) {
+    for (const bearId of VALID_BEAR_IDS) {
+      if (!Object.hasOwn(raw.bearComments, bearId)) continue;
+      const line = raw.bearComments[bearId];
+      if (typeof line === 'string' && line.trim()) bearComments[bearId] = line.trim();
+    }
+  }
+  return { id, treatId: treat.id, treat, headline, surpriseNote, flavorText, bearComments };
+}
+
+/** Deterministically pick today's featured special for bakery or grocer from data-driven menu items. */
+export function dailyShopSpecial(shopId, day = 1, specialsOverride) {
+  if (!DAILY_SPECIAL_SHOPS.includes(shopId)) return null;
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const data = specialsOverride !== undefined ? specialsOverride : getShopSpecials();
+  const shopsObj = data?.shops && typeof data.shops === 'object' && !Array.isArray(data.shops) ? data.shops : null;
+  const rawList = shopsObj && Object.hasOwn(shopsObj, shopId) && Array.isArray(shopsObj[shopId])
+    ? shopsObj[shopId]
+    : [];
+  let list = rawList.map(entry => normalizeShopSpecialEntry(entry, shopId)).filter(Boolean);
+  if (!list.length) {
+    list = SHOP_TREATS.filter(t => t.shop === shopId).map(t => ({
+      id: `${shopId}-fallback-${t.id}`,
+      treatId: t.id,
+      treat: t,
+      headline: t.name,
+      surpriseNote: '今日特選驚喜：老闆免費招待這份當日招牌點心！',
+      flavorText: t.text,
+      bearComments: {}
+    }));
+  }
+  if (!list.length) return null;
+  const offset = shopId === 'grocer' ? 1 : 0;
+  const picked = list[(safeDay - 1 + offset) % list.length];
+  const badge = typeof data?.badge === 'string' && data.badge.trim() ? data.badge.trim() : '今日特選';
+  return {
+    id: picked.id,
+    shop: shopId,
+    shopName: picked.treat.shopName,
+    badge,
+    day: safeDay,
+    treatId: picked.treatId,
+    treat: picked.treat,
+    headline: picked.headline,
+    surpriseNote: picked.surpriseNote,
+    flavorText: picked.flavorText,
+    bearComments: picked.bearComments
+  };
+}
+
+/** Return today's featured specials for both bakery and grocer in deterministic display order. */
+export function dailyShopSpecialsForDay(day = 1, specialsOverride) {
+  return DAILY_SPECIAL_SHOPS.map(shopId => dailyShopSpecial(shopId, day, specialsOverride)).filter(Boolean);
+}
+
+/** Format today's bakery & grocer specials with claim status for the journal notebook UI. */
+export function getDailyShopSpecialsSummary(state = {}, specialsOverride) {
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const claimedIds = Array.isArray(state?.shopClaimedToday) ? state.shopClaimedToday : [];
+  const cafePolicy = hasMayorPolicy(state, 'cafe');
+  const specials = dailyShopSpecialsForDay(day, specialsOverride).map(special => {
+    const claimedCount = claimedIds.filter(id => id === special.shop).length;
+    const maxClaims = special.shop === 'bakery' && cafePolicy ? 2 : 1;
+    return {
+      ...special,
+      claimedCount,
+      maxClaims,
+      claimed: claimedCount >= maxClaims
+    };
+  });
+  return {
+    day,
+    badge: specials[0]?.badge ?? '今日特選',
+    specials
+  };
+}
+
+/** Pick a personality-matched resident comment about today's bakery or grocer daily special. */
+export function pickShopSpecialLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const explicitShop = DAILY_SPECIAL_SHOPS.includes(options?.shopId) ? options.shopId : null;
+  const roomShop = DAILY_SPECIAL_SHOPS.includes(options?.room) ? options.room : null;
+  const bearOffset = bearId.charCodeAt(bearId.length - 1) || 0;
+
+  let targetShop = explicitShop ?? roomShop;
+  if (!targetShop) {
+    const shouldMention = Boolean(options?.includeShopSpecial)
+      || (minutes >= 480 && minutes < 1080 && Math.abs(day + Math.floor(minutes / 240) + bearOffset) % 4 === 0);
+    if (!shouldMention) return null;
+    targetShop = DAILY_SPECIAL_SHOPS[Math.abs(day + bearOffset) % DAILY_SPECIAL_SHOPS.length];
+  }
+
+  const special = dailyShopSpecial(targetShop, day, options?.specials);
+  if (!special) return null;
+  const comment = Object.hasOwn(special.bearComments, bearId) ? special.bearComments[bearId] : null;
+  if (comment) return comment;
+  return `今天 ${special.shopName} 的今日特選是 ${special.treat.icon} ${special.treat.name}（${special.headline}）呢！`;
+}
+
 export function dailyTreatForShop(shopId, day = 1) {
+  if (DAILY_SPECIAL_SHOPS.includes(shopId)) {
+    return dailyShopSpecial(shopId, day)?.treat ?? null;
+  }
   const list = SHOP_TREATS.filter(t => t.shop === shopId);
   if (!list.length) return null;
   return list[(Math.max(1, day) - 1) % list.length];
