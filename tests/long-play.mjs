@@ -5,14 +5,26 @@ import {
   deriveResidentPose,
   residentActivityFor,
   evaluateResidentEncounter,
+  evaluateCompanionStroll,
+  evaluateMayorPetition,
   predictWeatherForDay,
   dailyGoalsForDay,
+  completeDailyWishGoal,
+  markMorningDreamTalked,
+  MAX_WISH_HISTORY_DAYS,
+  FISH_CATALOG,
+  TREASURES,
+  ISLAND_LETTERS,
+  BEAR_KEEPSAKES,
   setResidentSchedules,
-  setResidentInteractions
+  setResidentInteractions,
+  setMayorPetitions
 } from '../src/activities.js';
 import { walkable, findPath, getPathCacheStats, resetPathCacheStats } from '../src/collision.mjs';
 import { freshSave, readSave, writeSave, recordElectionOutcome } from '../src/save.js';
 import { environment } from '../src/environment.js';
+import { createMultiplayer } from '../src/multiplayer.js';
+import { mountElectionUi } from '../src/election-ui.js';
 
 const readJson = rel => JSON.parse(fs.readFileSync(new URL('../assets/' + rel, import.meta.url), 'utf8'));
 const readSrc = rel => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
@@ -20,6 +32,9 @@ const readSrc = rel => fs.readFileSync(new URL('../' + rel, import.meta.url), 'u
 const residents = readJson('characters/residents.json');
 const schedules = readJson('characters/schedules.json');
 const residentInteractions = readJson('characters/interactions.json');
+const mayorPetitions = readJson('characters/mayor-petitions.json');
+const hiddenSpotsData = readJson('scenery/hidden-spots.json');
+const campaignData = readJson('election/campaign.json');
 const map = readJson('maps/island.json');
 const roomIds = readJson('interiors/rooms.json');
 const rooms = Object.fromEntries(roomIds.map(id => [id, readJson('interiors/' + id + '.json')]));
@@ -27,12 +42,14 @@ const allSceneIds = ['island', ...roomIds];
 
 setResidentSchedules(schedules);
 setResidentInteractions(residentInteractions);
+setMayorPetitions(mayorPetitions);
 
 const worldForRoom = roomId => (roomId === 'island' ? map : rooms[roomId]);
 
 // 1. Long-play simulation: 14 days, 15-minute steps, frequent scene switches & weather changes
 const syncManager = createResidentSyncManager({ offSceneIntervalMinutes: 10 });
 const cooldownMap = new Map();
+let lastPetition = null;
 const weathers = ['sunny', 'cloudy', 'rain'];
 const mayors = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
 
@@ -47,6 +64,8 @@ const state = {
 let sceneSwitchCount = 0;
 let poseCheckCount = 0;
 let encounterChecks = 0;
+let petitionChecks = 0;
+let strollChecks = 0;
 let pathChecks = 0;
 resetPathCacheStats();
 
@@ -99,32 +118,66 @@ for (let day = 1; day <= 14; day++) {
     }
 
     // Exercise resident encounter cooldown map across 14 days
-    const islandWalkers = residents
+    const islandCandidates = residents
       .filter(r => r.id !== state.player)
       .map(r => {
         const pose = syncResult.poses.get(r.id);
         return {
-          data: r,
-          pos: { x: pose.point[0], y: pose.point[1] },
-          sprite: { visible: pose.room === 'island' }
+          bearId: r.id,
+          room: pose.room,
+          x: pose.point[0],
+          y: pose.point[1],
+          isSeated: Boolean(pose.visit?.seated),
+          isSleeping: pose.visit?.idleType === 'sleep',
+          isTransitioning: false
         };
       });
-    const match = evaluateResidentEncounter({
-      walkers: islandWalkers,
-      state,
+    const match = evaluateResidentEncounter(islandCandidates, state, {
+      currentRoom: 'island',
       cooldownMap,
-      playerId: state.player,
-      maxDistance: 120
+      playerBearId: state.player,
+      distanceThreshold: 240,
+      schedules,
+      interactions: residentInteractions
     });
     if (match) {
       cooldownMap.set(match.pairKey, { day: match.day, minutes: match.minutes });
+      const stroll = evaluateCompanionStroll(match.bearA, match.bearB, state, {
+        room: match.room,
+        playerBearId: state.player,
+        schedules,
+        interactions: residentInteractions
+      });
+      if (stroll) {
+        assert.ok(stroll.pairKey && stroll.maxDuration > 0, 'Companion stroll metadata must remain valid');
+      }
+      strollChecks++;
     }
     encounterChecks++;
+
+    if (currentSceneId === 'hall-3f') {
+      const petition = evaluateMayorPetition(state, {
+        currentRoom: 'hall-3f',
+        lastPetition
+      });
+      if (petition) {
+        assert.equal(walkable(rooms['hall-3f'], ...petition.standPoint), true, 'Petition standPoint must be walkable');
+        assert.equal(walkable(rooms['hall-3f'], ...petition.entryPoint), true, 'Petition entryPoint must be walkable');
+        assert.equal(walkable(rooms['hall-3f'], ...petition.exitPoint), true, 'Petition exitPoint must be walkable');
+        lastPetition = {
+          day: petition.day,
+          slotIndex: petition.slotIndex,
+          slotKey: petition.slotKey,
+          minutes: petition.minutes
+        };
+      }
+      petitionChecks++;
+    }
   }
 }
 
-// Cooldown map must remain bounded by C(5, 2) = 10 pairs
-assert.ok(cooldownMap.size <= 10, `cooldownMap grew unexpectedly to ${cooldownMap.size}`);
+// Cooldown map must trigger encounters and remain bounded by C(5, 2) = 10 pairs
+assert.ok(cooldownMap.size >= 1 && cooldownMap.size <= 10, `cooldownMap size out of bounds: ${cooldownMap.size}`);
 const cacheStats = getPathCacheStats();
 assert.ok(cacheStats.calls >= pathChecks, 'Path cache stats should track calls');
 assert.ok(cacheStats.hits > 0, 'Path cache should hit during repeated long-play navigation');
@@ -244,6 +297,134 @@ try {
   for (const el of Object.values(stubEls)) {
     assert.equal(el.listeners.size, 0, 'environment loop must not accumulate DOM listeners');
   }
+
+  // 2b. Multiplayer client rapid island switching & dispose must not leak reconnect timers
+  const origLocation = globalThis.location;
+  const origLocalStorage = globalThis.localStorage;
+  const origSessionStorage = globalThis.sessionStorage;
+  const origWebSocket = globalThis.WebSocket;
+  try {
+    const mpLs = new Map();
+    const mpSs = new Map();
+    const pendingCloseQueue = [];
+    class StubWebSocket {
+      static OPEN = 1;
+      constructor(url) {
+        this.url = url;
+        this.readyState = 1;
+        this.listeners = new Map();
+        const openFns = this.listeners;
+        queueMicrotask(() => {
+          for (const fn of openFns.get('open') ?? []) fn({});
+        });
+      }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type).add(fn);
+      }
+      send() {}
+      close() {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        pendingCloseQueue.push(() => {
+          for (const fn of this.listeners.get('close') ?? []) fn({});
+        });
+      }
+    }
+    globalThis.location = {
+      protocol: 'http:',
+      host: '127.0.0.1:4173',
+      search: '?island=main',
+      href: 'http://127.0.0.1:4173/?island=main'
+    };
+    globalThis.localStorage = {
+      getItem: k => (mpLs.has(k) ? mpLs.get(k) : null),
+      setItem: (k, v) => { mpLs.set(k, String(v)); }
+    };
+    globalThis.sessionStorage = {
+      getItem: k => (mpSs.has(k) ? mpSs.get(k) : null),
+      setItem: (k, v) => { mpSs.set(k, String(v)); }
+    };
+    globalThis.WebSocket = StubWebSocket;
+
+    const mp = createMultiplayer({});
+    for (let i = 1; i <= 20; i++) {
+      mp.setIsland(`island-${i}`);
+      assert.equal(activeTimeouts.size, 0, 'setIsland must not leave stale reconnect timers');
+    }
+    while (pendingCloseQueue.length) pendingCloseQueue.shift()();
+    assert.equal(activeTimeouts.size, 0, 'stale socket close callbacks must not schedule reconnect timers');
+    mp.dispose();
+    while (pendingCloseQueue.length) pendingCloseQueue.shift()();
+    assert.equal(activeTimeouts.size, 0, 'dispose must leave 0 active reconnect timers');
+  } finally {
+    if (origLocation === undefined) delete globalThis.location;
+    else globalThis.location = origLocation;
+    if (origLocalStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = origLocalStorage;
+    if (origSessionStorage === undefined) delete globalThis.sessionStorage;
+    else globalThis.sessionStorage = origSessionStorage;
+    if (origWebSocket === undefined) delete globalThis.WebSocket;
+    else globalThis.WebSocket = origWebSocket;
+  }
+
+  // 2c. Election UI revealTimer must clear cleanly on repeated close() and reset()
+  const makeDomNode = tag => ({
+    tagName: tag.toUpperCase(),
+    className: '',
+    textContent: '',
+    id: '',
+    dataset: {},
+    style: {},
+    children: [],
+    listeners: new Map(),
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); return node; },
+    replaceChildren(...nodes) { this.children = [...nodes]; },
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(fn);
+    },
+    showModal() { this.open = true; },
+    close() { this.open = false; }
+  });
+  const findButtonsByText = (node, needle, out = []) => {
+    if (!node || typeof node !== 'object') return out;
+    if (node.tagName === 'BUTTON' && typeof node.textContent === 'string' && node.textContent.includes(needle)) {
+      out.push(node);
+    }
+    for (const child of node.children ?? []) findButtonsByText(child, needle, out);
+    return out;
+  };
+  globalThis.document = {
+    querySelector: sel => stubEls[sel] ?? null,
+    createElement: tag => makeDomNode(tag)
+  };
+  const electionModalStub = makeDomNode('dialog');
+  electionModalStub.open = false;
+  const electionCtrl = mountElectionUi(electionModalStub, campaignData, {});
+  for (let round = 0; round < 5; round++) {
+    electionCtrl.open();
+    const startBtn = findButtonsByText(electionModalStub, '開始選戰')[0];
+    startBtn?.onclick?.();
+    const pickBtn = findButtonsByText(electionModalStub, '參選')[0];
+    pickBtn?.onclick?.();
+    for (let d = 0; d < 3; d++) {
+      const findActBtn = () => electionModalStub.children
+        .flatMap(function walk(n) { return [n, ...(n.children ?? []).flatMap(walk)]; })
+        .find(n => n.tagName === 'BUTTON' && n.className.includes('el-act-btn') && !n.disabled);
+      findActBtn()?.onclick?.();
+      const subBtn = electionModalStub.children
+        .flatMap(function walk(n) { return [n, ...(n.children ?? []).flatMap(walk)]; })
+        .find(n => n.tagName === 'BUTTON' && (n.dataset?.policy || n.dataset?.villager));
+      if (subBtn) subBtn.onclick?.();
+    }
+    assert.equal(electionCtrl.getState().phase, 'voting', 'Campaign round should enter voting reveal');
+    assert.equal(activeIntervals.size, 1, 'Voting reveal should register exactly 1 revealTimer');
+    if (round % 2 === 0) electionCtrl.close();
+    else electionCtrl.reset('select');
+    assert.equal(activeIntervals.size, 0, 'Election UI close/reset must clear revealTimer');
+  }
 } finally {
   globalThis.setInterval = origSetInterval;
   globalThis.clearInterval = origClearInterval;
@@ -252,16 +433,32 @@ try {
   globalThis.document = origDocument;
 }
 
-// 3. Save size stability over 100+ days and 40+ elections
+// 3. Save size stability & plateau over 240 days (80 elections, 240 daily wishes, full collections)
 const storeMap = new Map();
 const memStorage = {
   getItem: k => (storeMap.has(k) ? storeMap.get(k) : null),
   setItem: (k, v) => { storeMap.set(k, String(v)); }
 };
 
+const allFishIds = FISH_CATALOG.map(f => f.id);
+const allTreasureIds = TREASURES.map(t => t.id);
+const allLetterIds = ISLAND_LETTERS.map(l => l.id);
+const allKeepsakeIds = Object.values(BEAR_KEEPSAKES).map(k => k.id);
+const allHiddenSpotIds = (hiddenSpotsData?.spots ?? []).map(s => s.id);
+const allRoomTargets = allSceneIds.slice(0, 12);
+
 let saveState = freshSave();
 saveState.player = 'bear-01';
-for (let day = 1; day <= 120; day++) {
+saveState.fishCaught = [...allFishIds];
+saveState.treasures = [...allTreasureIds];
+saveState.discovered = [...allRoomTargets];
+saveState.hiddenSpots = [...allHiddenSpotIds];
+saveState.keepsakes = [...allKeepsakeIds];
+saveState.lettersRead = [...allLetterIds];
+saveState.bag = ['honey-croissant', 'sea-salt-soda', 'matcha-latte'];
+
+let day120Size = 0;
+for (let day = 1; day <= 240; day++) {
   saveState.day = day;
   saveState.minutes = (day * 137) % 1440;
   saveState.weather = predictWeatherForDay(day);
@@ -269,8 +466,14 @@ for (let day = 1; day <= 120; day++) {
   saveState.foundToday = [];
   saveState.shopClaimedToday = [];
   saveState.giftedToday = [];
-  saveState.dailyGoals = { day, done: ['walk'], bonusClaimed: false };
-  dailyGoalsForDay(day, saveState);
+  saveState.dailyGoals = { day, done: [], bonusClaimed: false };
+  const goals = dailyGoalsForDay(day, saveState);
+  for (const g of goals) {
+    completeDailyWishGoal(saveState, g.id, { day });
+  }
+  for (const b of mayors) {
+    markMorningDreamTalked(b, saveState);
+  }
 
   saveState.trackRuns.push({
     bearId: 'bear-01',
@@ -308,15 +511,32 @@ for (let day = 1; day <= 120; day++) {
     assert.equal(writeSave(saveState, memStorage), true);
     saveState = readSave(memStorage);
   }
+  if (day === 120) {
+    assert.equal(writeSave(saveState, memStorage), true);
+    day120Size = memStorage.getItem('bear-island.dev.v02')?.length ?? 0;
+  }
 }
 
 assert.equal(writeSave(saveState, memStorage), true);
 const rawSaved = memStorage.getItem('bear-island.dev.v02');
-assert.ok(rawSaved && rawSaved.length < 16384, `Save size too large after 120 days: ${rawSaved?.length} bytes`);
+assert.ok(day120Size > 0 && day120Size < 24576, `Day-120 save size too large: ${day120Size} bytes`);
+assert.ok(rawSaved && rawSaved.length < 24576, `Day-240 save size too large: ${rawSaved?.length} bytes`);
+assert.ok(
+  Math.abs(rawSaved.length - day120Size) <= 128,
+  `Save size must plateau after reaching history caps (day120=${day120Size}, day240=${rawSaved.length})`
+);
 const reloadedSave = readSave(memStorage);
 assert.ok(reloadedSave.trackRuns.length <= 5, 'trackRuns must stay capped at 5');
 assert.ok(reloadedSave.marathonRuns.length <= 5, 'marathonRuns must stay capped at 5');
 assert.ok(reloadedSave.electionHistory.length <= 24, `electionHistory must stay capped (${reloadedSave.electionHistory.length})`);
+assert.equal(reloadedSave.dailyWishRecord.totalCompleted, 240, 'dailyWishRecord.totalCompleted should preserve cumulative count');
+assert.equal(
+  reloadedSave.dailyWishRecord.completedDays.length,
+  MAX_WISH_HISTORY_DAYS,
+  `dailyWishRecord.completedDays must stay capped at ${MAX_WISH_HISTORY_DAYS}`
+);
+assert.equal(reloadedSave.morningDreamTalked.day, 240, 'morningDreamTalked must reset to active day');
+assert.ok(reloadedSave.morningDreamTalked.bears.length <= 5, 'morningDreamTalked.bears must stay <= 5');
 
 // 4. Static regression checks for cleanup & bounded arrays in client modules
 const mainSrc = readSrc('src/main.js');
@@ -324,6 +544,8 @@ assert.match(mainSrc, /this\.world\.forEach\(object => object\.destroy\(\)\)/, '
 assert.match(mainSrc, /this\.sandPrints = \[\]/, 'openWorld must reset sandPrints');
 assert.match(mainSrc, /this\.transitPuffs = \[\]/, 'openWorld must reset transitPuffs');
 assert.match(mainSrc, /this\.activeEncounters = \[\]/, 'openWorld must reset activeEncounters');
+assert.match(mainSrc, /this\.activeStrolls = \[\]/, 'openWorld must reset activeStrolls');
+assert.match(mainSrc, /this\.mayorPetition = null/, 'openWorld must reset mayorPetition');
 assert.match(mainSrc, /this\.clearCozyHearts\(\)/, 'openWorld must clear cozyHearts');
 
 const interfaceSrc = readSrc('src/interface.js');
@@ -332,6 +554,13 @@ assert.match(interfaceSrc, /while \(chatPeek\.children\.length > 2\)/, 'chatPeek
 assert.match(interfaceSrc, /clearInterval\(typingTimer\)/, 'typingTimer must be cleared before reuse');
 assert.match(interfaceSrc, /clearTimeout\(timer\)/, 'toast timer must be cleared before reuse');
 
+const mpSrc = readSrc('src/multiplayer.js');
+assert.match(mpSrc, /if \(ws !== socket\) return;/, 'multiplayer socket handlers must ignore stale sockets');
+
+const electionUiSrc = readSrc('src/election-ui.js');
+assert.match(electionUiSrc, /const close = \(\) => \{\s*stopReveal\(\)/, 'election UI close must stop revealTimer');
+assert.match(electionUiSrc, /const resetCampaign = [\s\S]*?stopReveal\(\)/, 'election UI resetCampaign must stop revealTimer');
+
 console.log(
-  `Long-play health check passed (${poseCheckCount} resident poses, ${sceneSwitchCount} scene switches, ${encounterChecks} encounter ticks, 5000 env frames, 120-day save ${rawSaved.length}B, cache hits ${cacheStats.hits}/${cacheStats.calls}).`
+  `Long-play health check passed (${poseCheckCount} resident poses, ${sceneSwitchCount} scene switches, ${encounterChecks} encounter ticks, ${strollChecks} stroll checks, ${petitionChecks} petition checks, 5000 env frames, 20 mp island switches, 5 election cycles, save plateau day120=${day120Size}B/day240=${rawSaved.length}B, cache hits ${cacheStats.hits}/${cacheStats.calls}).`
 );

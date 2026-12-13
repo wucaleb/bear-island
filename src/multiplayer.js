@@ -108,13 +108,15 @@ export function createMultiplayer(handlers) {
 
   const connect = () => {
     clearTimeout(reconnectTimer);
+    reconnectTimer = null;
     if (disposed || !canConnect()) {
       emitStatus();
       return;
     }
     if (ws) {
-      try { ws.close(); } catch {}
+      const prev = ws;
       ws = null;
+      try { prev.close(); } catch {}
     }
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const qs = new URLSearchParams({ island: prefs.island, sid });
@@ -122,21 +124,25 @@ export function createMultiplayer(handlers) {
     if (lastSnapshot?.bear) qs.set('bear', lastSnapshot.bear);
     if (lastSnapshot?.room) qs.set('room', lastSnapshot.room);
     const url = `${proto}//${location.host}/ws?${qs.toString()}`;
+    let socket;
     try {
-      ws = new WebSocket(url);
+      socket = new WebSocket(url);
     } catch {
       emitStatus();
       return;
     }
+    ws = socket;
 
-    ws.addEventListener('open', () => {
+    socket.addEventListener('open', () => {
+      if (ws !== socket) return;
       connected = true;
       retryMs = 1500;
       if (lastSnapshot) send({ type: 'hello', ...lastSnapshot, name: prefs.name || lastSnapshot.name });
       emitStatus();
     });
 
-    ws.addEventListener('message', event => {
+    socket.addEventListener('message', event => {
+      if (ws !== socket) return;
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
       if (msg.type === 'welcome') {
@@ -183,6 +189,7 @@ export function createMultiplayer(handlers) {
     });
 
     const handleDisconnect = () => {
+      if (ws !== socket) return;
       const wasConnected = connected;
       connected = false;
       ws = null;
@@ -195,14 +202,16 @@ export function createMultiplayer(handlers) {
         emitStatus();
       }
       if (!disposed) {
+        clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(connect, retryMs);
         retryMs = Math.min(8000, Math.round(retryMs * 1.6));
       }
     };
 
-    ws.addEventListener('close', handleDisconnect);
-    ws.addEventListener('error', () => {
-      try { ws?.close(); } catch {}
+    socket.addEventListener('close', handleDisconnect);
+    socket.addEventListener('error', () => {
+      if (ws !== socket) return;
+      try { socket.close(); } catch {}
     });
   };
 
@@ -314,7 +323,10 @@ export function createMultiplayer(handlers) {
     dispose() {
       disposed = true;
       clearTimeout(reconnectTimer);
-      try { ws?.close(); } catch {}
+      reconnectTimer = null;
+      const prev = ws;
+      ws = null;
+      try { prev?.close(); } catch {}
     }
   };
 }
