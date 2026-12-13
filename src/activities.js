@@ -1692,6 +1692,148 @@ export const DEFAULT_PETITION_TURN_SECONDS = 2.8;
 export const DEFAULT_PETITION_STAND_POINT = [492, 238];
 export const DEFAULT_PETITION_ENTRY_POINT = [776, 252];
 export const DEFAULT_PETITION_EXIT_POINT = [803, 249];
+export const DEFAULT_APPROACH_CHANCE = 0.18;
+export const DEFAULT_APPROACH_CHECK_SECONDS = 2.8;
+export const DEFAULT_APPROACH_COOLDOWN_MINUTES = 60;
+export const DEFAULT_APPROACH_DAILY_LIMIT = 3;
+export const DEFAULT_APPROACH_MIN_DISTANCE = 34;
+export const DEFAULT_APPROACH_MAX_DISTANCE = 135;
+export const DEFAULT_APPROACH_TRIGGER_DISTANCE = 36;
+export const DEFAULT_APPROACH_THINK_SECONDS = 0.9;
+export const DEFAULT_APPROACH_MAX_SECONDS = 6.5;
+
+const SAFE_APPROACH_FALLBACK = {
+  'bear-01': [
+    {
+      kind: 'greeting',
+      thought: '💭 咦…？',
+      lines: [
+        '啊，剛好遠遠看見你在散步……本來只是想安靜路過，還是想過來打聲招呼。',
+        '今天島上的海風很溫和呢，沒什麼大事，就是留意到你剛好走來這附近。'
+      ]
+    },
+    {
+      kind: 'sharing',
+      thought: '💭 想起一事…',
+      lines: [
+        '剛才經過海岸那邊，好像看到退潮後多露出一小塊沒見過的貝殼……',
+        '好我會在思考看看，晚點再悄悄過去確認一下。'
+      ]
+    },
+    {
+      kind: 'invite',
+      thought: '💭 要不要…',
+      lines: [
+        '如果你現在不趕時間的話……要不要順著步道去麵包店或海邊那一帶走走？',
+        '不用刻意做什麼，就只是吹吹風、看看島上今天有什麼小變化。'
+      ]
+    }
+  ],
+  'bear-02': [
+    {
+      kind: 'greeting',
+      thought: '💭 慢慢走…',
+      lines: [
+        '呵呵，遠遠看見你的身影……我就不急不緩地走過來和你說聲早安啦。',
+        '慢慢來就好，在島上散步本來就不用趕時間，能這樣遇見真好。'
+      ]
+    },
+    {
+      kind: 'sharing',
+      thought: '💭 想起長椅…',
+      lines: [
+        '剛剛在廣場旁的長椅發呆了一下，遠方的山影和海水看起來都安安穩穩的呢。',
+        '繞遠路是最快的捷徑！今天沿著外圍步道多繞一小圈，心情也變得好踏實。'
+      ]
+    },
+    {
+      kind: 'invite',
+      thought: '💭 歇歇腳…',
+      lines: [
+        '走累的話，待會兒要不要一起找一張靠海的長椅坐下來發發呆？',
+        '聽聽浪花拍岸、吹吹海風，什麼都不做也是小熊島最棒的時光喔。'
+      ]
+    }
+  ],
+  'bear-03': [
+    {
+      kind: 'greeting',
+      thought: '💭 淡粉色光…',
+      lines: [
+        '呀，剛好在微光裡看見你呢……連步伐都像走進水彩畫冊裡一樣柔和。',
+        '今天的風裡帶著淡淡花香，想趁著這麼美的光線過來和你道聲安好呀。'
+      ]
+    },
+    {
+      kind: 'sharing',
+      thought: '💭 花瓣與光…',
+      lines: [
+        '今年的楓葉緩緩的飄落……剛剛西側花圃旁的新花瓣在陽光下透出蜜桃金色呢。',
+        '真希望以後進了名牌醫學院、成為溫柔的醫生，也能一直記得這道暖暖的光。'
+      ]
+    },
+    {
+      kind: 'invite',
+      thought: '💭 一起看看…',
+      lines: [
+        '如果不趕路的話，待會兒要不要一起繞去操場旁的花圃看看？',
+        '陽光斜斜照在葉片上的樣子特別細膩，順便幫心情也上一層粉彩呢。'
+      ]
+    }
+  ],
+  'bear-04': [
+    {
+      kind: 'greeting',
+      thought: '💭 ……遇見了',
+      lines: [
+        '……你好。聽見你的腳步聲，就走過來了。',
+        '……嗯，沒什麼特別的事。只是想確定你也安穩地在散步。'
+      ]
+    },
+    {
+      kind: 'sharing',
+      thought: '💭 海聲與書…',
+      lines: [
+        '剛剛在海邊聽了一會兒浪聲……咖啡廳那邊的窗光很靜。',
+        '書中的故事還是要靠自己的努力去實踐……今天我也慢慢往目標走了一小步。'
+      ]
+    },
+    {
+      kind: 'invite',
+      thought: '💭 安靜同行…',
+      lines: [
+        '……如果不嫌安靜的話，待會兒要不要一起去咖啡廳或碼頭邊坐一下？',
+        '不用一直說話……只是吹海風、聽浪聲，就很好。'
+      ]
+    }
+  ],
+  'bear-05': [
+    {
+      kind: 'greeting',
+      thought: '💭 哇！發現你！',
+      lines: [
+        '哇！！我從遠遠的地方就看到你了！馬上邁開小碎步衝過來打招呼！',
+        '別看我個子只有大家三分之二高，發現朋友的時候可是超級有精神的喔！'
+      ]
+    },
+    {
+      kind: 'sharing',
+      thought: '💭 超級發現！',
+      lines: [
+        '跟你說喔！我剛才仰頭看雲朵跟樹梢，發現今天的雲高得超級像棉花糖城堡！',
+        '連路邊的小石頭從我這個高度看過去都變得好大一顆，超級酷的對吧！'
+      ]
+    },
+    {
+      kind: 'invite',
+      thought: '💭 一起探險！',
+      lines: [
+        '哇！接下來你要去沙灘還是操場？如果是環島探險的話，我也可以！',
+        '我們一起去前面看看有沒有亮晶晶的小貝殼或跑道吧，超級期待！'
+      ]
+    }
+  ]
+};
 
 const SAFE_MAYOR_PETITION_FALLBACK = {
   petitions: {
@@ -1991,6 +2133,7 @@ let stargazeDialoguesCache;
 let morningDreamDialoguesCache;
 let walkChallengeDialoguesCache;
 let mayorPetitionsCache;
+let approachDialoguesCache;
 let campaignDataCache;
 let hiddenSpotsCache;
 
@@ -2090,6 +2233,10 @@ export function setWalkChallengeDialogues(dialogues) {
 
 export function setMayorPetitions(petitions) {
   mayorPetitionsCache = petitions ?? null;
+}
+
+export function setApproachDialogues(dialogues) {
+  approachDialoguesCache = dialogues ?? null;
 }
 
 export function setCampaignData(campaign) {
@@ -2234,6 +2381,12 @@ export function getMayorPetitions() {
   if (mayorPetitionsCache !== undefined) return mayorPetitionsCache;
   mayorPetitionsCache = readCharacterAssetJson('mayor-petitions.json');
   return mayorPetitionsCache ?? null;
+}
+
+export function getApproachDialogues() {
+  if (approachDialoguesCache !== undefined) return approachDialoguesCache;
+  approachDialoguesCache = readCharacterAssetJson('approach-dialogues.json');
+  return approachDialoguesCache ?? null;
 }
 
 export function getCampaignData() {
@@ -3590,4 +3743,261 @@ export function evaluateMayorPetition(state, context = {}) {
 /** Resolve the visitor's scheduled return pose once their hall-3f petition concludes. */
 export function resolveMayorPetitionReturnPose(visitor, state, context = {}) {
   return deriveResidentPose(visitor, state, context);
+}
+
+const VALID_APPROACH_KINDS = new Set(['greeting', 'sharing', 'invite']);
+
+/** Resolve timing, probability, distance, and daily limit settings for resident player approaches. */
+export function approachTimingFor(approachOverride) {
+  const data = approachOverride !== undefined ? approachOverride : getApproachDialogues();
+  const chance = Number.isFinite(data?.chance) && data.chance >= 0 && data.chance <= 1
+    ? data.chance
+    : DEFAULT_APPROACH_CHANCE;
+  const checkIntervalSeconds = Number.isFinite(data?.checkIntervalSeconds) && data.checkIntervalSeconds > 0
+    ? data.checkIntervalSeconds
+    : DEFAULT_APPROACH_CHECK_SECONDS;
+  const cooldownMinutes = Number.isFinite(data?.cooldownMinutes) && data.cooldownMinutes > 0
+    ? data.cooldownMinutes
+    : DEFAULT_APPROACH_COOLDOWN_MINUTES;
+  const dailyLimit = Number.isInteger(data?.dailyLimit) && data.dailyLimit >= 0
+    ? data.dailyLimit
+    : DEFAULT_APPROACH_DAILY_LIMIT;
+  const minDistance = Number.isFinite(data?.minDistance) && data.minDistance >= 0
+    ? data.minDistance
+    : DEFAULT_APPROACH_MIN_DISTANCE;
+  const maxDistance = Number.isFinite(data?.maxDistance) && data.maxDistance > minDistance
+    ? data.maxDistance
+    : Math.max(minDistance + 40, DEFAULT_APPROACH_MAX_DISTANCE);
+  const triggerDistance = Number.isFinite(data?.triggerDistance) && data.triggerDistance > 0
+    ? data.triggerDistance
+    : DEFAULT_APPROACH_TRIGGER_DISTANCE;
+  const thinkSeconds = Number.isFinite(data?.thinkSeconds) && data.thinkSeconds > 0
+    ? data.thinkSeconds
+    : DEFAULT_APPROACH_THINK_SECONDS;
+  const maxApproachSeconds = Number.isFinite(data?.maxApproachSeconds) && data.maxApproachSeconds > 0
+    ? data.maxApproachSeconds
+    : DEFAULT_APPROACH_MAX_SECONDS;
+  return {
+    chance,
+    checkIntervalSeconds,
+    cooldownMinutes,
+    dailyLimit,
+    minDistance,
+    maxDistance,
+    triggerDistance,
+    thinkSeconds,
+    maxApproachSeconds
+  };
+}
+
+/** Return true if today's resident-to-player approach count has reached the daily cap. */
+export function isResidentApproachLimitReached(state, dailyLimit = DEFAULT_APPROACH_DAILY_LIMIT) {
+  const limit = Number.isInteger(dailyLimit) && dailyLimit >= 0 ? dailyLimit : DEFAULT_APPROACH_DAILY_LIMIT;
+  if (limit === 0) return true;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const rec = state?.residentApproach;
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+  if (rec.day !== day) return false;
+  const count = Number.isInteger(rec.count) && rec.count >= 0 ? rec.count : 0;
+  return count >= limit;
+}
+
+/** Return true if a resident-to-player approach is still inside the cooldown window. */
+export function isResidentApproachOnCooldown(state, cooldownMinutes = DEFAULT_APPROACH_COOLDOWN_MINUTES, lastApproachOverride = null) {
+  const rec = lastApproachOverride ?? state?.residentApproach;
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+  const lastDay = Number.isInteger(rec.lastDay) && rec.lastDay >= 1
+    ? rec.lastDay
+    : (Number.isInteger(rec.day) && rec.day >= 1 ? rec.day : null);
+  const lastMinutes = Number.isFinite(rec.lastMinutes)
+    ? rec.lastMinutes
+    : (Number.isFinite(rec.minutes) ? rec.minutes : null);
+  if (!lastDay || !Number.isFinite(lastMinutes)) return false;
+  return isWithinCooldownWindow({ day: lastDay, minutes: lastMinutes }, state, cooldownMinutes);
+}
+
+/**
+ * Guard check for whether a resident bear may spontaneously think and walk up to the player.
+ * Blocks night sleep, mayor office hours, indoor/rainy scenes, and busy player states.
+ */
+export function canResidentApproachPlayer(bearId, state, context = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  const playerBearId = context.playerBearId ?? state?.player ?? null;
+  if (playerBearId === bearId) return false;
+  if (context.talkingBearId) return false;
+  if (context.isPaused || context.detailsOpen || context.isFishing || context.isSleeping || context.isSeated || context.isRacing || context.isMiniGame) {
+    return false;
+  }
+  if (state?.weather === 'rain') return false;
+  const hasRoom = typeof context.currentRoom === 'string' && context.currentRoom.length > 0;
+  if (hasRoom && !isOutdoorRoom(context.currentRoom)) return false;
+  if (context.isSeated || context.isSleeping || context.isTransitioning || context.hasActiveEncounter || context.hasActiveStroll || context.hasMayorPetition) {
+    return false;
+  }
+  const act = residentActivityFor(bearId, state, context.schedules);
+  if (act.source === 'night' || act.idleType === 'sleep') return false;
+  if (act.source === 'mayor' || act.seated) return false;
+  if (act.source === 'rain' || !isOutdoorRoom(act.room)) return false;
+  if (hasRoom && act.room !== context.currentRoom) return false;
+  return true;
+}
+
+function normalizeApproachEntries(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const clean = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const lines = normalizeLineChoices(item.lines);
+    if (!lines.length) continue;
+    const kind = typeof item.kind === 'string' && VALID_APPROACH_KINDS.has(item.kind) ? item.kind : 'greeting';
+    const thought = typeof item.thought === 'string' && item.thought.trim() ? item.thought.trim() : '💭 …！';
+    clean.push({ kind, thought, lines });
+  }
+  return clean;
+}
+
+/** Pick a personality-matched approach opener (greeting / sharing / invite) for a resident bear. */
+export function pickApproachDialogue(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+
+  const data = options && Object.hasOwn(options, 'approachDialogues')
+    ? options.approachDialogues
+    : getApproachDialogues();
+  const bearsMap = data && typeof data === 'object' && !Array.isArray(data) && Object.hasOwn(data, 'bears') && data.bears && typeof data.bears === 'object'
+    ? data.bears
+    : null;
+  const assetEntries = bearsMap && Object.hasOwn(bearsMap, bearId)
+    ? normalizeApproachEntries(bearsMap[bearId])
+    : [];
+  const pool = assetEntries.length ? assetEntries : normalizeApproachEntries(SAFE_APPROACH_FALLBACK[bearId]);
+  if (!pool.length) return null;
+
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const rec = state?.residentApproach;
+  const count = rec && typeof rec === 'object' && rec.day === day && Number.isInteger(rec.count) && rec.count >= 0
+    ? rec.count
+    : 0;
+  const variant = Number.isInteger(options?.variant) ? Math.abs(options.variant) : 0;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  const idx = Math.abs((day - 1) + count + variant + bearOffset) % pool.length;
+  const chosen = pool[idx];
+  return {
+    bearId,
+    kind: chosen.kind,
+    thought: chosen.thought,
+    lines: [...chosen.lines]
+  };
+}
+
+/**
+ * Evaluate nearby outdoor residents to see if one spots the player with a thought bubble
+ * and walks over for a short personality-driven chat.
+ */
+export function evaluateResidentApproach(candidates, state, options = {}) {
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+  const {
+    currentRoom = null,
+    playerPos = null,
+    playerBearId = state?.player ?? null,
+    talkingBearId = null,
+    floorScale = 1,
+    schedules = undefined,
+    approachDialogues = undefined,
+    lastApproach = null,
+    roll = null
+  } = options;
+
+  if (!playerBearId || !isOutdoorRoom(currentRoom) || state?.weather === 'rain') return null;
+  if (talkingBearId || options.isPaused || options.detailsOpen || options.isFishing || options.isSleeping || options.isPlayerSeated || options.isRacing || options.isMiniGame) {
+    return null;
+  }
+
+  const data = approachDialogues !== undefined ? approachDialogues : getApproachDialogues();
+  const timing = approachTimingFor(data);
+  if (isResidentApproachLimitReached(state, timing.dailyLimit)) return null;
+  if (isResidentApproachOnCooldown(state, timing.cooldownMinutes, lastApproach)) return null;
+
+  const px = Array.isArray(playerPos) ? playerPos[0] : playerPos?.x;
+  const py = Array.isArray(playerPos) ? playerPos[1] : playerPos?.y;
+  if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+  const safeScale = Number.isFinite(floorScale) && floorScale > 0 ? floorScale : 1;
+
+  const minDist = Number.isFinite(options.minDistance) && options.minDistance >= 0 ? options.minDistance : timing.minDistance;
+  const maxDist = Number.isFinite(options.maxDistance) && options.maxDistance > minDist ? options.maxDistance : timing.maxDistance;
+  const lastBearId = (lastApproach ?? state?.residentApproach)?.lastBearId ?? null;
+
+  const eligible = [];
+  for (const c of candidates) {
+    if (!c || !VALID_BEAR_IDS.has(c.bearId) || c.room !== currentRoom) continue;
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
+    if (!canResidentApproachPlayer(c.bearId, state, {
+      currentRoom,
+      playerBearId,
+      talkingBearId,
+      isSeated: Boolean(c.isSeated),
+      isSleeping: Boolean(c.isSleeping),
+      isTransitioning: Boolean(c.isTransitioning),
+      hasActiveEncounter: Boolean(c.hasActiveEncounter),
+      hasActiveStroll: Boolean(c.hasActiveStroll),
+      hasMayorPetition: Boolean(c.hasMayorPetition),
+      schedules
+    })) {
+      continue;
+    }
+    const dist = Math.hypot(c.x - px, (c.y - py) * safeScale);
+    if (dist < minDist || dist > maxDist) continue;
+    eligible.push({ ...c, dist });
+  }
+  if (!eligible.length) return null;
+
+  eligible.sort((a, b) => {
+    const aSame = a.bearId === lastBearId ? 1 : 0;
+    const bSame = b.bearId === lastBearId ? 1 : 0;
+    if (aSame !== bSame) return aSame - bSame;
+    if (Math.abs(a.dist - b.dist) > 0.001) return a.dist - b.dist;
+    return a.bearId < b.bearId ? -1 : a.bearId > b.bearId ? 1 : 0;
+  });
+
+  const chanceRoll = Number.isFinite(roll) ? roll : Math.random();
+  if (chanceRoll >= timing.chance) return null;
+
+  const chosen = eligible[0];
+  const dialogue = pickApproachDialogue(chosen.bearId, state, { approachDialogues: data });
+  if (!dialogue) return null;
+
+  return {
+    bearId: chosen.bearId,
+    room: currentRoom,
+    distance: chosen.dist,
+    kind: dialogue.kind,
+    thought: dialogue.thought,
+    lines: dialogue.lines,
+    thinkSeconds: timing.thinkSeconds,
+    triggerDistance: timing.triggerDistance,
+    maxApproachSeconds: timing.maxApproachSeconds,
+    cooldownMinutes: timing.cooldownMinutes,
+    dailyLimit: timing.dailyLimit
+  };
+}
+
+/** Record a completed resident-to-player approach in save state for daily limit & cooldown tracking. */
+export function recordResidentApproach(state, bearId, options = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const minutes = normalizeScheduleMinutes(Number.isFinite(options?.minutes) ? options.minutes : state.minutes);
+  const prev = state.residentApproach;
+  const prevCount = prev && typeof prev === 'object' && !Array.isArray(prev) && prev.day === day && Number.isInteger(prev.count) && prev.count >= 0
+    ? prev.count
+    : 0;
+  state.residentApproach = {
+    day,
+    count: Math.min(20, prevCount + 1),
+    lastDay: day,
+    lastMinutes: minutes,
+    lastBearId: VALID_BEAR_IDS.has(bearId) ? bearId : null
+  };
+  return state.residentApproach;
 }

@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -37,6 +37,7 @@ async function start() {
     data('assets/characters/morning-dreams.json').catch(() => null),
     data('assets/characters/walk-challenge.json').catch(() => null),
     data('assets/characters/mayor-petitions.json').catch(() => null),
+    data('assets/characters/approach-dialogues.json').catch(() => null),
     data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
     data('assets/scenery/hidden-spots.json').catch(() => []),
@@ -52,6 +53,7 @@ async function start() {
   setMorningDreamDialogues(morningDreamDialogues);
   setWalkChallengeDialogues(walkChallengeDialogues);
   setMayorPetitions(mayorPetitions);
+  setApproachDialogues(approachDialogues);
   setCampaignData(campaign);
   setHiddenSpots(hiddenSpotsData);
   const [rooms, profiles] = await Promise.all([
@@ -196,6 +198,9 @@ async function start() {
       this.residentEncounterCooldowns = new Map();
       this.mayorPetition = null;
       this.mayorPetitionCooldown = null;
+      this.residentApproach = null;
+      this.residentApproachCooldownAt = 0;
+      this.residentApproachCheckAt = 0;
       this.residentSync = createResidentSyncManager({ offSceneIntervalMinutes: 10 });
       this.residentPoseContext = {
         map,
@@ -589,6 +594,7 @@ async function start() {
           if (hiddenByRole) {
             this.cancelResidentEncounter(resident);
             this.cancelCompanionStroll(resident, false);
+            if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
             resident.enteringRoom = null;
             clearWalkerRoute(resident);
             resident.targetRoom = act.room;
@@ -606,6 +612,7 @@ async function start() {
           if (resident.slotKey !== nextKey || resident.targetRoom !== act.room) {
             this.cancelResidentEncounter(resident);
             this.cancelCompanionStroll(resident, false);
+            if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
             const nextPatrol = pose?.patrol ?? (act.room === 'island' && act.points?.length ? act.points : resident.data.activity);
             if (act.room === 'island') {
               if (resident.targetRoom !== 'island' && !resident.sprite.visible) {
@@ -1114,6 +1121,7 @@ async function start() {
       this.activeEncounters = [];
       this.activeStrolls = [];
       this.mayorPetition = null;
+      this.residentApproach = null;
       this.route.setVisible((this.showRoute || Boolean(this.marathon)) && destination === map);
       const [width,height] = destination.size;
       const separateArea = destination !== map;
@@ -1474,6 +1482,7 @@ async function start() {
       if (!walker) return;
       this.cancelResidentEncounter(walker);
       this.cancelCompanionStroll(walker, false);
+      if (this.residentApproach?.walker === walker) this.cancelResidentApproach(false);
       walker.leaving = false;
       clearWalkerRoute(walker);
       walker.patrol = null;
@@ -4357,6 +4366,17 @@ async function start() {
       this.ui.close();
     }
 
+    buildGiftExtra(resident) {
+      const bagTreats = (state.bag ?? []).map(treatById).filter(Boolean);
+      if (!bagTreats.length || (state.giftedToday ?? []).includes(resident.data.id)) return null;
+      const wish = dailyWishForBear(resident.data.id, state.day ?? 1);
+      const pick = bagTreats.find(t => t.id === wish?.id) ?? bagTreats[0];
+      return {
+        label: '送出 ' + pick.icon + ' ' + pick.name,
+        handler: () => this.giftBear(resident, pick)
+      };
+    }
+
     talk(resident) {
       const {data,sprite,profile,indoorVisit} = resident;
       const resPt = this.walkerTalkPoint(resident);
@@ -4373,6 +4393,7 @@ async function start() {
         this.talkingResident = resident;
         this.cancelResidentEncounter(resident);
         this.cancelCompanionStroll(resident, true);
+        if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
         if (!indoorVisit?.seated && !resident.seatState && !resident.sleepState && sprite.setFrame) {
           const face = faceAlong(this.position.x - sprite.x,this.position.y * this.floorScale - sprite.y,'down');
           sprite.setFrame(profile.idle[face]);
@@ -4381,16 +4402,7 @@ async function start() {
         if (markMorningDreamTalked(data.id, state)) this.save();
         const todayEv = dailyEventForDay(state.day ?? 1, state);
         const canStroll = todayEv.id === 'stroll-invite' && !todayEv.resolved && todayEv.hostId === data.id;
-        let giftExtra = null;
-        const bagTreats = (state.bag ?? []).map(treatById).filter(Boolean);
-        if (bagTreats.length && !(state.giftedToday ?? []).includes(data.id)) {
-          const wish = dailyWishForBear(data.id, state.day ?? 1);
-          const pick = bagTreats.find(t => t.id === wish?.id) ?? bagTreats[0];
-          giftExtra = {
-            label: '送出 ' + pick.icon + ' ' + pick.name,
-            handler: () => this.giftBear(resident, pick)
-          };
-        }
+        const giftExtra = this.buildGiftExtra(resident);
         const strollLabel = canStroll ? '🐾 答應一起散步' : null;
         const strollHandler = canStroll ? () => this.acceptDailyStroll(resident, todayEv) : null;
         this.ui.show(title,displayName,lines,strollLabel,strollHandler,() => {
@@ -4790,10 +4802,242 @@ async function start() {
       }
     }
 
+    isPlayerBusyForApproach() {
+      return Boolean(
+        !state.player
+        || this.ui?.paused
+        || this.ui?.detailsOpen
+        || this.talkingResident
+        || this.fishing
+        || this.sleep
+        || this.seat
+        || this.trackRace
+        || this.ovenGame
+        || this.beachHunt
+        || this.marathon
+      );
+    }
+
+    findApproachTarget(walker) {
+      const px = this.position.x;
+      const py = this.position.y;
+      const dx = walker.pos.x - px;
+      const dy = (walker.pos.y - py) * this.floorScale;
+      const len = Math.hypot(dx, dy);
+      if (len > 24 && this.current) {
+        const ox = Math.round(px + (dx / len) * 22);
+        const oy = Math.round(py + ((dy / len) * 22) / this.floorScale);
+        if (walkable(this.current, ox, oy)) return [ox, oy];
+      }
+      return [px, py];
+    }
+
+    cancelResidentApproach(restorePatrol = true) {
+      const ap = this.residentApproach;
+      if (!ap) return;
+      const walker = ap.walker;
+      this.residentApproach = null;
+      if (!walker) return;
+      if (walker.approach === ap) walker.approach = null;
+      if (!walker.encounter) walker.bubble?.setVisible(false);
+      clearWalkerRoute(walker);
+      if (walker.vel) {
+        walker.vel.x = 0;
+        walker.vel.y = 0;
+      }
+      walker.walkDistance = 0;
+      walker.stall = 0;
+      if (
+        restorePatrol
+        && this.current
+        && this.isWalkerVisible(walker)
+        && !walker.leaving
+        && !walker.enteringRoom
+        && !walker.seatState
+        && !walker.sleepState
+      ) {
+        const dest = walker.patrol?.length
+          ? walker.patrol[(walker.patrolIndex ?? 0) % walker.patrol.length]
+          : walker.indoorVisit?.point ?? null;
+        if (dest) {
+          planWalkerRoute(walker, this.current, dest, { floorScale: this.floorScale });
+        }
+      }
+    }
+
+    triggerResidentApproachDialogue(ap) {
+      const walker = ap?.walker;
+      if (!walker || !walker.pos) {
+        this.cancelResidentApproach(false);
+        return;
+      }
+      const { data, profile, sprite } = walker;
+      const lines = ap.lines;
+      this.cancelResidentApproach(false);
+      this.residentApproachCooldownAt = performance.now() + 20000;
+      recordResidentApproach(state, data.id);
+      this.save();
+
+      walker.facing = faceAlong(this.position.x - walker.pos.x, (this.position.y - walker.pos.y) * this.floorScale, walker.facing ?? 'down');
+      sprite?.setFrame?.(profile.idle[walker.facing]);
+      this.facing = faceAlong(walker.pos.x - this.position.x, (walker.pos.y - this.position.y) * this.floorScale, this.facing);
+      this.walkTarget = null;
+      this.walkQueue = [];
+
+      this.talkingResident = walker;
+      const isMayor = data.id === currentMayorId(state);
+      const title = isMayor
+        ? (state.election ? '第 ' + state.election.term + ' 屆小熊島長 · 主動搭話' : '第一屆小熊島市長 · 主動搭話')
+        : '💭 島上偶遇';
+      const displayName = isMayor ? data.name + '市長' : data.name;
+      const giftExtra = this.buildGiftExtra(walker);
+      sound.play('page');
+      this.ui.show(title, displayName, lines, null, null, () => {
+        if (this.talkingResident === walker) this.talkingResident = null;
+        walker.pauseUntil = performance.now() + 1200;
+      }, giftExtra);
+    }
+
+    updateResidentApproach(time, dt) {
+      if (this.residentApproach) {
+        const ap = this.residentApproach;
+        const w = ap.walker;
+        const dist = w?.pos
+          ? Math.hypot(this.position.x - w.pos.x, (this.position.y - w.pos.y) * this.floorScale)
+          : Infinity;
+        const stillValid = Boolean(
+          w
+          && this.walkers?.includes(w)
+          && this.isWalkerVisible(w)
+          && this.current
+          && ap.room === this.current.id
+          && isOutdoorRoom(this.current.id)
+          && state.weather !== 'rain'
+          && !this.isPlayerBusyForApproach()
+          && !w.encounter
+          && !w.stroll
+          && !w.mayorPetition
+          && !w.seatState
+          && !w.sleepState
+          && !w.enteringRoom
+          && !w.leaving
+          && dist <= 200
+          && canResidentApproachPlayer(w.data.id, state, {
+            currentRoom: this.current.id,
+            playerBearId: state.player
+          })
+        );
+        if (!stillValid) {
+          this.cancelResidentApproach(true);
+          this.residentApproachCooldownAt = time + 12000;
+          return;
+        }
+        this.positionWalkerBubble(w, ap.thought);
+        if (dt <= 0) return;
+
+        ap.elapsed += dt;
+        if (ap.phase === 'think') {
+          w.facing = faceAlong(this.position.x - w.pos.x, (this.position.y - w.pos.y) * this.floorScale, w.facing ?? 'down');
+          if (ap.elapsed >= ap.thinkSeconds) {
+            ap.phase = 'approach';
+            ap.elapsed = 0;
+            ap.replanAt = 0;
+            const target = this.findApproachTarget(w);
+            const planned = planWalkerRoute(w, this.current, target, {
+              floorScale: this.floorScale,
+              arrivalRadius: ap.triggerDistance * 0.7,
+              force: true
+            });
+            if (!planned.arrived && !w.route?.length && dist > ap.triggerDistance) {
+              this.cancelResidentApproach(true);
+              this.residentApproachCooldownAt = time + 12000;
+            }
+          }
+          return;
+        }
+
+        if (ap.phase === 'approach') {
+          if (dist <= ap.triggerDistance) {
+            this.triggerResidentApproachDialogue(ap);
+            return;
+          }
+          if (ap.elapsed >= ap.maxApproachSeconds || (w.stall ?? 0) > 1.1) {
+            this.cancelResidentApproach(true);
+            this.residentApproachCooldownAt = time + 12000;
+            return;
+          }
+          ap.replanAt -= dt;
+          if (ap.replanAt <= 0 || !w.route?.length) {
+            ap.replanAt = 0.45;
+            const target = this.findApproachTarget(w);
+            planWalkerRoute(w, this.current, target, {
+              floorScale: this.floorScale,
+              arrivalRadius: ap.triggerDistance * 0.7,
+              force: true
+            });
+          }
+        }
+        return;
+      }
+
+      if (dt <= 0 || !this.current || !isOutdoorRoom(this.current.id) || state.weather === 'rain') return;
+      if (this.isPlayerBusyForApproach()) return;
+      if (this.activeEncounters?.length || this.activeStrolls?.length) return;
+
+      const timing = approachTimingFor();
+      if (time < (this.residentApproachCooldownAt ?? 0)) return;
+      if (time < (this.residentApproachCheckAt ?? 0)) return;
+      this.residentApproachCheckAt = time + timing.checkIntervalSeconds * 1000;
+
+      const candidates = [];
+      for (const w of this.walkers ?? []) {
+        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || w.approach) continue;
+        candidates.push({
+          bearId: w.data.id,
+          room: this.current.id,
+          x: w.pos.x,
+          y: w.pos.y,
+          isSeated: Boolean(w.seatState || w.indoorVisit?.seated),
+          isSleeping: Boolean(w.sleepState),
+          isTransitioning: Boolean(w.enteringRoom || w.leaving)
+        });
+      }
+      if (!candidates.length) return;
+
+      const match = evaluateResidentApproach(candidates, state, {
+        currentRoom: this.current.id,
+        playerPos: [this.position.x, this.position.y],
+        playerBearId: state.player,
+        floorScale: this.floorScale
+      });
+      if (!match) return;
+
+      const walker = this.walkers.find(w => w.data.id === match.bearId);
+      if (!walker) return;
+      clearWalkerRoute(walker);
+      walker.vel.x = 0;
+      walker.vel.y = 0;
+      walker.walkDistance = 0;
+      walker.stall = 0;
+      walker.facing = faceAlong(this.position.x - walker.pos.x, (this.position.y - walker.pos.y) * this.floorScale, walker.facing ?? 'down');
+
+      const ap = {
+        ...match,
+        walker,
+        phase: 'think',
+        elapsed: 0,
+        replanAt: 0
+      };
+      walker.approach = ap;
+      this.residentApproach = ap;
+      this.positionWalkerBubble(walker, ap.thought);
+    }
+
     animateResidents(time, dt = 0) {
       this.updateMayorPetition(time, dt);
       this.updateResidentEncounters(time, dt);
       this.updateCompanionStrolls(time, dt);
+      this.updateResidentApproach(time, dt);
       const indoors = isIndoors(this.current);
       const {speed,pauseSeconds} = residentSchedule(state, indoors);
       const strideScale = this.current === map ? 0.83 : 1;
@@ -4818,7 +5062,7 @@ async function start() {
           sprite.setFrame(profile.idle[face]);
           return;
         }
-        if (walker.encounter) {
+        if (walker.encounter || walker.approach?.phase === 'think') {
           const footY = pos.y * this.floorScale;
           shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
           sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(profile.idle[walker.facing ?? 'down']);
@@ -4965,6 +5209,31 @@ async function start() {
           sleep.elapsed += dt;
           if (sleep.phase === 'rest' && sleep.elapsed >= 0.65) sleep.phase = 'sleeping';
           this.renderResidentSleep(walker, dt);
+          return;
+        }
+
+        if (walker.approach?.phase === 'approach') {
+          if (walker.route?.length) {
+            const nextPt = walker.route[0];
+            if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
+              walker.route.shift();
+            }
+          }
+          const target = walker.route?.[0] ?? null;
+          let moving = false;
+          if (target) {
+            moving = moveWalkerAlong(walker, target);
+            walker.stall = moving ? 0 : (walker.stall ?? 0) + dt;
+          } else {
+            vel.x = 0;
+            vel.y = 0;
+            walker.walkDistance = 0;
+            walker.stall = (walker.stall ?? 0) + dt;
+          }
+          const footY = pos.y * this.floorScale;
+          const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+          shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+          sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
           return;
         }
 
