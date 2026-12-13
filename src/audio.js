@@ -9,10 +9,11 @@ export const MUSIC_TRACKS = [
 ];
 
 export function islandSound() {
-  let context, volume, filter, noiseBuffer;
+  let context, masterGain, volume, filter, noiseBuffer;
   let musicBus, musicFilter, dryGain, wetGain, reverbNode;
   let active = false;
   let musicId = 'off';
+  let masterVolume = 0.8;
   let isIndoorsNow = false;
   let lastType = 0;
 
@@ -49,6 +50,9 @@ export function islandSound() {
     const Audio = window.AudioContext ?? window.webkitAudioContext;
     if (!Audio) return null;
     context = new Audio();
+    masterGain = context.createGain();
+    masterGain.gain.value = masterVolume;
+    masterGain.connect(context.destination);
 
     // Ambient ocean/wind/rain loop
     const duration = 6;
@@ -67,7 +71,7 @@ export function islandSound() {
     filter.type = 'lowpass';
     volume = context.createGain();
     volume.gain.value = 0;
-    source.connect(filter).connect(volume).connect(context.destination);
+    source.connect(filter).connect(volume).connect(masterGain);
     source.start();
 
     // Warm acoustic chamber music bus with stereo hall reverb
@@ -83,8 +87,8 @@ export function islandSound() {
     reverbNode = createHallReverb(context);
 
     musicBus.connect(musicFilter);
-    musicFilter.connect(dryGain).connect(context.destination);
-    musicFilter.connect(reverbNode).connect(wetGain).connect(context.destination);
+    musicFilter.connect(dryGain).connect(masterGain);
+    musicFilter.connect(reverbNode).connect(wetGain).connect(masterGain);
 
     // Short reusable noise buffer for organic footsteps & paper rustle.
     const shortLen = Math.floor(context.sampleRate * 0.2);
@@ -494,7 +498,7 @@ export function islandSound() {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.014, duration * 0.25));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    osc.connect(g).connect(context.destination);
+    osc.connect(g).connect(masterGain ?? context.destination);
     osc.start(t0);
     osc.stop(t0 + duration + 0.02);
   }
@@ -512,7 +516,7 @@ export function islandSound() {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
-    src.connect(flt).connect(g).connect(context.destination);
+    src.connect(flt).connect(g).connect(masterGain ?? context.destination);
     src.start(t0);
     src.stop(t0 + duration + 0.02);
   }
@@ -629,6 +633,15 @@ export function islandSound() {
       tone(987.77, 0.28, 0.046, 'sine', 0.09);
     }
   };
+
+  setSound.setVolume = val => {
+    masterVolume = Number.isFinite(val) ? Math.max(0, Math.min(1, val)) : 0.8;
+    if (masterGain && context) {
+      masterGain.gain.setTargetAtTime(masterVolume, context.currentTime, 0.04);
+    }
+    return masterVolume;
+  };
+  setSound.getVolume = () => masterVolume;
 
   return setSound;
 }

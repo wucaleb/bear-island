@@ -1,4 +1,5 @@
 import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint } from './activities.js?v=85';
+import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
   const by = id => document.getElementById(id);
@@ -57,6 +58,15 @@ export function bindInterface(state, bears, places, actions) {
   const electionBtn = by('election-btn');
   const electionModal = by('election-modal');
   const leaderboardModal = by('leaderboard-modal');
+  const settingsModal = by('settings-modal');
+  const settingsBtn = by('settings-btn');
+  const settingsClose = by('settings-close');
+  const settingsDone = by('settings-done');
+  const settingsReset = by('settings-reset');
+  const volumeInput = by('setting-volume');
+  const volumeVal = by('setting-volume-val');
+  const speedGroup = by('setting-speed-group');
+  const fontGroup = by('setting-font-group');
   const leaderboardOpenBtn = by('leaderboard-open');
   const bagPills = by('bag-pills');
   const albumGrid = by('album-grid');
@@ -136,12 +146,13 @@ export function bindInterface(state, bears, places, actions) {
     }
     let idx = 0;
     purpose.textContent = '';
+    const speedMs = TEXT_SPEED_MS[state.settings?.textSpeed] ?? 22;
     typingTimer = setInterval(() => {
       idx += 1;
       purpose.textContent = chars.slice(0,idx).join('');
       if (idx % 2 === 1) actions.onType?.();
       if (idx >= chars.length) finishTyping();
-    },22);
+    },speedMs);
   };
   const close = () => {
     finishTyping();
@@ -998,6 +1009,58 @@ export function bindInterface(state, bears, places, actions) {
     openLeaderboard('track');
   };
 
+  state.settings = sanitizeSettings(state.settings);
+  const syncSettingsUi = () => {
+    state.settings = sanitizeSettings(state.settings);
+    document.body.dataset.fontSize = state.settings.fontSize;
+    const pct = Math.round(state.settings.volume * 100);
+    if (volumeInput) volumeInput.value = String(pct);
+    if (volumeVal) volumeVal.textContent = pct === 0 ? '靜音' : pct + '%';
+    speedGroup?.querySelectorAll('button[data-speed]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.speed === state.settings.textSpeed));
+    });
+    fontGroup?.querySelectorAll('button[data-font-size]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.fontSize === state.settings.fontSize));
+    });
+  };
+  syncSettingsUi();
+  const applySettings = patch => {
+    state.settings = sanitizeSettings({ ...state.settings, ...patch });
+    syncSettingsUi();
+    actions.onSettingsChange?.(state.settings);
+  };
+  if (settingsBtn && settingsModal) {
+    settingsBtn.onclick = () => {
+      setMenu(false);
+      syncSettingsUi();
+      if (!settingsModal.open) settingsModal.showModal();
+    };
+  }
+  if (settingsClose && settingsModal) settingsClose.onclick = () => settingsModal.close();
+  if (settingsDone && settingsModal) settingsDone.onclick = () => settingsModal.close();
+  settingsModal?.addEventListener('click', e => {
+    if (e.target === settingsModal) settingsModal.close();
+  });
+  volumeInput?.addEventListener('input', () => {
+    applySettings({ volume: Number(volumeInput.value) / 100 });
+  });
+  speedGroup?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-speed]');
+    if (!btn) return;
+    applySettings({ textSpeed: btn.dataset.speed });
+  });
+  fontGroup?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-font-size]');
+    if (!btn) return;
+    applySettings({ fontSize: btn.dataset.fontSize });
+  });
+  if (settingsReset) {
+    settingsReset.onclick = () => {
+      applySettings({ ...DEFAULT_SETTINGS });
+      notify('已恢復預設設定');
+    };
+  }
+
   if (electionBtn) electionBtn.onclick = () => { setMenu(false); actions.openElection?.(); };
   by('journal').onclick = () => { setMenu(false); guide.hidden = true; openNotebook(); };
   by('journal-close').onclick = hideNotebook;
@@ -1015,7 +1078,7 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open) return;
+    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || settingsModal?.open) return;
     if (e.key === 'Escape') {
       if (ovenHud && !ovenHud.hidden) { e.preventDefault(); actions.closeOvenGame?.(); return; }
       if (chatPanel && !chatPanel.hidden) { e.preventDefault(); closeChat(); return; }
@@ -1066,7 +1129,7 @@ export function bindInterface(state, bears, places, actions) {
       const display = coarse ? label : label + '  [Space]';
       if (interact.textContent !== display) interact.textContent = display;
       interact.hidden = !details.hidden || (label === '互動' && !action);
-      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(settingsModal?.open);
       if (document.body.dataset.overlay !== String(overlay)) {
         document.body.dataset.overlay = String(overlay);
       }
@@ -1087,7 +1150,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     },
     get paused() {
-      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
     },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
