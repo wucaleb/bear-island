@@ -92,34 +92,34 @@ export function dailyFindsForRoom(roomId, day = 1, foundToday = []) {
 
 const pairGreetings = {
   'bear-01': {
-    'bear-02': '胖胖！今天海風很溫柔，要不要一起去碼頭看看渡輪？',
-    'bear-03': '美美，我剛才經過花園，那邊的花開得跟你一樣亮眼呢！',
-    'bear-04': '哈瑞寶，今天笑得好燦爛呀～我們待會兒去海濱咖啡廳喝杯熱可可好不好？',
-    'bear-05': '小 zion！差點沒看到站在花盆旁邊的你，來跟哥哥一起巡島囉！'
+    'bear-02': '胖胖，今天海風吹起來滿舒服的……你剛才是不是又在看渡輪呀？',
+    'bear-03': '美美，剛才經過花圃，花色開得比昨天還細緻……原來是你每天照顧的呀。',
+    'bear-04': '哈瑞寶，看你正安靜整理筆記，我就不多打擾了……咖啡廳的熱可可應該剛煮好。',
+    'bear-05': '小 zion，剛剛差點沒注意到你蹲在花盆旁邊……發現什麼新東西了嗎？'
   },
   'bear-02': {
-    'bear-01': '小濤！遠遠就看到你的草莓毛帽在晃動，今天也元氣滿滿呢。',
-    'bear-03': '美美，今天操場草地很舒服，你剛剛是不是又在找四葉草？',
+    'bear-01': '小濤呀，遠遠看著你的草莓毛帽慢慢走過來，今天也別急著趕路喔。',
+    'bear-03': '美美呀，今天草地曬得暖暖的，慢慢挑幾朵喜歡的野花也很好呢。',
     'bear-04': '哈瑞寶，慢慢走沒關係，島上的風景就是要悠閒逛才最棒。',
-    'bear-05': '哎呀，小 zion 真是可愛到想捧在手心！待會兒分你一半剛出爐的麵包喔。'
+    'bear-05': '小 zion 呀，跑那麼快小心跌倒……待會兒分你一塊剛出爐的麵包，坐下來慢慢吃。'
   },
   'bear-03': {
-    'bear-01': '小濤嗨嗨！你的紅綠圍巾配這座島的顏色真的好可愛喔。',
-    'bear-02': '胖胖！我剛剛聞到麵包店飄出奶油香，要不要順路去看看？',
-    'bear-04': '哈瑞寶！今天天氣不錯，一起去玻璃植栽房曬曬太陽吧？',
-    'bear-05': '迷你 zion！你待在花叢旁邊跟小花一樣大耶，太可愛了！'
+    'bear-01': '小濤，你的紅綠圍巾在微光下像冬天的松果一樣柔和呢。',
+    'bear-02': '胖胖，晨光麵包店飄出的金黃奶油香，把整條街都染暖了呢。',
+    'bear-04': '哈瑞寶，玻璃植栽房今天的光線像粉彩一樣透明，待會兒要不要也來坐坐？',
+    'bear-05': '迷你 zion，你站在淺粉小花旁邊的樣子，像繪本裡的小精靈一樣可愛呢。'
   },
   'bear-04': {
-    'bear-01': '小濤……謝謝你每次經過都會跟我打招呼，聽見你的腳步聲我就安心了。',
-    'bear-02': '胖胖，你看起來總是好放鬆，我也想學著像你一樣慢慢散步。',
-    'bear-03': '美美，謝謝你上次分享的花瓣書籤，我一直夾在書房的書裡喔。',
-    'bear-05': '小 zion，走累的話隨時告訴我，我們找一張矮長椅歇歇腳喔。'
+    'bear-01': '小濤……嗯，聽見你的腳步聲，就安心了。',
+    'bear-02': '胖胖，和你這樣慢慢走……不趕時間，很好。',
+    'bear-03': '美美，那枚花瓣書籤……我一直好好夾在書裡。',
+    'bear-05': '小 zion……跑累了，就來長椅歇一下。'
   },
   'bear-05': {
-    'bear-01': '小濤哥哥你看我！我跳起來剛好碰到你圍巾的一半高度喔！',
-    'bear-02': '胖胖老大！這份可頌對我來說簡直跟雙人枕頭一樣大呢～',
-    'bear-03': '美美姊姊！花瓣掉下來會像小雨傘一樣蓋在我頭頂上耶！',
-    'bear-04': '哈瑞寶哥哥！書本對小小隻的我來說像小房子一樣溫暖安心喔。'
+    'bear-01': '哇！小濤哥哥你看！我跳起來超級高，都快碰到你的圍巾了！',
+    'bear-02': '哇！胖胖老大！這份可頌對小小的我來說超級大，跟枕頭一樣！',
+    'bear-03': '哇，美美姊姊！花瓣飄下來超級像粉紅色的小雨傘，剛剛好蓋住我耶！',
+    'bear-04': '哈瑞寶哥哥！書架上的大書對我來說超級高，像一座安靜的小房子！'
   }
 };
 
@@ -127,127 +127,127 @@ export const weatherLines = {
   rain: {
     'bear-01': {
       lines: [
-        '下雨天的島上有點涼，幸好我戴了草莓毛帽！待會兒想躲進咖啡廳聽雨聲。',
-        '雨點啪嗒啪嗒地打在木屋上，今天就先不衝操場，慢慢散步吧。'
+        '下雨天的島上有點涼，還好戴了草莓毛帽……先到咖啡廳躲雨順便聽聽雨聲吧。',
+        '雨點靜靜打在木屋屋簷上，今天步調放慢一點，沿著走廊觀察島上的雨景也不錯。'
       ],
-      indoors: '外頭還在下雨呢，屋子裡暖呼呼的，正好躲雨歇歇腳！',
-      night: '雨夜路燈把水窪照得一閃一閃的，等雨小一點就準備睡覺囉。'
+      indoors: '外頭還在下雨呢……屋子裡暖呼呼的，正好歇口氣看看窗外。',
+      night: '雨夜的路燈把水窪照得一閃一閃的，等雨小一點就回去休息吧。'
     },
     'bear-02': {
       lines: [
-        '雨滴打在屋簷上的聲音很療癒呢，不過別淋太久，記得進屋暖暖身子。',
-        '下雨天的海面飄著一層細霧，適合泡杯熱茶聽雨滴慢慢落下來。'
+        '雨滴打在屋簷上的聲音很療癒呢，不過別淋太久，慢慢走進屋暖暖身子吧。',
+        '下雨天的海面和遠山都飄著細霧，泡杯熱茶坐著發呆剛剛好。'
       ],
-      indoors: '待在室內聽窗外雨聲最放鬆了，你要不要也坐下來休息一下？',
-      night: '夜晚的雨聲配著屋裡微黃的燈光，連海浪聽起來都溫柔許多。'
+      indoors: '待在室內聽窗外雨聲最放鬆了，你要不要也坐下來歇歇腳？',
+      night: '夜晚的雨聲配著屋裡微黃的燈光，連海浪聽起來都慢了下來。'
     },
     'bear-03': {
       lines: [
-        '花草們喝飽雨水一定很開心！但我的毛快濕透了，晚點回玻璃房躲雨吧。',
-        '雨天讓葉片變得翠綠發亮，花圃裡的小花正忙著喝水呢。'
+        '花草們喝飽雨水一定很開心，透明的水珠映在花瓣上像水晶一樣亮呢。',
+        '雨天讓葉片變成柔和的翡翠綠，花圃裡的小花正安靜地喝著水。'
       ],
-      indoors: '聽著屋簷滴落的雨聲看著溫室小花，雨天也很有詩意對吧？',
-      night: '夜裡的花房只剩暖暖燈光和雨滴聲，花瓣睡得特別安穩。'
+      indoors: '聽著屋簷滴落的雨聲看著溫室小花，雨天也很有畫冊裡的詩意對吧？',
+      night: '夜裡的花房只剩暖橘燈光和細細雨聲，花瓣睡得特別安穩。'
     },
     'bear-04': {
       lines: [
-        '下雨時海霧會飄進廣場……躲在書房聽雨聲看書，其實很舒服喔。',
-        '潮濕的空氣讓紙頁沙沙響，這種安靜的雨天很適合整理筆記。'
+        '下雨時海霧會飄進廣場……躲在書房喝咖啡，剛剛好。',
+        '潮濕的雨天……紙頁沙沙響，很適合安靜翻書。'
       ],
-      indoors: '窗外下著雨、屋裡安安靜靜的，正是看半本好書的好時候。',
-      night: '雨夜的海霧特別安靜，點一盞小燈翻書最療癒了。'
+      indoors: '窗外下著雨、屋裡很安靜……正好讀半本好書。',
+      night: '雨夜的海霧很輕……點一盞小燈翻書吧。'
     },
     'bear-05': {
       lines: [
-        '下雨的水窪對小小的我來說簡直像迷你游泳池！要小心踩過去才行！',
-        '雨滴答滴答打在地面上比我跳起來還要響，好像在開小小音樂會！'
+        '哇！下雨的水窪對小小的我來說簡直像迷你游泳池！我要超級帥氣地跳過去！',
+        '雨滴答滴答打在地面上比我跳起來還要響，超級像在開小小音樂會！'
       ],
-      indoors: '在屋裡看窗外雨點一直跳呀跳的，連小毯子都覺得變得更蓬鬆了！',
-      night: '下雨的晚上縮在溫暖屋裡最安心了，雨聲就像搖籃曲一樣。'
+      indoors: '在屋裡看窗外雨點一直跳呀跳的，連小毯子都覺得變得超級蓬鬆了！',
+      night: '哇，下雨的晚上縮在溫暖屋裡最安心了，雨聲就像搖籃曲一樣！'
     }
   },
   cloudy: {
     'bear-01': {
       lines: [
-        '多雲的天氣不曬也不熱，最適合從中央廣場一口氣跑去操場或沙灘！',
-        '雲層厚厚的，海風吹過來特別涼爽，感覺今天跑起來不會累呢。'
+        '多雲的天氣不曬也不熱，悄悄從中央廣場繞去操場或沙灘看看也不錯。',
+        '雲層厚厚的，海風吹過來滿涼爽的……這種天氣散步比較不會引人注意呢。'
       ],
-      indoors: '陰天微涼的天氣很適合先吃點熱點心，等等再出門逛整座島！',
-      night: '雲把月亮遮住了一半，不過島上的路燈把步道照得很清楚喔。'
+      indoors: '陰天微涼的時候先喝點熱的，等等再慢慢出門逛逛吧。',
+      night: '雲把月亮遮住了一半……不過路燈把步道照得很清楚，不用擔心。'
     },
     'bear-02': {
       lines: [
-        '海上的雲慢慢飄過去，這種微涼的風吹起來讓人好想在長椅上打個盹。',
-        '多雲的早上空氣好柔和，從碼頭散步到麵包店剛剛好。'
+        '海上的雲慢慢飄過去，這種微涼的風吹起來，真想在長椅上看著遠山發個呆。',
+        '多雲的早上空氣好柔和，從碼頭不急不趕地散步到麵包店剛剛好。'
       ],
       indoors: '微陰的天氣屋裡剛剛好不冷也不熱，坐著發呆一下也很愜意。',
-      night: '晚上雲層厚厚的沒有星光，早點回木屋蓋被子也不錯喔。'
+      night: '晚上雲層厚厚的沒有星光，早點回木屋蓋被子慢慢睡吧。'
     },
     'bear-03': {
       lines: [
-        '雲層把陽光揉得好柔和，今天拍起來整座島都像水彩畫一樣。',
-        '陰天雖然沒有刺眼陽光，花瓣的粉紅色反而顯得更溫柔呢。'
+        '雲層把陽光揉得好柔和，今天整座島的色彩都像水彩畫一樣細膩呢。',
+        '陰天雖然沒有金色陽光，花瓣的粉紅色反而映得更溫柔透明了。'
       ],
       indoors: '就算天色陰陰的，花房裡柔柔的漫射光也把花盆照得好漂亮。',
-      night: '多雲的夜裡偶爾會有海風拂過窗邊，花草都輕輕搖起來了。'
+      night: '多雲的夜裡偶爾會有海風拂過窗邊，窗台上的小花都輕輕搖起來了。'
     },
     'bear-04': {
       lines: [
-        '沒有刺眼的太陽，靜靜坐在港口候船室看海也很愜意呢。',
-        '厚雲底下的海面變成灰藍色，看著浪花慢慢拍岸讓人很安心。'
+        '沒有刺眼的太陽……坐在港口候船室看海，剛剛好。',
+        '厚雲底下的海面變成灰藍色……浪聲很輕，讓人安心。'
       ],
-      indoors: '陰天室內柔和的光線剛好不會反光，很適合靜靜閱讀。',
-      night: '安靜的陰天夜晚，只聽得到遠處海浪低低地拍著防波堤。'
+      indoors: '陰天光線很柔……不反光，正好靜靜閱讀。',
+      night: '安靜的陰天夜晚……只聽得到海浪低低拍岸。'
     },
     'bear-05': {
       lines: [
-        '多雲的風輕輕吹過我的耳朵毛絨絨的好舒服，今天我要跑快一點追上大家！',
-        '雲朵一朵一朵像棉花糖一樣飄過去，好想伸小手摸摸看喔！'
+        '哇！多雲的風輕輕吹過我的耳朵超級舒服，今天我要跑快一點追上大家！',
+        '雲朵一朵一朵像超級大的棉花糖飄過去，好想跳起來摸摸看喔！'
       ],
-      indoors: '涼涼的多雲天氣躲在屋裡滾來滾去，毛毛暖暖的最棒了！',
-      night: '雲朵把夜空蓋上棉被了，我也要準備鑽進被窩囉！'
+      indoors: '涼涼的多雲天氣躲在屋裡滾來滾去，毛毛暖暖的超級棒！',
+      night: '雲朵把夜空蓋上棉被了，我也要鑽進被窩去夢裡冒險囉！'
     }
   },
   sunny: {
     'bear-01': {
       lines: [
-        '大晴天就是要到處探險！聽說退潮後的貝殼沙灘常會出現亮晶晶的小東西喔。',
-        '陽光超棒的！今天操場跑道一定曬得暖暖的，要不要一起去衝幾圈？'
+        '晴天海面這麼亮……聽說退潮後的貝殼沙灘常會多出沒見過的小東西，真想悄悄去看看。',
+        '今天太陽滿暖的，操場那邊大家好像都在練習……我也去慢跑幾圈好了。'
       ],
-      indoors: '外面太陽好大呢！進屋乘涼喝口飲料，休息夠了再繼續去探險。',
-      night: '晴朗夜晚的星空一定超清楚，明天一早又能迎接大太陽囉！'
+      indoors: '外面太陽滿大的呢，先在屋裡乘涼喝口飲料，再繼續在島上走走。',
+      night: '晴朗夜晚的星空挺清楚的……看著看著，明天早上的行程也慢慢想好了。'
     },
     'bear-02': {
       lines: [
-        '今天陽光把木棧道曬得暖呼呼的，沿著環島步道慢慢走一圈一定很棒。',
-        '好天氣時海水藍得像寶石一樣，坐在海邊看一整天也不會膩。'
+        '今天陽光把木棧道曬得暖呼呼的，沿著環島步道不急不緩地走一圈一定很棒。',
+        '好天氣時海水和遠山都清清楚楚的，坐在長椅上發呆一整天也不會膩。'
       ],
       indoors: '雖然外面豔陽高照，待在屋裡吹吹窗邊進來的晴朗海風也很舒服。',
-      night: '晴天的夜晚海面會映著點點月光，散完步剛好準備休息。'
+      night: '晴天的夜晚海面會映著點點月光，散完步剛好慢慢回去休息。'
     },
     'bear-03': {
       lines: [
-        '好棒的晴天！東邊的沙灘和西邊的花圃都在發亮，真不知道先去哪裡好。',
-        '被陽光曬過的花朵都會散發甜甜的香氣，今天明信片一定超好拍！'
+        '晴天的陽光像金箔一樣灑下來，東邊的藍海和西邊的粉花圃都在發亮呢。',
+        '被陽光曬暖的花朵散發出甜甜的香氣，真希望未來開一間被陽光包圍的小診所呀。'
       ],
-      indoors: '陽光透過窗戶照進來，連桌上的花瓣邊緣都在閃閃發光呢。',
-      night: '晴夜的微風帶著白天留下的溫暖花香，整座島都好溫柔。'
+      indoors: '陽光透過窗戶照進來，連桌上的花瓣邊緣都在閃著細碎的光芒呢。',
+      night: '晴夜的微風帶著白天留下的溫暖花香，連月色都染上了淡淡淺金色。'
     },
     'bear-04': {
       lines: [
-        '陽光灑在廣場噴泉上亮晶晶的……看著心情都變輕盈了。',
-        '晴朗的天空清澈得像剛擦過的玻璃窗，偶爾出來曬曬太陽真好。'
+        '陽光灑在噴泉上亮晶晶的……看著心情也輕了。',
+        '晴空像擦過的玻璃窗……偶爾出來曬曬太陽，也好。'
       ],
-      indoors: '外頭日頭正暖，屋簷下的陰影和木桌反而帶著剛剛好的涼意。',
-      night: '晴朗的夜空沒有半片烏雲，連遠處燈塔的光都顯得特別清晰。'
+      indoors: '外頭日頭暖……屋簷下的木桌反而涼爽安靜。',
+      night: '晴夜沒有烏雲……遠處燈塔的光，很清晰。'
     },
     'bear-05': {
       lines: [
-        '大晴天在陽光下滾來滾去最棒了！連撿到的貝殼都比我的小手掌還閃亮喔！',
-        '晴天的影子小小短短的好可愛，我踩著自己的影子一直往前跳！'
+        '哇！大晴天在陽光下奔跑超級棒！連撿到的貝殼都比我的小手掌還閃亮喔！',
+        '晴天的影子小小短短的好可愛，我踩著自己的影子超級用力地往前跳！'
       ],
-      indoors: '外面太陽好溫暖，待在屋裡小窗邊曬一曬毛毛也很幸福耶！',
-      night: '大晴天的晚上抬頭能看見好多好多星星，每一顆都在眨眼睛！'
+      indoors: '外面太陽超級溫暖，待在屋裡小窗邊曬一曬毛毛也很幸福耶！',
+      night: '哇！大晴天的晚上抬頭能看見超級多星星，每一顆都在對我眨眼睛！'
     }
   }
 };
@@ -384,7 +384,7 @@ export const DAILY_ISLAND_EVENTS = [
     itemName: '🎀 遺失的淺粉髮帶',
     actionLabel: '幫美美拾起髮帶',
     itemText: '淺粉色的小花布髮帶正落在操場南側草皮上，看起來是紅毛熊美美剛才不小心掉的！',
-    residentCue: '對了……我剛才在環島運動公園賞花時，好像不小心弄掉了淺粉髮帶，不知道會不會被風吹到草地上……',
+    residentCue: '對了……我剛才在環島運動公園看花色和夕陽時，好像不小心把淺粉髮帶掉在草地上了……',
     hint: '紅毛熊美美似乎在「環島運動公園」遺落了淺粉髮帶，路過時可以順手幫忙拾起喔。'
   },
   {
@@ -393,7 +393,7 @@ export const DAILY_ISLAND_EVENTS = [
     hostId: 'bear-02',
     room: 'island',
     itemName: '🍵 廣場暖心午茶',
-    residentCue: '中央廣場噴泉旁今天擺了暖呼呼的茶桶與小餅乾，待會兒散步過去可以拿一份點心喔～',
+    residentCue: '中央廣場噴泉旁今天擺了茶桶與小餅乾……不趕時間的話，待會兒慢慢走過去拿一份點心吧。',
     hint: '中央廣場「許願噴泉」旁今天正舉辦限時暖心午茶，靠過去就能免費品嚐小聚點心！'
   },
   {
@@ -405,7 +405,7 @@ export const DAILY_ISLAND_EVENTS = [
     itemName: '🦪 閃耀潮汐珍珠貝',
     actionLabel: '拾起閃耀珍珠貝',
     itemText: '退潮後的細沙裡躺著一顆映著虹彩的海水珍珠貝，旁邊還有岸邊小店留下的謝禮氣泡飲！',
-    residentCue: '剛剛退潮的時候，貝殼沙灘好像多露出一顆特別亮的珍珠貝呢，你有空可以去看看！',
+    residentCue: '對了，剛才退潮時看見貝殼沙灘好像多露出一顆特別亮的珍珠貝……沒什麼人注意，你有空可以去看看。',
     hint: '今天退潮後的「貝殼沙灘」出現了一顆閃耀珍珠貝，散步經過時別忘了去瞧瞧。'
   },
   {
@@ -413,7 +413,7 @@ export const DAILY_ISLAND_EVENTS = [
     title: '小熊的悠閒散步邀約',
     hostId: 'bear-04',
     room: 'chat',
-    residentCue: '如果今天不趕時間的話……可以陪我在島上聊聊天、一起慢慢散步一會兒嗎？',
+    residentCue: '如果不趕時間……可以陪我在島上安靜走一會兒嗎？',
     hint: '今天「哈瑞寶小熊」（或小濤）正期待邀請你一起輕鬆散步聊天，遇到牠時不妨答應同行吧！'
   }
 ];
@@ -493,7 +493,7 @@ export function residentDialogue(resident, state, options = {}) {
         + '（得票率 ' + state.election.winnerRate + '%），有什麼島上的新鮮事想和我聊聊嗎？'
       );
     } else {
-      lines.push('歡迎來到市長辦公室！我是第一屆小熊島市長胖胖，有什麼島上的新鮮事想和我聊聊嗎？');
+      lines.push('歡迎來到市長辦公室。我是第一屆小熊島市長胖胖，島上的事穩穩走著就好，有什麼新鮮事想和我聊聊嗎？');
     }
     if (state.wishDay === (state.day ?? 1) && state.wishText) {
       lines.push('聽說你今天在中央廣場許願噴泉求到了「' + state.wishText.split(' — ')[0] + '」，一定會有好運氣的！');
@@ -516,7 +516,10 @@ export function residentDialogue(resident, state, options = {}) {
   if (todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue) {
     lines.push(todayEv.residentCue);
   }
-  const greeting = pairGreetings[id]?.[playerId] ?? resident.dialogue?.[0] ?? '嗨，今天也在島上散步嗎？';
+  const baseDialogue = Array.isArray(resident?.dialogue)
+    ? resident.dialogue.find(line => typeof line === 'string' && line.trim())
+    : null;
+  const greeting = pairGreetings[id]?.[playerId] ?? baseDialogue ?? '……今天也在島上散步嗎？';
   lines.push(greeting);
 
   const act = residentActivityFor(id, state, options?.schedules);
@@ -530,10 +533,15 @@ export function residentDialogue(resident, state, options = {}) {
   const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
 
+  if (shouldIncludeCatchphrase(id, state, options)) {
+    const catchphrase = pickCatchphraseLine(resident, state, options);
+    if (catchphrase) lines.push(catchphrase);
+  }
+
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
     lines.push('對了，今天突然好想吃 ' + wish.shopName + ' 的 ' + wish.icon + ' ' + wish.name + ' 呢～');
-  } else if (((state.marathonCount ?? 0) > 0 || state.bestRun) && (state.day + id.charCodeAt(id.length - 1)) % 3 === 0) {
+  } else if (((state.marathonCount ?? 0) > 0 || state.bestRun) && (state.day + (id?.charCodeAt(id.length - 1) || 0)) % 3 === 0) {
     const countPart = (state.marathonCount ?? 0) > 0 ? '已經完成 ' + state.marathonCount + ' 圈環島散步挑戰' : '完成一圈環島散步';
     const bestPart = state.bestRun ? '（最快 ' + state.bestRun.toFixed(1) + ' 秒）' : '';
     lines.push('聽說你' + countPart + bestPart + '了！沿途吹海風看風景是不是很療癒呀？');
@@ -661,11 +669,11 @@ export const TRACK_BOOST_SPOTS = [
 ];
 
 export const TRACK_RIVALS = {
-  'bear-01': { baseSpeed: 129, waveAmp: 9, style: '衝勁十足、直線特別快！' },
-  'bear-02': { baseSpeed: 126, waveAmp: 6, style: '節奏穩定、後勁扎實！' },
+  'bear-01': { baseSpeed: 129, waveAmp: 9, style: '平常低調，一踏上跑道卻節奏穩定、後勁很深！' },
+  'bear-02': { baseSpeed: 126, waveAmp: 6, style: '節奏不急不趕、穩穩走到終點！' },
   'bear-03': { baseSpeed: 130, waveAmp: 10, style: '彎道輕盈又敏捷！' },
-  'bear-04': { baseSpeed: 127, waveAmp: 12, style: '前半段害羞慢跑、第二圈會偷偷加速！' },
-  'bear-05': { baseSpeed: 128, waveAmp: 11, style: '身形最小只有一半大，碎步衝刺卻像小流星一樣快！' }
+  'bear-04': { baseSpeed: 127, waveAmp: 12, style: '前半段安靜慢跑、下定決心後第二圈會全力加速！' },
+  'bear-05': { baseSpeed: 128, waveAmp: 11, style: '個子只有大家三分之二高，碎步衝刺卻像小流星一樣超級快！' }
 };
 
 export const RACE_BENCHMARKS = {
@@ -939,67 +947,67 @@ export const FISHING_AMBIENT_LINES = {
 export const FISHING_BEAR_REACTIONS = {
   'bear-01': {
     weather: {
-      sunny: '小濤笑著瞇起眼睛：「晴天的海面一覽無遺，站在碼頭吹風超舒服！」',
-      cloudy: '小濤看著海面說：「多雲的天氣不曬又涼爽，最剛好多釣幾竿了！」',
-      rain: '小濤拍拍身上的雨珠：「下雨天的魚好像特別容易靠岸，幸好我有來碼頭走走！」'
+      sunny: '小濤看著發亮的海面：「晴天的水底下看得很清楚……原來還有這種魚靠近岸邊呀。」',
+      cloudy: '小濤輕聲說：「多雲不曬……坐在碼頭靜靜看浮標，也滿有意思的。」',
+      rain: '小濤拍拍毛帽上的雨珠：「下雨天魚反而靠岸了，這件事倒很少人注意到呢。」'
     },
     period: {
-      morning: '小濤伸了個懶腰：「早起散步順便釣魚，整天都有好精神了！」',
-      afternoon: '小濤點點頭：「下午的海風剛剛好，釣完再去商店晃晃吧。」',
-      evening: '小濤望著晚霞：「傍晚的海邊風景好溫柔，還好有趕上這個時段！」',
-      night: '小濤輕聲說：「晚上的碼頭好安靜，看海面映著燈光真是小確幸。」'
+      morning: '小濤點點頭：「早起在碼頭吹吹風，順便看看海面有什麼新動靜。」',
+      afternoon: '小濤望著浮標：「下午的海風挺溫柔的……釣完再悄悄去商店逛逛吧。」',
+      evening: '小濤看著晚霞：「傍晚的海色變了好幾層……這時候釣魚真安靜。」',
+      night: '小濤輕聲道：「夜裡的碼頭人少……看海面映著燈光，心情也跟著沉澱下來了。」'
     }
   },
   'bear-02': {
     weather: {
       sunny: '胖胖慢悠悠地說：「晴天在碼頭曬太陽等魚上鉤，慢慢來最幸福了。」',
-      cloudy: '胖胖開心地笑起來：「陰天涼涼的，坐在木棧道邊發呆釣魚剛剛好呢。」',
-      rain: '胖胖聽著雨滴笑說：「下雨天不用趕路，靜靜聽雨聲等浮標動也不錯喔。」'
+      cloudy: '胖胖微笑著點點頭：「陰天涼涼的，坐在木棧道邊看著遠山發呆釣魚剛剛好。」',
+      rain: '胖胖聽著雨滴說：「下雨天不用趕路，靜靜聽雨聲等浮標動也不急呢。」'
     },
     period: {
-      morning: '胖胖打了個舒坦的哈欠：「清晨海邊空氣真好，慢活的一天從這條魚開始！」',
-      afternoon: '胖胖拍拍肚皮：「下午茶時間前先來海邊走走，感覺收穫滿滿呢。」',
+      morning: '胖胖打了個舒坦的哈欠：「清晨海邊空氣真好，不急不緩的一天從這條魚開始。」',
+      afternoon: '胖胖拍拍肚皮：「下午茶時間前先來海邊坐坐，吹風發呆也算收穫滿滿。」',
       evening: '胖胖看著夕陽說：「傍晚的海風最舒服了，釣完剛好可以慢慢走回家。」',
-      night: '胖胖輕聲道：「夜晚的海浪像搖籃曲一樣，再吹一會兒風就回去休息囉。」'
+      night: '胖胖輕聲道：「夜晚的海浪像搖籃曲一樣，再坐一會兒就慢慢回去休息囉。」'
     }
   },
   'bear-03': {
     weather: {
-      sunny: '紅毛熊美美眼睛發亮：「晴天的海水藍得像水彩顏料一樣，連魚兒都閃閃發亮呢！」',
-      cloudy: '紅毛熊美美柔聲說：「多雲的天色像柔和的畫紙，映著海面的顏色好有詩意。」',
-      rain: '紅毛熊美美微笑著：「雨滴落在海面上像一朵朵透明小花，雨天散步也好浪漫喔！」'
+      sunny: '紅毛熊美美眼睛發亮：「晴天的海水藍得像水彩顏料一樣，連魚兒的銀光都在閃耀呢。」',
+      cloudy: '紅毛熊美美柔聲說：「多雲的天色像柔和的畫紙，映著海面的灰藍好有詩意。」',
+      rain: '紅毛熊美美微笑著：「雨滴落在海面上像一朵朵透明小花，淺灰光影也很浪漫呢。」'
     },
     period: {
       morning: '紅毛熊美美迎著晨光：「清晨金色的陽光灑在木棧道上，今天一定像畫一樣美。」',
-      afternoon: '紅毛熊美美開心地說：「午後的海光溫溫柔柔的，好適合拍張明信片留念！」',
-      evening: '紅毛熊美美仰望天空：「夕陽把雲朵和海浪染成蜜桃粉，這條魚也沾到了晚霞顏色呢。」',
-      night: '紅毛熊美美輕聲感嘆：「星光映在水波上的樣子好細緻，夜裡的港口真迷人。」'
+      afternoon: '紅毛熊美美輕聲說：「午後的海光溫溫柔柔的，想把這抹藍調畫進素描本裡。」',
+      evening: '紅毛熊美美仰望天空：「夕陽把雲朵和海浪染成蜜桃粉，連魚鱗都沾上晚霞顏色了呢。」',
+      night: '紅毛熊美美輕聲感嘆：「星光映在水波上的樣子好細緻，夜裡的港口真是溫柔。」'
     }
   },
   'bear-04': {
     weather: {
-      sunny: '哈瑞寶小熊輕聲說：「晴天的海浪聲很清脆……在木棧道待一會兒很安心。」',
-      cloudy: '哈瑞寶小熊微微點頭：「雲把陽光調柔了……這樣看海很舒服。」',
-      rain: '哈瑞寶小熊靜靜聽著：「……嗯，雨落在海水上的聲音，跟翻書一樣安靜。」'
+      sunny: '哈瑞寶小熊輕聲說：「晴天的浪聲很清脆……在木棧道待一下，很安心。」',
+      cloudy: '哈瑞寶小熊點點頭：「雲把光調柔了……這樣看海，剛好。」',
+      rain: '哈瑞寶小熊靜靜聽著：「……嗯，雨落進海裡的聲音，像翻書。」'
     },
     period: {
-      morning: '哈瑞寶小熊輕聲微笑：「早安……清晨的海邊沒什麼人，只有海風。」',
-      afternoon: '哈瑞寶小熊望向遠方：「午後的海面很平靜……剛好整理一下思緒。」',
-      evening: '哈瑞寶小熊看著天色漸暗：「傍晚的光線變暖了……謝謝海送來的這份小禮物。」',
-      night: '哈瑞寶小熊輕聲道：「夜深了……聽完這一陣海潮聲就回去看書吧。」'
+      morning: '哈瑞寶小熊輕聲微笑：「早安……清晨沒什麼人，只有海風。」',
+      afternoon: '哈瑞寶小熊望向遠方：「午後海面很靜……適合整理思緒。」',
+      evening: '哈瑞寶小熊看著天色：「傍晚的光變暖了……謝謝海的禮物。」',
+      night: '哈瑞寶小熊輕聲道：「夜深了……聽完這陣海潮聲，就回去看書。」'
     }
   },
   'bear-05': {
     weather: {
-      sunny: 'zion 跳了一下：「哇！大晴天的魚超有精神！我也可以再釣一條大魚！」',
-      cloudy: 'zion 好奇地探頭：「陰天的水裡藏了好多驚喜耶，超級好玩！」',
-      rain: 'zion 興奮地晃晃耳朵：「下雨天來碼頭探險太酷了！雨滴都在水面跳舞喔！」'
+      sunny: 'zion 跳了一下：「哇！大晴天的魚超級有精神！我也可以再釣一條更大的！」',
+      cloudy: 'zion 好奇地探頭：「哇！陰天的水裡藏了好多驚喜耶，超級好玩！」',
+      rain: 'zion 興奮地晃晃耳朵：「下雨天來碼頭探險超級酷！雨滴都在水面跳舞喔！」'
     },
     period: {
-      morning: 'zion 元氣滿滿地喊：「早安海邊！今天第一場碼頭大冒險成功！」',
+      morning: 'zion 元氣滿滿地喊：「哇！早安海邊！今天第一場碼頭大冒險超級成功！」',
       afternoon: 'zion 舉起小魚：「下午的碼頭超級熱鬧，連浪花都在幫我加油呢！」',
-      evening: 'zion 望著橘色天空：「哇！夕陽把海水變成橘子汽水了，還釣到寶貝！」',
-      night: 'zion 睜大眼睛：「晚上的海裡居然有亮晶晶的小秘密，夜釣超刺激的！」'
+      evening: 'zion 望著橘色天空：「哇！夕陽把海水變成橘子汽水了，還釣到超級閃亮的寶貝！」',
+      night: 'zion 睜大眼睛：「哇！晚上的海裡居然有亮晶晶的小秘密，夜釣超級刺激的！」'
     }
   }
 };
@@ -1324,18 +1332,23 @@ export const DEFAULT_ENCOUNTER_DISTANCE = 48;
 export const DEFAULT_ENCOUNTER_TURN_SECONDS = 2.8;
 
 const SAFE_INTERACTION_FALLBACK = {
-  'bear-01': { greet: '嗨！今天在島上散步感覺很有精神呢。', reply: '是呀，有空再一起去海邊逛逛吧！' },
+  'bear-01': { greet: '嗯，今天在島上散步還滿舒服的……你也在逛逛呀。', reply: '是呀，有空再去海邊慢慢看看有什麼新發現。' },
   'bear-02': { greet: '慢慢走、吹吹海風，今天也是舒服的一天呢。', reply: '對呀，走累了就一起坐下來歇歇腳吧。' },
-  'bear-03': { greet: '嗨嗨！這座島今天的光線和顏色都好溫柔喔。', reply: '真的呢，待會兒也去看看步道旁的小花吧！' },
-  'bear-04': { greet: '你好……在這裡剛好遇見真開心。', reply: '嗯……一起安靜聽一會兒海聲吧。' },
-  'bear-05': { greet: '嗨嗨！我正邁開小碎步在島上探險喔！', reply: '哈哈，太好了，等一下也一起看看風景吧！' }
+  'bear-03': { greet: '這座島今天的光線和顏色都好溫柔呢。', reply: '真的呀，待會兒也去看看步道旁被日光染亮的小花吧。' },
+  'bear-04': { greet: '你好……剛好遇見，真好。', reply: '……嗯，一起聽一會兒海聲吧。' },
+  'bear-05': { greet: '哇！我正在邁開小碎步在島上探險喔！', reply: '超級棒！等一下也一起去前面看看吧！' }
 };
 
+let residentsCache;
 let residentSchedulesCache;
 let residentInteractionsCache;
 let residentLocationDialoguesCache;
 let walkChallengeDialoguesCache;
 let campaignDataCache;
+
+export function setResidents(residents) {
+  residentsCache = Array.isArray(residents) ? residents : null;
+}
 
 export function setResidentSchedules(schedules) {
   residentSchedulesCache = schedules ?? null;
@@ -1377,6 +1390,76 @@ function readAssetJson(relativePath) {
 
 function readCharacterAssetJson(filename) {
   return readAssetJson('assets/characters/' + filename);
+}
+
+export function getResidents() {
+  if (residentsCache !== undefined) return residentsCache;
+  const loaded = readCharacterAssetJson('residents.json');
+  residentsCache = Array.isArray(loaded) ? loaded : null;
+  return residentsCache ?? null;
+}
+
+function normalizePersonalityEntry(raw) {
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (!text) return null;
+    return { summary: text, description: text, speechStyle: '', catchphrases: [] };
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const summary = typeof raw.summary === 'string' && raw.summary.trim() ? raw.summary.trim() : '';
+  const description = typeof raw.description === 'string' && raw.description.trim() ? raw.description.trim() : '';
+  const speechStyle = typeof raw.speechStyle === 'string' && raw.speechStyle.trim() ? raw.speechStyle.trim() : '';
+  const catchphrases = Array.isArray(raw.catchphrases)
+    ? [...new Set(raw.catchphrases.filter(c => typeof c === 'string' && c.trim()).map(c => c.trim()))]
+    : [];
+  if (!summary && !description && !speechStyle && !catchphrases.length) return null;
+  return {
+    summary: summary || description,
+    description: description || summary,
+    speechStyle,
+    catchphrases
+  };
+}
+
+export function getResidentPersonality(residentOrId, options = {}) {
+  if (options && Object.hasOwn(options, 'personality')) {
+    return normalizePersonalityEntry(options.personality);
+  }
+  if (residentOrId && typeof residentOrId === 'object' && Object.hasOwn(residentOrId, 'personality')) {
+    return normalizePersonalityEntry(residentOrId.personality);
+  }
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const list = options && Object.hasOwn(options, 'residents') ? options.residents : getResidents();
+  if (!Array.isArray(list)) return null;
+  const match = list.find(r => r && r.id === bearId);
+  return match ? normalizePersonalityEntry(match.personality) : null;
+}
+
+export function residentPersonalitySummary(residentOrId, options = {}) {
+  const entry = getResidentPersonality(residentOrId, options);
+  return entry?.summary || entry?.description || '島上散步的小熊';
+}
+
+export function pickCatchphraseLine(residentOrId, state = {}, options = {}) {
+  const entry = getResidentPersonality(residentOrId, options);
+  const pool = entry?.catchphrases;
+  if (!Array.isArray(pool) || !pool.length) return null;
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(day + Math.floor(minutes / 180)) % pool.length;
+  return pool[idx];
+}
+
+export function shouldIncludeCatchphrase(bearId, state = {}, options = {}) {
+  if (options?.includeCatchphrase === true) return true;
+  if (options?.includeCatchphrase === false) return false;
+  const day = Number.isInteger(state?.day) ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = typeof bearId === 'string' && bearId.length
+    ? Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0)
+    : 0;
+  return Math.abs(day + Math.floor(minutes / 180) + bearOffset) % 3 === 0;
 }
 
 export function getResidentSchedules() {
@@ -2043,10 +2126,10 @@ const SAFE_WALK_CHALLENGE_FALLBACK = {
     night: '夜燈與星光沿著步道一路亮起，安靜完成夜間散步別有一番滋味。'
   },
   bears: {
-    'bear-01': { name: '小濤', line: '好厲害，順利走完 5 個環島檢查點了！下次也一起邊吹海風邊散步吧！' },
+    'bear-01': { name: '小濤', line: '原來不知不覺走完了 5 個環島檢查點呀……下次再一起慢慢看風景吧。' },
     'bear-02': { name: '胖胖', line: '慢慢走完一圈真是太幸福了，先坐下來喝口茶歇歇腳吧。' },
-    'bear-03': { name: '紅毛熊美美', line: '沿路的光影跟小花都像水彩畫一樣美對吧？恭喜你走完一圈喔！' },
-    'bear-04': { name: '哈瑞寶小熊', line: '……嗯，照著自己的節奏走完一整圈，真令人安心。' },
+    'bear-03': { name: '紅毛熊美美', line: '沿路的光影跟小花都像水彩畫一樣美對吧？恭喜你走完一圈呢。' },
+    'bear-04': { name: '哈瑞寶小熊', line: '……嗯，照著自己的節奏走完一整圈，真安心。' },
     'bear-05': { name: 'zion', line: '哇！5 個檢查點全都集滿啦！環島散步大冒險超級成功！' }
   }
 };

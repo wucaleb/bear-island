@@ -40,7 +40,11 @@ import {
   treasureMissingHint,
   pickMissingCollectionHint,
   pickDailyCollectionGoal,
-  dailyGoalsForDay
+  dailyGoalsForDay,
+  getResidentPersonality,
+  residentPersonalitySummary,
+  pickCatchphraseLine,
+  shouldIncludeCatchphrase
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -734,4 +738,84 @@ for (let d = 1; d <= 10; d++) {
   assert.ok(fullGoals.every(g => lifestyleIds.has(g.id)));
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, and collection hint/wish tests passed!');
+// 9. Resident personality profiles, catchphrase interspersing, [0] priority, and missing-data fallback
+const expectedCatchphrases = {
+  'bear-01': ['好我會在思考看看！'],
+  'bear-02': ['慢慢來就好。', '繞遠路是最快的捷徑！'],
+  'bear-03': ['今年的楓葉緩緩的飄落……'],
+  'bear-04': ['……嗯，我聽見了。', '書中的故事還是要靠自己的努力去實踐'],
+  'bear-05': ['我也可以！']
+};
+
+for (const bear of residents) {
+  const p = getResidentPersonality(bear);
+  assert.ok(p, `${bear.id} must have normalized personality profile`);
+  assert.ok(typeof p.summary === 'string' && p.summary.length > 0, `${bear.id} missing personality summary`);
+  assert.ok(typeof p.description === 'string' && p.description.length > 0, `${bear.id} missing personality description`);
+  assert.ok(typeof p.speechStyle === 'string' && p.speechStyle.length > 0, `${bear.id} missing personality speechStyle`);
+  assert.ok(Array.isArray(p.catchphrases) && p.catchphrases.length >= 1, `${bear.id} missing catchphrases`);
+  assert.deepEqual(p.catchphrases, expectedCatchphrases[bear.id], `${bear.id} catchphrases must match confirmed spec`);
+  assert.ok(residentPersonalitySummary(bear).length > 0, `${bear.id} summary helper should return non-empty text`);
+
+  // Catchphrases can be selected in dialogue across days/periods without appearing in every single dialogue
+  const seenPicked = new Set();
+  const seenInDialogue = new Set();
+  let withCatchphraseCount = 0;
+  let withoutCatchphraseCount = 0;
+  for (let day = 1; day <= 6; day++) {
+    for (const minutes of [495, 720, 1080]) {
+      const st = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day, minutes };
+      const cp = pickCatchphraseLine(bear, st);
+      assert.ok(p.catchphrases.includes(cp), `${bear.id} pickCatchphraseLine must return valid catchphrase`);
+      seenPicked.add(cp);
+
+      const dialogue = residentDialogue(bear, st, { room: 'island' });
+      const matched = dialogue.filter(line => p.catchphrases.includes(line));
+      if (matched.length > 0) {
+        withCatchphraseCount++;
+        for (const m of matched) seenInDialogue.add(m);
+      } else {
+        withoutCatchphraseCount++;
+      }
+    }
+  }
+  assert.equal(seenPicked.size, p.catchphrases.length, `${bear.id} should rotate through all catchphrases`);
+  assert.equal(seenInDialogue.size, p.catchphrases.length, `${bear.id} catchphrases should be selectable inside residentDialogue`);
+  assert.ok(withCatchphraseCount > 0 && withoutCatchphraseCount > 0, `${bear.id} catchphrases should intersperse naturally, not appear in every dialogue`);
+}
+
+// [0] priority remains intact even when catchphrase is explicitly included
+const mayorPangWithCatchphrase = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: 'sunny', minutes: 720 }, { includeCatchphrase: true });
+assert.match(mayorPangWithCatchphrase[0], /第一屆小熊島市長胖胖/);
+assert.ok(mayorPangWithCatchphrase.some(l => expectedCatchphrases['bear-02'].includes(l)), 'Mayor dialogue can include catchphrase without displacing [0]');
+
+const electedWithCatchphrase = residentDialogue(xiaotao, electedState, { includeCatchphrase: true });
+assert.match(electedWithCatchphrase[0], /第 2 屆小熊島長 小濤/);
+assert.ok(electedWithCatchphrase.some(l => expectedCatchphrases['bear-01'].includes(l)));
+
+const campaignWithCatchphrase = residentDialogue(xiaotao, campaignState, { includeCatchphrase: true });
+assert.match(campaignWithCatchphrase[0], /政見差異/);
+assert.ok(campaignWithCatchphrase.some(l => expectedCatchphrases['bear-01'].includes(l)));
+assert.equal(shouldIncludeCatchphrase('bear-01', freshSave(), { includeCatchphrase: false }), false);
+
+// Missing, null, or malformed personality data falls back safely without throwing
+for (const brokenPersonality of [undefined, null, '', {}, { catchphrases: null }, { catchphrases: ['', '   ', null, 123] }]) {
+  assert.doesNotThrow(() => {
+    const brokenBear = { id: 'bear-01', name: '小濤', dialogue: [], personality: brokenPersonality };
+    assert.equal(pickCatchphraseLine(brokenBear, freshSave()), null);
+    assert.ok(residentPersonalitySummary(brokenBear).length > 0);
+    const lines = residentDialogue(brokenBear, { ...freshSave(), player: 'bear-04', weather: 'sunny', minutes: 720 }, { includeCatchphrase: true });
+    assert.ok(Array.isArray(lines) && lines.length >= 2);
+    assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+  });
+}
+assert.doesNotThrow(() => {
+  assert.equal(getResidentPersonality(null), null);
+  assert.equal(getResidentPersonality('__proto__'), null);
+  assert.equal(pickCatchphraseLine({ id: 'bear-99' }, freshSave(), { residents: null }), null);
+  const lines = residentDialogue({ id: 'bear-99', name: '訪客' }, freshSave(), { personality: null, residents: null });
+  assert.ok(Array.isArray(lines) && lines.length >= 2);
+  assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
+});
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, and personality/catchphrase tests passed!');
