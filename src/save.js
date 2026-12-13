@@ -157,7 +157,7 @@ function sanitizeCollectionGoal(raw) {
 
 export const freshSave = () => ({
   version: 1, room: 'island', x: null, y: null, player: null,
-  discovered: [], minutes: 495, timeScale: 1, weather: 'sunny', tomorrowWeather: 'cloudy',
+  discovered: [], hiddenSpots: [], minutes: 495, timeScale: 1, weather: 'sunny', tomorrowWeather: 'cloudy',
   sound: false, music: 'canon', guide: false, fireplaceWarm: true,
   outdoor: null, day: 1, treasures: [], foundToday: [], bestRun: null, bestTrackRun: null,
   trackRuns: [], marathonRuns: [], marathonCount: 0,
@@ -186,6 +186,7 @@ export function readSave(storage = globalThis.localStorage) {
     if (climates.includes(raw.tomorrowWeather)) state.tomorrowWeather = raw.tomorrowWeather;
     if (musicModes.includes(raw.music)) state.music = raw.music;
     if (Array.isArray(raw.discovered)) state.discovered = [...new Set(raw.discovered.filter(x => typeof x === 'string'))];
+    if (Array.isArray(raw.hiddenSpots)) state.hiddenSpots = [...new Set(raw.hiddenSpots.filter(x => typeof x === 'string' && x))];
     if (Array.isArray(raw.outdoor) && raw.outdoor.length === 2 && raw.outdoor.every(Number.isFinite)) state.outdoor = raw.outdoor;
     if (Number.isInteger(raw.day) && raw.day >= 1) state.day = raw.day;
     if (Array.isArray(raw.treasures)) state.treasures = [...new Set(raw.treasures.filter(x => typeof x === 'string'))];

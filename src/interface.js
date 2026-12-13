@@ -263,6 +263,23 @@ export function bindInterface(state, bears, places, actions) {
       }
       return li;
     }));
+    const hiddenSpots = actions.getHiddenSpots?.() ?? [];
+    const foundHiddenSet = new Set(state.hiddenSpots ?? []);
+    const hiddenCount = by('hidden-spot-count');
+    const hiddenList = by('hidden-spots');
+    if (hiddenCount && hiddenList) {
+      const discoveredTotal = hiddenSpots.filter(s => foundHiddenSet.has(s.id)).length;
+      hiddenCount.textContent = '已發現 ' + discoveredTotal + '／' + hiddenSpots.length + ' 處（多到島上與景點邊緣的可走角落散散步吧）';
+      hiddenList.replaceChildren(...hiddenSpots.map(spot => {
+        const found = foundHiddenSet.has(spot.id);
+        const li = document.createElement('li');
+        li.dataset.found = String(found);
+        li.textContent = found
+          ? (spot.icon ? spot.icon + ' ' : '✨ ') + spot.title + '（' + spot.area + '）：' + spot.text
+          : '🧭 尚未發現 · ' + (spot.hint || spot.area);
+        return li;
+      }));
+    }
     const catalog = actions.getTreasures?.() ?? [];
     const foundSet = new Set(state.treasures ?? []);
     const bagSummary = by('bag-summary');

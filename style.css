@@ -186,6 +186,9 @@ aside #detail-extra:hover{background:#c58042}
 #discoveries{columns:2;list-style:none;margin:10px 0 12px;padding:0}
 #discoveries li{font-size:.8rem;padding:3px 0;break-inside:avoid}
 #discoveries [data-visited=false]{opacity:.6}
+#hidden-spots{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:5px}
+#hidden-spots li{font-size:.79rem;padding:5px 8px;border-radius:8px;background:#f3e8cf;border:1px solid #dccaa4;color:#3d5246;line-height:1.45}
+#hidden-spots [data-found=false]{opacity:.72;background:#f6edd9}
 #notebook h3{margin:12px 0 4px;font-size:.96rem;color:#3d5447}
 #treasures,#fishes{columns:2;list-style:none;margin:8px 0 10px;padding:0}
 #treasures li,#fishes li{font-size:.79rem;padding:3px 0;break-inside:avoid}

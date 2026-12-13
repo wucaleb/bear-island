@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
-import { pickMissingCollectionHint, dailyGoalsForDay } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -492,4 +492,44 @@ assert.deepEqual(sanitizeSettings({ volume: 2.5, textSpeed: 'slow', fontSize: 's
 assert.deepEqual(sanitizeSettings({ volume: Number.NaN, textSpeed: 123, fontSize: null }), DEFAULT_SETTINGS);
 assert.deepEqual(sanitizeSettings({ volume: 0.3333 }), { volume: 0.33, textSpeed: 'medium', fontSize: 'medium' });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, and settings compatibility tests passed.');
+// 9b. Hidden exploration spots: discovery trigger, no-repeat guard, save round-trip & legacy save compatibility
+assert.deepEqual(defaults.hiddenSpots, []);
+const spots = getHiddenSpots();
+assert.equal(spots.length, 3);
+
+// Legacy v1 save without hiddenSpots field loads safely with empty list
+const legacyNoHidden = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', day: 5, discovered: ['hall'] })
+}));
+assert.deepEqual(legacyNoHidden.hiddenSpots, []);
+assert.deepEqual(legacyNoHidden.discovered, ['hall']);
+
+// Proximity trigger only fires in matching scene, records once, and persists across save/reload
+const hiddenState = freshSave();
+const islandSpot = spots.find(s => s.room === 'island');
+const beachSpot = spots.find(s => s.room === 'beach');
+assert.ok(islandSpot && beachSpot);
+assert.equal(findNearbyHiddenSpot('island', map.spawn[0], map.spawn[1], hiddenState), null);
+assert.equal(findNearbyHiddenSpot('park', islandSpot.point[0], islandSpot.point[1], hiddenState), null);
+const hitSpot = findNearbyHiddenSpot('island', islandSpot.point[0] + 6, islandSpot.point[1] - 6, hiddenState);
+assert.equal(hitSpot?.id, islandSpot.id);
+assert.equal(recordHiddenSpotDiscovery(hiddenState, hitSpot), true);
+assert.equal(countDiscoveredHiddenSpots(hiddenState.hiddenSpots), 1);
+// Walking near the same spot again does not re-trigger
+assert.equal(findNearbyHiddenSpot('island', islandSpot.point[0], islandSpot.point[1], hiddenState), null);
+assert.equal(recordHiddenSpotDiscovery(hiddenState, hitSpot), false);
+
+// Write & reload preserves discovered hiddenSpots and deduplicates/sanitizes invalid entries
+const hiddenStore = memStore();
+assert.equal(writeSave(hiddenState, hiddenStore), true);
+const hiddenReloaded = readSave(hiddenStore);
+assert.deepEqual(hiddenReloaded.hiddenSpots, [islandSpot.id]);
+assert.equal(findNearbyHiddenSpot('island', islandSpot.point[0], islandSpot.point[1], hiddenReloaded), null);
+assert.equal(findNearbyHiddenSpot('beach', beachSpot.point[0], beachSpot.point[1], hiddenReloaded)?.id, beachSpot.id);
+
+const dirtyHiddenLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, hiddenSpots: [islandSpot.id, '', 42, null, islandSpot.id, beachSpot.id] })
+}));
+assert.deepEqual(dirtyHiddenLoaded.hiddenSpots, [islandSpot.id, beachSpot.id]);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, and hidden spot tests passed.');
