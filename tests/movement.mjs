@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute} from '../src/movement.mjs';
+import fs from 'node:fs';
+import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,planCompanionStroll} from '../src/movement.mjs';
 import {findPath,invalidatePathCache,getPathCacheStats,resetPathCacheStats,walkable} from '../src/collision.mjs';
 
 const land = [[[0,0],[300,0],[300,300],[0,300]]];
@@ -116,4 +117,93 @@ const plan4 = planWalkerRoute(walker, cacheWorld, [220, 100]);
 assert.equal(plan4.reused, false, 'Collision change must invalidate walker routeGoal');
 assert.equal(getPathCacheStats().calls, 3);
 
-console.log('Movement, collision, gait, planted feet, path cache, and route reuse passed.');
+// Companion stroll path planning, walkability, doorway avoidance, same-direction side-by-side walk, and schedule return
+const readJson = rel => JSON.parse(fs.readFileSync(new URL('../assets/' + rel, import.meta.url), 'utf8'));
+const islandMap = readJson('maps/island.json');
+const parkMap = readJson('interiors/park.json');
+const beachMap = readJson('interiors/beach.json');
+const roomIds = readJson('interiors/rooms.json');
+const islandDoorPoints = roomIds
+  .map(id => readJson('interiors/' + id + '.json').outdoor)
+  .filter(Boolean);
+
+const outdoorStrollCases = [
+  { name: 'island', world: islandMap, posA: { x: 476, y: 359 }, posB: { x: 428, y: 392 }, scheduleA: [482, 373], scheduleB: [406, 398], avoidPoints: islandDoorPoints, floorScale: 1 },
+  { name: 'park', world: parkMap, posA: { x: 420, y: 215 }, posB: { x: 445, y: 215 }, scheduleA: [310, 206], scheduleB: [443, 215], avoidPoints: [parkMap.exit], floorScale: 1.5 },
+  { name: 'beach', world: beachMap, posA: { x: 430, y: 175 }, posB: { x: 458, y: 180 }, scheduleA: [520, 180], scheduleB: [370, 182], avoidPoints: [beachMap.exit], floorScale: 1.5 }
+];
+
+for (const tc of outdoorStrollCases) {
+  for (let seed = 0; seed < 8; seed++) {
+    const plan = planCompanionStroll(tc.world, tc.posA, tc.posB, {
+      floorScale: tc.floorScale,
+      directionSeed: seed,
+      avoidPoints: tc.avoidPoints
+    });
+    assert.ok(plan, `Expected valid companion stroll plan in ${tc.name} for seed ${seed}`);
+    assert.ok(plan.pathA.length >= 1 && plan.pathB.length >= 1);
+    assert.equal(walkable(tc.world, plan.goalA[0], plan.goalA[1]), true);
+    assert.equal(walkable(tc.world, plan.goalB[0], plan.goalB[1]), true);
+    for (const pt of plan.pathA) assert.equal(walkable(tc.world, pt[0], pt[1]), true);
+    for (const pt of plan.pathB) assert.equal(walkable(tc.world, pt[0], pt[1]), true);
+    for (const ap of tc.avoidPoints) {
+      assert.ok(Math.hypot(plan.goalA[0] - ap[0], (plan.goalA[1] - ap[1]) * tc.floorScale) >= 24);
+      assert.ok(Math.hypot(plan.goalB[0] - ap[0], (plan.goalB[1] - ap[1]) * tc.floorScale) >= 24);
+    }
+    const goalGap = Math.hypot(plan.goalA[0] - plan.goalB[0], (plan.goalA[1] - plan.goalB[1]) * tc.floorScale);
+    assert.ok(goalGap >= 16 && goalGap <= 28, `Side-by-side endpoints should stay ~22 units apart (got ${goalGap})`);
+  }
+
+  // Simulate walking the stroll segment with moveOnFoot, then returning to scheduled destinations
+  const strollPlan = planCompanionStroll(tc.world, tc.posA, tc.posB, {
+    floorScale: tc.floorScale,
+    directionSeed: 2,
+    avoidPoints: tc.avoidPoints
+  });
+  const wA = { pos: { ...tc.posA }, vel: { x: 0, y: 0 }, route: strollPlan.pathA.map(pt => [...pt]), routeGoal: null };
+  const wB = { pos: { ...tc.posB }, vel: { x: 0, y: 0 }, route: strollPlan.pathB.map(pt => [...pt]), routeGoal: null };
+  for (let frame = 0; frame < 360 && (wA.route.length || wB.route.length); frame++) {
+    for (const w of [wA, wB]) {
+      if (!w.route.length) continue;
+      const tgt = w.route[0];
+      if (Math.hypot(tgt[0] - w.pos.x, (tgt[1] - w.pos.y) * tc.floorScale) < 6) {
+        w.route.shift();
+        continue;
+      }
+      moveOnFoot(tc.world, w.pos, w.vel, [tgt[0] - w.pos.x, (tgt[1] - w.pos.y) * tc.floorScale], dt, 42, tc.floorScale);
+      assert.equal(walkable(tc.world, w.pos.x, w.pos.y), true, `Stroll walker left walkable terrain in ${tc.name}`);
+    }
+  }
+  assert.equal(wA.route.length, 0, `Bear A must complete companion stroll in ${tc.name}`);
+  assert.equal(wB.route.length, 0, `Bear B must complete companion stroll in ${tc.name}`);
+
+  // After companion stroll ends, both bears plan and walk back to their scheduled points
+  const retA = planWalkerRoute(wA, tc.world, tc.scheduleA, { floorScale: tc.floorScale });
+  const retB = planWalkerRoute(wB, tc.world, tc.scheduleB, { floorScale: tc.floorScale });
+  assert.ok(retA.arrived || retA.route.length >= 1, `Bear A must have valid return route in ${tc.name}`);
+  assert.ok(retB.arrived || retB.route.length >= 1, `Bear B must have valid return route in ${tc.name}`);
+  for (let frame = 0; frame < 720 && (wA.route.length || wB.route.length); frame++) {
+    for (const w of [wA, wB]) {
+      if (!w.route.length) continue;
+      const tgt = w.route[0];
+      if (Math.hypot(tgt[0] - w.pos.x, (tgt[1] - w.pos.y) * tc.floorScale) < 6) {
+        w.route.shift();
+        continue;
+      }
+      moveOnFoot(tc.world, w.pos, w.vel, [tgt[0] - w.pos.x, (tgt[1] - w.pos.y) * tc.floorScale], dt, 42, tc.floorScale);
+      assert.equal(walkable(tc.world, w.pos.x, w.pos.y), true, `Return walker left walkable terrain in ${tc.name}`);
+    }
+  }
+  assert.equal(wA.route.length, 0, `Bear A must reach scheduled point after stroll in ${tc.name}`);
+  assert.equal(wB.route.length, 0, `Bear B must reach scheduled point after stroll in ${tc.name}`);
+}
+
+// Completely enclosed tiny box must safely return null instead of walking through walls
+const tinyBox = {
+  size: [100, 100],
+  land: [[[20, 20], [50, 20], [50, 50], [20, 50]]],
+  blocks: []
+};
+assert.equal(planCompanionStroll(tinyBox, { x: 32, y: 35 }, { x: 38, y: 35 }), null);
+
+console.log('Movement, collision, gait, planted feet, path cache, route reuse, and companion stroll passed.');

@@ -1,4 +1,4 @@
-import { walkable, findPath, collisionSignature } from './collision.mjs';
+import { walkable, clearSegment, findPath, collisionSignature } from './collision.mjs';
 
 export function moveOnFoot(map, position, velocity, direction, dt, speed, floorScale) {
   const [dx,dy] = direction;
@@ -120,4 +120,116 @@ export function planWalkerRoute(walker, map, targetPt, options = {}) {
   walker.route = findPath(map, [walker.pos.x, walker.pos.y], goal, step);
   walker.routeGoal = { map, sig, point: goal };
   return { reused: false, arrived: false, route: walker.route };
+}
+
+function toPoint(pt) {
+  if (Array.isArray(pt) && pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1])) {
+    return [pt[0], pt[1]];
+  }
+  if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+    return [pt.x, pt.y];
+  }
+  return null;
+}
+
+function pathDistance(start, path, floorScale = 1) {
+  let prev = start;
+  let total = 0;
+  for (const pt of path) {
+    total += Math.hypot(pt[0] - prev[0], (pt[1] - prev[1]) * floorScale);
+    prev = pt;
+  }
+  return total;
+}
+
+/**
+ * Plan a walkable side-by-side stroll segment in the same direction for two outdoor residents,
+ * keeping both routes inside walkable terrain and clear of doorways/exits.
+ */
+export function planCompanionStroll(world, posA, posB, options = {}) {
+  const startA = toPoint(posA);
+  const startB = toPoint(posB);
+  if (!world || !startA || !startB) return null;
+  if (!walkable(world, startA[0], startA[1]) || !walkable(world, startB[0], startB[1])) return null;
+
+  const {
+    floorScale = 1,
+    directionSeed = 0,
+    distance = 84,
+    halfGap = 11,
+    maxDuration = 3.8,
+    avoidPoints = [],
+    avoidRadius = 24,
+    step = 10
+  } = options;
+  const safeScale = Number.isFinite(floorScale) && floorScale > 0 ? floorScale : 1;
+  const mid = [(startA[0] + startB[0]) / 2, (startA[1] + startB[1]) / 2];
+  const seed = Number.isInteger(directionSeed) ? ((directionSeed % 8) + 8) % 8 : 0;
+  const angles = Array.from({ length: 8 }, (_, i) => ((seed + i) % 8) * Math.PI / 4);
+  const distances = [
+    Math.round(distance),
+    Math.round(distance * 0.75),
+    Math.round(distance * 0.55)
+  ].filter((d, idx, arr) => d >= 32 && arr.indexOf(d) === idx);
+
+  const isNearAvoid = pt => avoidPoints.some(raw => {
+    const ap = toPoint(raw);
+    return ap && Math.hypot(pt[0] - ap[0], (pt[1] - ap[1]) * safeScale) < avoidRadius;
+  });
+
+  const assignEndpoints = (endMid, ux, uy) => {
+    const px = -uy * halfGap;
+    const py = (ux * halfGap) / safeScale;
+    const p1 = [Math.round(endMid[0] + px), Math.round(endMid[1] + py)];
+    const p2 = [Math.round(endMid[0] - px), Math.round(endMid[1] - py)];
+    const cost12 = Math.hypot(startA[0] - p1[0], (startA[1] - p1[1]) * safeScale)
+      + Math.hypot(startB[0] - p2[0], (startB[1] - p2[1]) * safeScale);
+    const cost21 = Math.hypot(startA[0] - p2[0], (startA[1] - p2[1]) * safeScale)
+      + Math.hypot(startB[0] - p1[0], (startB[1] - p1[1]) * safeScale);
+    return cost12 <= cost21 ? [p1, p2] : [p2, p1];
+  };
+
+  for (const requireClearLine of [true, false]) {
+    for (const d of distances) {
+      for (const angle of angles) {
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const endMid = [Math.round(mid[0] + ux * d), Math.round(mid[1] + (uy * d) / safeScale)];
+        if (!walkable(world, endMid[0], endMid[1]) || isNearAvoid(endMid)) continue;
+        const [goalA, goalB] = assignEndpoints(endMid, ux, uy);
+        if (!walkable(world, goalA[0], goalA[1]) || !walkable(world, goalB[0], goalB[1])) continue;
+        if (isNearAvoid(goalA) || isNearAvoid(goalB)) continue;
+        if (requireClearLine) {
+          if (
+            !clearSegment(world, startA, goalA)
+            || !clearSegment(world, startB, goalB)
+            || !clearSegment(world, mid, endMid)
+          ) {
+            continue;
+          }
+        }
+        const pathA = findPath(world, startA, goalA, step);
+        const pathB = findPath(world, startB, goalB, step);
+        if (!pathA.length || !pathB.length) continue;
+        if (!pathA.every(pt => walkable(world, pt[0], pt[1])) || !pathB.every(pt => walkable(world, pt[0], pt[1]))) {
+          continue;
+        }
+        if (!requireClearLine && (pathDistance(startA, pathA, safeScale) > d * 1.8 || pathDistance(startB, pathB, safeScale) > d * 1.8)) {
+          continue;
+        }
+        return {
+          goalA,
+          goalB,
+          pathA,
+          pathB,
+          direction: [ux, uy],
+          facing: faceAlong(ux, uy, 'down'),
+          distance: d,
+          maxDuration
+        };
+      }
+    }
+  }
+
+  return null;
 }

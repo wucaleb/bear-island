@@ -3,6 +3,9 @@
   "cooldownMinutes": 45,
   "encounterDistance": 48,
   "turnDurationSeconds": 2.8,
+  "companionStrollChance": 0.5,
+  "companionStrollDistance": 84,
+  "companionStrollMaxSeconds": 3.8,
   "specialPairs": {
     "bear-01:bear-05": [
       {
