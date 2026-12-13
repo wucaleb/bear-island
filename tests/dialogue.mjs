@@ -14,6 +14,8 @@ import {
   hasSpecialEncounterPair,
   pickEncounterDialogue,
   evaluateResidentEncounter,
+  evaluateCompanionStroll,
+  isOutdoorRoom,
   DEFAULT_ENCOUNTER_COOLDOWN_MINUTES,
   FISH_CATALOG,
   FISHING_WEATHERS,
@@ -377,6 +379,122 @@ for (const broken of [null, undefined, {}, { pairs: null }, { pairs: { 'bear-01:
 assert.equal(residentPairKey('bear-01', 'bear-01'), null);
 assert.equal(residentPairKey('__proto__', 'bear-01'), null);
 assert.equal(pickEncounterDialogue('bear-01', 'bear-01', cafeRainState), null);
+
+// 5c. Companion stroll after encounter (#47): determinism, occasional trigger, outdoor-only, do-not-disturb guards
+assert.equal(isOutdoorRoom('island'), true);
+assert.equal(isOutdoorRoom('park'), true);
+assert.equal(isOutdoorRoom('beach'), true);
+assert.equal(isOutdoorRoom('cafe'), false);
+assert.equal(isOutdoorRoom('home-2'), false);
+assert.equal(isOutdoorRoom('hall-3f'), false);
+
+// bear-02 and bear-05 are both scheduled on 'island' in the sunny afternoon (minutes 720..1019)
+const outdoorPairResults = [];
+for (let day = 1; day <= 6; day++) {
+  for (const minutes of [730, 780, 840, 900, 960]) {
+    const st = { ...freshSave(), player: 'bear-01', weather: 'sunny', day, minutes, election: { mayorId: 'bear-01' } };
+    const r1 = evaluateCompanionStroll('bear-02', 'bear-05', st, { room: 'island' });
+    const r2 = evaluateCompanionStroll('bear-05', 'bear-02', { ...st }, { room: 'island' });
+    assert.deepEqual(r1, r2, 'Companion stroll decision must be deterministic and symmetric across clients');
+    outdoorPairResults.push(Boolean(r1));
+  }
+}
+assert.ok(outdoorPairResults.some(Boolean), 'Companion stroll should trigger on some synced outdoor encounters');
+assert.ok(outdoorPairResults.some(v => !v), 'Companion stroll should be occasional (not trigger on every encounter)');
+
+const triggeredSampleIdx = outdoorPairResults.indexOf(true);
+const triggeredDay = Math.floor(triggeredSampleIdx / 5) + 1;
+const triggeredMin = [730, 780, 840, 900, 960][triggeredSampleIdx % 5];
+const triggeredState = {
+  ...freshSave(),
+  player: 'bear-01',
+  weather: 'sunny',
+  day: triggeredDay,
+  minutes: triggeredMin,
+  election: { mayorId: 'bear-01' }
+};
+const triggeredStroll = evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, { room: 'island' });
+assert.ok(triggeredStroll && triggeredStroll.pairKey === 'bear-02:bear-05');
+
+// Indoor rooms must never trigger companion stroll
+for (const indoorRoom of ['cafe', 'bakery', 'grocer', 'home', 'home-2', 'hall-3f', 'harbor', 'lighthouse']) {
+  assert.equal(
+    evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, {
+      room: indoorRoom,
+      interactions: { ...interactions, companionStrollChance: 1 }
+    }),
+    null,
+    `Indoor room ${indoorRoom} must not trigger companion stroll`
+  );
+}
+
+// Do-not-disturb guards: night sleep, mayor office hours, talking to player, player bear, seated, sleeping, transitioning, room mismatch
+assert.equal(
+  evaluateCompanionStroll('bear-01', 'bear-05', { ...triggeredState, player: 'bear-03', minutes: 1260 }, {
+    room: 'island',
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Night sleep hours must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-01', 'bear-02', { ...triggeredState, player: 'bear-03', minutes: 600, election: { mayorId: 'bear-01' } }, {
+    room: 'island',
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Mayor office hours must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, {
+    room: 'island',
+    talkingBearId: 'bear-05',
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Talking to player must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-01', 'bear-02', triggeredState, {
+    room: 'island',
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Player bear must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, {
+    room: 'island',
+    isSeatedA: true,
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Seated bear must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, {
+    room: 'island',
+    isTransitioningB: true,
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Transitioning bear must not trigger companion stroll'
+);
+assert.equal(
+  evaluateCompanionStroll('bear-02', 'bear-05', { ...triggeredState, weather: 'rain' }, {
+    room: 'island',
+    interactions: { ...interactions, companionStrollChance: 1 }
+  }),
+  null,
+  'Rain weather when residents belong indoors must not trigger outdoor stroll'
+);
+assert.doesNotThrow(() => {
+  const fb = evaluateCompanionStroll('bear-02', 'bear-05', triggeredState, {
+    room: 'island',
+    interactions: null
+  });
+  assert.ok(fb === null || fb.distance > 0);
+});
 
 // 6. Location-specific dialogue data integrity, selection, non-clobbering rotation, fallback safety, and [0] priority
 const majorRooms = ['island', 'cafe', 'bakery', 'grocer', 'beach', 'park', 'lighthouse', 'harbor', 'hall', 'hall-3f'];

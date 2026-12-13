@@ -1330,6 +1330,9 @@ const VALID_BEAR_IDS = new Set(['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bea
 export const DEFAULT_ENCOUNTER_COOLDOWN_MINUTES = 45;
 export const DEFAULT_ENCOUNTER_DISTANCE = 48;
 export const DEFAULT_ENCOUNTER_TURN_SECONDS = 2.8;
+export const DEFAULT_COMPANION_STROLL_CHANCE = 0.5;
+export const DEFAULT_COMPANION_STROLL_DISTANCE = 84;
+export const DEFAULT_COMPANION_STROLL_MAX_SECONDS = 3.8;
 
 const SAFE_INTERACTION_FALLBACK = {
   'bear-01': { greet: '嗯，今天在島上散步還滿舒服的……你也在逛逛呀。', reply: '是呀，有空再去海邊慢慢看看有什麼新發現。' },
@@ -2112,6 +2115,97 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
       { speaker: firstId, text: firstGreet },
       { speaker: secondId, text: secondReply }
     ]
+  };
+}
+
+export function isOutdoorRoom(room) {
+  return typeof room === 'string' && OUTDOOR_ROOMS.has(room);
+}
+
+export function companionStrollTimingFor(interactionsOverride) {
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const chance = Number.isFinite(data?.companionStrollChance) && data.companionStrollChance >= 0 && data.companionStrollChance <= 1
+    ? data.companionStrollChance
+    : DEFAULT_COMPANION_STROLL_CHANCE;
+  const distance = Number.isFinite(data?.companionStrollDistance) && data.companionStrollDistance > 0
+    ? data.companionStrollDistance
+    : DEFAULT_COMPANION_STROLL_DISTANCE;
+  const maxSeconds = Number.isFinite(data?.companionStrollMaxSeconds) && data.companionStrollMaxSeconds > 0
+    ? data.companionStrollMaxSeconds
+    : DEFAULT_COMPANION_STROLL_MAX_SECONDS;
+  return { chance, distance, maxSeconds };
+}
+
+function hashCompanionSeed(pairKey, day, bucket) {
+  const raw = `${pairKey}:${day}:${bucket}`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h = Math.imul(h ^ raw.charCodeAt(i), 16777619) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Deterministically decide whether two residents who just finished an outdoor encounter
+ * should stroll side-by-side for a short segment before returning to their schedules.
+ */
+export function evaluateCompanionStroll(bearA, bearB, state, options = {}) {
+  const pairKey = residentPairKey(bearA, bearB);
+  if (!pairKey) return null;
+  const room = options.room ?? null;
+  if (!isOutdoorRoom(room)) return null;
+
+  const [idA, idB] = pairKey.split(':');
+  const seatedMap = { [bearA]: Boolean(options.isSeatedA), [bearB]: Boolean(options.isSeatedB) };
+  const sleepingMap = { [bearA]: Boolean(options.isSleepingA), [bearB]: Boolean(options.isSleepingB) };
+  const transMap = { [bearA]: Boolean(options.isTransitioningA), [bearB]: Boolean(options.isTransitioningB) };
+  const talkingBearId = options.talkingBearId ?? null;
+  const playerBearId = options.playerBearId ?? state?.player ?? null;
+
+  if (!canResidentInteract(idA, state, {
+    talkingBearId,
+    playerBearId,
+    isSeated: seatedMap[idA],
+    isSleeping: sleepingMap[idA],
+    isTransitioning: transMap[idA],
+    schedules: options.schedules
+  })) {
+    return null;
+  }
+  if (!canResidentInteract(idB, state, {
+    talkingBearId,
+    playerBearId,
+    isSeated: seatedMap[idB],
+    isSleeping: sleepingMap[idB],
+    isTransitioning: transMap[idB],
+    schedules: options.schedules
+  })) {
+    return null;
+  }
+
+  const actA = residentActivityFor(idA, state, options.schedules);
+  const actB = residentActivityFor(idB, state, options.schedules);
+  if (actA.room !== room || actB.room !== room) return null;
+
+  const { cooldownMinutes } = encounterTimingFor(options.interactions);
+  const timing = companionStrollTimingFor(options.interactions);
+  const seedState = options.decisionState ?? state;
+  const { day, minutes, bucket } = encounterBucket(seedState, cooldownMinutes);
+  const seed = hashCompanionSeed(pairKey, day, bucket);
+  const roll = (seed % 1000) / 1000;
+  if (roll >= timing.chance) return null;
+
+  return {
+    pairKey,
+    bearA: idA,
+    bearB: idB,
+    room,
+    day,
+    minutes,
+    bucket,
+    directionSeed: (seed >>> 10) % 8,
+    distance: timing.distance,
+    maxDuration: timing.maxSeconds
   };
 }
 
