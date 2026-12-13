@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -797,4 +797,58 @@ assert.deepEqual(corruptNicknameLoaded.nicknames, {
 });
 assert.deepEqual(sanitizeNicknames(['bad']), { byBear: {}, declined: {}, interactions: {} });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, and nickname tests passed.');
+// 14. Event letters & rain streak: defaults, legacy compatibility, round-trip, and sanitization
+assert.deepEqual(defaults.eventLetters, []);
+assert.deepEqual(defaults.rainStreak, { count: 0, lastRainDay: 0 });
+
+const legacyNoLetters = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 12,
+    player: 'bear-02',
+    dailyWishRecord: { totalCompleted: 5, completedDays: [2, 5, 8, 10, 12] },
+    fishCaught: ['bottle-note'],
+    election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['park'], winnerVotes: 4, winnerRate: 80, avgSupport: 70, standings: [] }
+  })
+}));
+assert.deepEqual(legacyNoLetters.eventLetters, []);
+assert.deepEqual(legacyNoLetters.rainStreak, { count: 0, lastRainDay: 0 });
+
+const letterSaveState = { ...freshSave(), day: 5, player: 'bear-01' };
+recordWeatherAndCheckRainLetter(letterSaveState, { day: 4, weather: 'rain' });
+recordWeatherAndCheckRainLetter(letterSaveState, { day: 5, weather: 'rain' });
+const wishEvt = triggerEventLetter(letterSaveState, 'daily-wish', { day: 5, totalCompleted: 3 });
+assert.equal(wishEvt.triggered, true);
+letterSaveState.lettersRead.push(wishEvt.letter.id);
+const letterStore = memStore();
+assert.equal(writeSave(letterSaveState, letterStore), true);
+const letterReloaded = readSave(letterStore);
+assert.deepEqual(letterReloaded.rainStreak, { count: 2, lastRainDay: 5 });
+assert.equal(letterReloaded.eventLetters.length, 2);
+assert.equal(letterReloaded.eventLetters.find(l => l.id === wishEvt.letter.id)?.read, true);
+assert.equal(letterReloaded.eventLetters.find(l => l.scenario === 'rain-streak')?.read, false);
+
+const corruptLettersLoaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 4,
+    lettersRead: ['evt:rare-fish:day-3'],
+    rainStreak: { count: -2, lastRainDay: 'bad' },
+    eventLetters: [
+      null,
+      { scenario: 'unknown-event', day: 2, senderId: 'bear-02', pages: ['x'] },
+      { scenario: 'rare-fish', day: 0, senderId: 'bear-02', pages: ['x'] },
+      { scenario: 'rare-fish', day: 3, senderId: '__proto__', pages: ['x'] },
+      { scenario: 'rare-fish', day: 3, senderId: 'bear-03', pages: ['   '] },
+      { scenario: 'rare-fish', day: 3, senderId: 'bear-03', pages: ['釣到稀有魚了！'], read: false },
+      { scenario: 'rare-fish', day: 3, senderId: 'bear-04', pages: ['重複同一天應被過濾'], read: false }
+    ]
+  })
+}));
+assert.equal(({}).polluted, undefined);
+assert.deepEqual(corruptLettersLoaded.rainStreak, { count: 0, lastRainDay: 0 });
+assert.equal(corruptLettersLoaded.eventLetters.length, 1);
+assert.equal(corruptLettersLoaded.eventLetters[0].senderId, 'bear-03');
+assert.equal(corruptLettersLoaded.eventLetters[0].read, true, 'lettersRead should sync read status on load');
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, and event letter tests passed.');

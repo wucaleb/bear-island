@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getNotebookLetters, markEventLetterRead } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -386,6 +386,67 @@ export function bindInterface(state, bears, places, actions) {
         return li;
       }));
     }
+    const mailboxSummary = by('mailbox-summary');
+    const mailboxList = by('mailbox-letters');
+    const renderMailbox = () => {
+      if (!mailboxSummary || !mailboxList) return;
+      const updateMailboxSummary = () => {
+        const box = getNotebookLetters(state);
+        if (box.unreadTotal > 0) {
+          const parts = [];
+          if (box.unreadEventCount > 0) parts.push('有 ' + box.unreadEventCount + ' 封事件來信尚未拆閱（可直接點下方展開，或到中央廣場郵筒領讀）');
+          if (box.unreadStoryCount > 0) parts.push('廣場郵筒另有 ' + box.unreadStoryCount + ' 封島民禮物信待領');
+          mailboxSummary.textContent = '📬 ' + parts.join('；') + (box.total > 0 ? ' · 已收錄 ' + box.total + ' 封' : '');
+        } else if (box.total > 0) {
+          mailboxSummary.textContent = '✉️ 已收錄 ' + box.total + ' 封小熊來信（點選信件可重溫內容）';
+        } else {
+          mailboxSummary.textContent = '📭 尚未收到小熊來信——去中央廣場郵筒讀歡迎信，或完成心願、釣稀有魚、連日下雨與參加選戰看看吧！';
+        }
+        return box;
+      };
+      const box = updateMailboxSummary();
+      mailboxList.hidden = box.letters.length === 0;
+      mailboxList.replaceChildren(...box.letters.map(mail => {
+        const li = document.createElement('li');
+        li.className = 'mailbox-card';
+        li.dataset.unread = String(!mail.read);
+        const headBtn = document.createElement('button');
+        headBtn.type = 'button';
+        headBtn.className = 'mailbox-card-head';
+        headBtn.setAttribute('aria-expanded', 'false');
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'mailbox-card-title';
+        titleSpan.textContent = (mail.icon || '✉️') + ' ' + mail.sender + (mail.day ? '（第 ' + mail.day + ' 天）' : '');
+        const badge = document.createElement('span');
+        badge.className = 'mailbox-badge';
+        badge.textContent = mail.read ? '已讀' : '未讀 ✉️';
+        headBtn.append(titleSpan, badge);
+        const body = document.createElement('div');
+        body.className = 'mailbox-body';
+        body.hidden = true;
+        for (const page of mail.pages) {
+          const p = document.createElement('p');
+          p.textContent = page;
+          body.appendChild(p);
+        }
+        headBtn.onclick = () => {
+          const opening = body.hidden;
+          body.hidden = !opening;
+          headBtn.setAttribute('aria-expanded', String(opening));
+          if (opening && mail.isEvent && !mail.read) {
+            markEventLetterRead(state, mail.id);
+            mail.read = true;
+            li.dataset.unread = 'false';
+            badge.textContent = '已讀';
+            actions.save?.();
+            updateMailboxSummary();
+          }
+        };
+        li.append(headBtn, body);
+        return li;
+      }));
+    };
+    renderMailbox();
     const treasureCount = by('treasure-count');
     const treasureHint = by('treasure-hint');
     const treasureList = by('treasures');

@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -360,6 +360,10 @@ async function start() {
           if (weatherChanged) {
             const wBtn = document.querySelector('#weather');
             if (wBtn) wBtn.textContent = weatherNames[state.weather];
+            if (!isInitial) {
+              const { letterResult } = recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
+              if (letterResult.triggered) this.save();
+            }
           }
           if (changed) {
             this.syncResidentVisibility();
@@ -405,10 +409,14 @@ async function start() {
         const names = Object.keys(weatherNames);
         state.weather = names[(names.indexOf(state.weather)+1)%names.length];
         weather.textContent = weatherNames[state.weather];
+        const { letterResult } = recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
         this.syncResidentVisibility();
         this.save();
         this.mp?.sendWorld({weather:state.weather,minutes:state.minutes});
         if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
+        if (letterResult.triggered) {
+          this.ui?.notify('🌧️ 連續雨天了，廣場郵筒收到「' + letterResult.letter.senderName + '」的問候來信 ✉️');
+        }
       };
       audio.onclick = async () => {
         this.soundUnlocked = true;
@@ -471,12 +479,29 @@ async function start() {
         onResult: (results, elState) => {
           const record = recordElectionOutcome(state, results, elState.playerId, campaign);
           if (!record) return;
+          const elMail = triggerEventLetter(state, 'election-result', {
+            day: state.day,
+            term: record.term,
+            mayorId: record.mayorId,
+            mayorName: record.mayorName,
+            winnerRate: record.winnerRate
+          });
+          const mayorMail = triggerEventLetter(state, 'mayor-inauguration', {
+            day: state.day,
+            term: record.term,
+            mayorId: record.mayorId,
+            mayorName: record.mayorName,
+            mayorPolicies: record.mayorPolicies
+          });
           this.save();
           this.syncResidentVisibility();
           if (this.current?.id === 'hall-3f' || this.current?.id === 'park' || this.current?.id === 'home-4' || this.current === map) {
             this.openWorld(this.current, [this.position.x, this.position.y]);
           }
-          this.ui?.notify('🏛️ 第 ' + record.term + ' 屆小熊島長選舉結果已公告：恭喜 ' + record.mayorName + ' 當選！島嶼政見效果已生效');
+          this.ui?.notify(
+            '🏛️ 第 ' + record.term + ' 屆小熊島長選舉結果已公告：恭喜 ' + record.mayorName + ' 當選！島嶼政見效果已生效'
+            + ((elMail.triggered || mayorMail.triggered) ? ' · ✉️ 廣場郵筒收到新來信' : '')
+          );
         },
         onClose: () => {
           if (!state.player) this.ui.openPicker();
@@ -2323,6 +2348,9 @@ async function start() {
         minutes: state.minutes,
         variant: this._fishingCount
       });
+      const rareMailRes = caught.rarity === 'rare'
+        ? triggerEventLetter(state, 'rare-fish', { day: state.day ?? 1, fishId: caught.id, fishName: caught.name })
+        : { triggered: false, letter: null };
       sound.play(isNew ? 'finish' : 'collect');
       this.spawnFloatingGlyph(435, 540, catchOutcome.newlyCompleted ? '🏆' : caught.icon, '#243a33', '#fffaf0', 26, 2.0);
       this.save();
@@ -2338,6 +2366,9 @@ async function start() {
       }
       const ecoNote = hasMayorPolicy(state, 'eco')
         ? '🌿 環境保護政見加持：澄澈海灣讓罕見魚群更常靠近碼頭！'
+        : '';
+      const rareMailNote = rareMailRes.triggered
+        ? '✉️ 廣場郵筒剛收到來自 ' + rareMailRes.letter.senderName + ' 的驚喜來信！'
         : '';
       const completionPages = catchOutcome.newlyCompleted
         ? [
@@ -2367,7 +2398,8 @@ async function start() {
           !catchOutcome.newlyCompleted
             ? '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。'
             : '',
-          ecoNote
+          ecoNote,
+          rareMailNote
         ].filter(Boolean),
         '再拋一竿！',
         () => this.startFishing(),
@@ -2630,12 +2662,20 @@ async function start() {
         if (this.position) {
           this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '✿', '#d97a4a', '#fffaf0', 24, 1.8);
         }
+        const wishMailRes = outcome.newlyCompletedDay
+          ? triggerEventLetter(state, 'daily-wish', {
+              day,
+              bearId: outcome.congrats?.bearId,
+              totalCompleted: outcome.record?.totalCompleted
+            })
+          : { triggered: false };
         const total = outcome.record?.totalCompleted ?? 1;
         const congratsLine = outcome.congrats
           ? ' · ' + outcome.congrats.speakerName + '：「' + outcome.congrats.line + '」'
           : '';
         this.ui.notify(
-          '✿ 完成今日全部 3 項島嶼心願！獲得暖心徽章 🏅（累計 ' + total + ' 次）' + congratsLine,
+          '✿ 完成今日全部 3 項島嶼心願！獲得暖心徽章 🏅（累計 ' + total + ' 次）' + congratsLine
+          + (wishMailRes.triggered ? ' ✉️ 郵筒收到小熊來信！' : ''),
           5400
         );
       } else {
@@ -2903,7 +2943,7 @@ async function start() {
           this.ui.show(
             '中央廣場',
             '廣場郵筒',
-            '信箱裡的來信都讀過了！明天睡到清晨、或提升小熊好感度時，也許會有新信寄來喔 ✿'
+            '信箱裡的來信都讀過了！完成心願、釣到稀有魚、連日下雨或島長選戰後，也許會有小熊寄新信來喔（可於「手札」重溫已收來信） ✿'
           );
           return;
         }
@@ -3358,8 +3398,7 @@ async function start() {
 
     claimMailboxLetter(mail) {
       if (!mail) return;
-      state.lettersRead = state.lettersRead ?? [];
-      if (!state.lettersRead.includes(mail.id)) state.lettersRead.push(mail.id);
+      markEventLetterRead(state, mail.id);
       const giftTreat = mail.gift ? treatById(mail.gift) : null;
       let extraNote = '已經好好收起這封信了 ✿';
       if (giftTreat) {
@@ -3695,6 +3734,7 @@ async function start() {
         if (wBtn) wBtn.textContent = weatherNames[state.weather];
       }
       state.tomorrowWeather = predictWeatherForDay(state.day);
+      recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
       if (faded) this.cameras.main.fadeIn(620,29,37,61);
       else this.cameras.main.flash(700,246,221,182,false);
       this.ui.close();

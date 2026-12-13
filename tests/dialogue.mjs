@@ -91,7 +91,17 @@ import {
   acceptNicknameProposal,
   declineNicknameProposal,
   shouldUseNicknameInDialogue,
-  pickNicknameLine
+  pickNicknameLine,
+  EVENT_LETTER_SCENARIOS,
+  EVENT_LETTER_TEMPLATES,
+  MAX_UNREAD_EVENT_LETTERS,
+  MAX_EVENT_LETTERS,
+  nextMailboxLetter,
+  triggerEventLetter,
+  updateRainStreak,
+  recordWeatherAndCheckRainLetter,
+  markEventLetterRead,
+  getNotebookLetters
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2052,4 +2062,130 @@ assert.doesNotThrow(() => {
   assert.ok(Array.isArray(lines) && lines.length >= 2);
 });
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, and nickname tests passed!');
+// 18. Event-triggered bear letters: 5 scenarios, personality voice, same-day dedupe, no offline backfill burst, mailbox & notebook integration
+assert.deepEqual(EVENT_LETTER_SCENARIOS, [
+  'daily-wish',
+  'rare-fish',
+  'rain-streak',
+  'election-result',
+  'mayor-inauguration'
+]);
+for (const scenario of EVENT_LETTER_SCENARIOS) {
+  for (const id of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
+    const tpl = EVENT_LETTER_TEMPLATES[scenario]?.[id];
+    assert.ok(tpl, `Missing event letter template for ${scenario} / ${id}`);
+    if (scenario === 'mayor-inauguration') {
+      assert.ok(Array.isArray(tpl.self) && tpl.self.length >= 2, `Missing self inauguration template for ${id}`);
+      assert.ok(Array.isArray(tpl.congrats) && tpl.congrats.length >= 2, `Missing congrats inauguration template for ${id}`);
+    } else {
+      assert.ok(Array.isArray(tpl.pages) && tpl.pages.length >= 2, `Missing pages for ${scenario} / ${id}`);
+    }
+  }
+}
+
+const letterBaseState = () => ({
+  ...freshSave(),
+  player: 'bear-01',
+  day: 3,
+  lettersRead: ['mail-welcome', 'mail-day2-pangpang', 'mail-meimei-garden', 'mail-haribo-night', 'mail-lighthouse-run']
+});
+
+// 18a. Daily wish completion letter & same-day dedupe
+const wishLetterState = letterBaseState();
+const wishRes = triggerEventLetter(wishLetterState, 'daily-wish', { day: 3, bearId: 'bear-02', totalCompleted: 2 });
+assert.equal(wishRes.triggered, true);
+assert.equal(wishRes.letter.senderId, 'bear-02');
+assert.equal(wishRes.letter.gift, undefined);
+assert.ok(wishRes.letter.pages.join('\n').includes('慢慢來就好'), 'bear-02 letter should reflect Pangpang personality');
+assert.equal(triggerEventLetter(wishLetterState, 'daily-wish', { day: 3, bearId: 'bear-03', totalCompleted: 3 }).triggered, false, 'Must not duplicate daily-wish letter on same day');
+assert.equal(nextMailboxLetter(wishLetterState)?.id, wishRes.letter.id, 'Mailbox should surface unread event letter once story letters are read');
+
+// 18b. Rare fish letter & same-day dedupe
+const fishLetterState = letterBaseState();
+const rareRes = triggerEventLetter(fishLetterState, 'rare-fish', { day: 3, fishId: 'bottle-note', fishName: '舊時光漂流瓶' });
+assert.equal(rareRes.triggered, true);
+assert.notEqual(rareRes.letter.senderId, 'bear-01', 'Sender must not be player bear');
+assert.ok(rareRes.letter.pages.join('\n').includes('舊時光漂流瓶'), 'Rare fish letter should mention caught fish name');
+assert.equal(triggerEventLetter(fishLetterState, 'rare-fish', { day: 3, fishId: 'puffer-bear', fishName: '圓滾滾刺豚君' }).triggered, false, 'Must not duplicate rare-fish letter on same day');
+
+// 18c. Consecutive rainy days (rain-streak) & gap/offline anti-backfill
+const rainState = letterBaseState();
+rainState.day = 1;
+rainState.weather = 'rain';
+const day1Rain = recordWeatherAndCheckRainLetter(rainState, { day: 1, weather: 'rain' });
+assert.equal(day1Rain.streak.count, 1);
+assert.equal(day1Rain.letterResult.triggered, false, 'Single rainy day should not trigger rain-streak letter');
+
+rainState.day = 2;
+rainState.weather = 'rain';
+const day2Rain = recordWeatherAndCheckRainLetter(rainState, { day: 2, weather: 'rain' });
+assert.equal(day2Rain.streak.count, 2);
+assert.equal(day2Rain.letterResult.triggered, true, '2nd consecutive rainy day should trigger rain-streak letter');
+assert.ok(day2Rain.letterResult.letter.pages.join('\n').includes('2'), 'Rain-streak letter should mention streak length');
+assert.equal(recordWeatherAndCheckRainLetter(rainState, { day: 2, weather: 'rain' }).letterResult.triggered, false, 'Repeated rain check on same day must not duplicate');
+
+// Day gap (offline/skipped days) resets streak and never backfills missed days
+rainState.day = 7;
+rainState.weather = 'rain';
+const skippedDayRain = recordWeatherAndCheckRainLetter(rainState, { day: 7, weather: 'rain' });
+assert.equal(skippedDayRain.streak.count, 1, 'Day gap must reset rain streak instead of continuing or backfilling');
+assert.equal(skippedDayRain.letterResult.triggered, false);
+
+// Non-rain resets streak
+rainState.day = 8;
+rainState.weather = 'sunny';
+const sunnyReset = recordWeatherAndCheckRainLetter(rainState, { day: 8, weather: 'sunny' });
+assert.equal(sunnyReset.streak.count, 0);
+assert.equal(rainState.eventLetters.length, 1, 'No backfill burst should occur across skipped days');
+
+// 18d. Election result & mayor inauguration letters (both NPC mayor and player-bear mayor)
+const npcElectionState = letterBaseState();
+const elMailNpc = triggerEventLetter(npcElectionState, 'election-result', {
+  day: 4, term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', winnerRate: 80
+});
+const mayorMailNpc = triggerEventLetter(npcElectionState, 'mayor-inauguration', {
+  day: 4, term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['park', 'eco']
+});
+assert.equal(elMailNpc.triggered, true);
+assert.notEqual(elMailNpc.letter.senderId, 'bear-01');
+assert.notEqual(elMailNpc.letter.senderId, 'bear-03');
+assert.equal(mayorMailNpc.triggered, true);
+assert.equal(mayorMailNpc.letter.senderId, 'bear-03', 'Newly inaugurated NPC mayor should send inauguration letter');
+assert.ok(mayorMailNpc.letter.pages.join('\n').includes('紅毛熊美美'));
+assert.equal(triggerEventLetter(npcElectionState, 'mayor-inauguration', { day: 4, term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美' }).triggered, false);
+
+const playerMayorState = letterBaseState(); // player is bear-01
+const mayorMailPlayer = triggerEventLetter(playerMayorState, 'mayor-inauguration', {
+  day: 5, term: 3, mayorId: 'bear-01', mayorName: '小濤', mayorPolicies: ['cafe']
+});
+assert.equal(mayorMailPlayer.triggered, true);
+assert.notEqual(mayorMailPlayer.letter.senderId, 'bear-01', 'When player bear wins, another resident sends inauguration congrats');
+assert.ok(mayorMailPlayer.letter.pages.join('\n').includes('小濤'));
+
+// 18e. Mailbox -> Notebook sync & unread cap anti-burst
+const boxSummaryBefore = getNotebookLetters(npcElectionState);
+assert.equal(boxSummaryBefore.unreadEventCount, 2);
+assert.equal(nextMailboxLetter(npcElectionState)?.id, elMailNpc.letter.id);
+assert.equal(markEventLetterRead(npcElectionState, elMailNpc.letter.id), true);
+assert.equal(nextMailboxLetter(npcElectionState)?.id, mayorMailNpc.letter.id);
+const boxSummaryAfter = getNotebookLetters(npcElectionState);
+assert.equal(boxSummaryAfter.unreadEventCount, 1);
+assert.ok(boxSummaryAfter.letters.some(l => l.id === elMailNpc.letter.id && l.read === true), 'Read event letter remains archived in notebook');
+
+const capState = letterBaseState();
+for (let d = 1; d <= MAX_UNREAD_EVENT_LETTERS + 4; d++) {
+  triggerEventLetter(capState, 'daily-wish', { day: d, totalCompleted: d });
+}
+assert.equal(capState.eventLetters.length, MAX_UNREAD_EVENT_LETTERS, 'Unread event letters must stop at anti-burst cap');
+
+// 18f. Verify mayor/election [0] dialogue priority remains unchanged with eventLetters present
+const mayorCheckState = {
+  ...npcElectionState,
+  ongoingElectionDay: 0,
+  election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['park'], winnerVotes: 4, winnerRate: 80, avgSupport: 72, standings: [] }
+};
+const meimeiRes = residents.find(r => r.id === 'bear-03');
+const meimeiLines = residentDialogue(meimeiRes, mayorCheckState);
+assert.match(meimeiLines[0], /第 2 屆小熊島長/, 'Mayor [0] priority must stay intact with eventLetters present');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, and event-triggered letter tests passed!');

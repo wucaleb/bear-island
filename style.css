@@ -808,6 +808,17 @@ body[data-overlay=true] #touch-stick{
 .daily-wish-record p{margin:0;font-size:.77rem;}
 .daily-wish-quote{padding:5px 8px;border-radius:8px;background:#fffaf0b8;border-left:3px solid #6c8d71;color:#344c3f;font-size:.76rem;line-height:1.44;}
 .daily-event-note{margin:8px 0 0;padding-top:7px;border-top:1px dashed rgba(130,104,70,.22);font-size:.79rem;color:#54654d;line-height:1.4;}
+.mailbox-list{list-style:none;margin:6px 0 12px;padding:0;display:grid;gap:6px;}
+.mailbox-card{border-radius:10px;background:#fffaf0;border:1px solid #d9c59d;overflow:hidden;}
+.mailbox-card[data-unread=true]{background:#fdf5df;border-color:#c89c54;}
+.mailbox-card-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 9px;background:transparent;border:0;text-align:left;cursor:pointer;color:#354941;font-size:.79rem;font-weight:650;}
+.mailbox-card-head:hover{background:#f5ead0;}
+.mailbox-card-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mailbox-badge{flex-shrink:0;font-size:.69rem;font-weight:750;padding:1px 7px;border-radius:999px;background:#e4e9dc;color:#3c5446;}
+.mailbox-card[data-unread=true] .mailbox-badge{background:#b86b35;color:#fffaf0;}
+.mailbox-body{padding:0 10px 9px;display:grid;gap:5px;border-top:1px dashed rgba(130,104,70,.22);}
+.mailbox-body[hidden]{display:none;}
+#notebook .mailbox-body p{margin:5px 0 0;font-size:.77rem;line-height:1.48;color:#3f5348;}
 #leaderboard-modal{
   width:min(540px,92vw);max-height:84vh;padding:20px 22px;border-radius:20px;
   border:1.5px solid rgba(124,96,65,.32);background:linear-gradient(180deg,#fffaf0,#f7eedc);
