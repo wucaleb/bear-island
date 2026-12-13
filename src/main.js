@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, shopSpecialsData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -41,6 +41,7 @@ async function start() {
     data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
     data('assets/scenery/hidden-spots.json').catch(() => []),
+    data('assets/buildings/shop-specials.json').catch(() => null),
     data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
@@ -56,6 +57,7 @@ async function start() {
   setApproachDialogues(approachDialogues);
   setCampaignData(campaign);
   setHiddenSpots(hiddenSpotsData);
+  setShopSpecials(shopSpecialsData);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -1942,6 +1944,19 @@ async function start() {
           this.sparkleLayer.fillStyle(0xfff6e5, 0.38 * (1 - ((rise + 7) % 14) / 14)).fillCircle(cx + 4 + Math.cos(time * 0.004) * 2, (cy - 10 - ((rise + 7) % 14)) * this.floorScale, 1.9);
         }
       }
+      if (this.current?.id === 'bakery' || this.current?.id === 'grocer') {
+        const claimedCount = (state.shopClaimedToday ?? []).filter(id => id === this.current.id).length;
+        const maxClaims = (this.current.id === 'bakery' && hasMayorPolicy(state, 'cafe')) ? 2 : 1;
+        if (claimedCount < maxClaims) {
+          const counter = this.interactions.find(it => it.name === '麵包櫃檯' || it.name === '玻璃罐櫃檯');
+          if (counter) {
+            const [cx, cy] = counter.point;
+            const glowY = (cy - 14) * this.floorScale;
+            this.sparkleLayer.fillStyle(0xffdf90, 0.22 + pulse * 0.18).fillCircle(cx + 12, glowY, 5.5 + pulse * 1.8);
+            this.sparkleLayer.fillStyle(0xfff7dc, 0.92).fillCircle(cx + 12, glowY, 2.2);
+          }
+        }
+      }
       if (hasMayorPolicy(state, 'library') && state.libraryReadDay !== (state.day ?? 1) && (this.current?.id === 'hall-3f' || this.current?.id === 'home-4')) {
         const shelf = this.interactions.find(it => it.name === '島嶼藏書架' || it.name === '胡桃木書架');
         if (shelf) {
@@ -2899,18 +2914,28 @@ async function start() {
         sound.play('page');
         const shopCounters = { cafe: '咖啡吧檯', bakery: '麵包櫃檯', grocer: '玻璃罐櫃檯' };
         if (shopCounters[this.current.id] === item.name) {
-          const treat = dailyTreatForShop(this.current.id, state.day ?? 1);
+          const special = dailyShopSpecial(this.current.id, state.day ?? 1);
+          const treat = special?.treat ?? dailyTreatForShop(this.current.id, state.day ?? 1);
           const claimedCount = (state.shopClaimedToday ?? []).filter(id => id === this.current.id).length;
           const maxClaims = (['cafe', 'bakery'].includes(this.current.id) && hasMayorPolicy(state, 'cafe')) ? 2 : 1;
           if (treat && claimedCount < maxClaims) {
             const extraHint = maxClaims > 1 ? '（☕ 咖啡館擴建政見：今日第 ' + (claimedCount + 1) + '/2 次招待）' : '';
-            const btnLabel = '領取 ' + treat.icon + ' ' + treat.name + (maxClaims > 1 ? '（' + (claimedCount + 1) + '/2）' : '');
+            const btnLabel = (special ? '領取' + special.badge + ' ' : '領取 ') + treat.icon + ' ' + treat.name + (maxClaims > 1 ? '（' + (claimedCount + 1) + '/2）' : '');
+            const pages = special
+              ? [
+                  item.text,
+                  '🏷️ ' + special.badge + '：' + treat.icon + ' ' + treat.name + '（' + special.headline + '）——' + special.flavorText,
+                  '✨ ' + special.surpriseNote + extraHint
+                ]
+              : [item.text, '今日免費招待：' + treat.icon + ' ' + treat.name + '——' + treat.text + extraHint];
             this.ui.show(
               this.current.area ?? '海濱商店街',
               item.name,
-              [item.text, '今日免費招待：' + treat.icon + ' ' + treat.name + '——' + treat.text + extraHint],
+              pages,
               btnLabel,
-              () => this.claimShopTreat(this.current.id, treat)
+              () => this.claimShopTreat(this.current.id, treat, special),
+              null,
+              special ? { badge: special.badge } : null
             );
             return;
           }
@@ -2918,7 +2943,16 @@ async function start() {
             this.ui.show(
               this.current.area ?? '海濱商店街',
               item.name,
-              [item.text, '今天已經領過 ' + treat.icon + ' ' + treat.name + ' 囉！明天睡醒後再來看看新菜單吧。']
+              [
+                item.text,
+                special
+                  ? '今天已經領過' + special.badge + ' ' + treat.icon + ' ' + treat.name + '（' + special.headline + '）囉！明天睡醒後再來看看新的今日特選吧。'
+                  : '今天已經領過 ' + treat.icon + ' ' + treat.name + ' 囉！明天睡醒後再來看看新菜單吧。'
+              ],
+              null,
+              null,
+              null,
+              special ? { badge: special.badge } : null
             );
             return;
           }
@@ -3378,7 +3412,7 @@ async function start() {
       this.ui.notify('和 ' + resident.data.name + ' 聊著風景悠閒同行，友誼升溫至 ' + '♥'.repeat(next) + '♡'.repeat(5 - next) + '（+1 徽章）！');
     }
 
-    claimShopTreat(shopId, treat) {
+    claimShopTreat(shopId, treat, special = null) {
       state.bag = state.bag ?? [];
       state.shopClaimedToday = state.shopClaimedToday ?? [];
       if (state.bag.length >= 6) {
@@ -3393,7 +3427,18 @@ async function start() {
       const hint = wishBear
         ? '聽說 ' + wishBear.name + ' 今天正好很想吃這個，去找牠聊天送禮吧！'
         : '可以帶去中央廣場送給任何一隻島上小熊提升好感度喔！';
-      this.ui.show('🎒 放進點心袋', treat.icon + ' ' + treat.name, [treat.text, hint]);
+      const body = special
+        ? [special.flavorText, '✨ ' + special.surpriseNote, hint]
+        : [treat.text, hint];
+      this.ui.show(
+        special ? '🎒 放進點心袋 · ' + special.badge : '🎒 放進點心袋',
+        treat.icon + ' ' + treat.name,
+        body,
+        null,
+        null,
+        null,
+        special ? { badge: special.badge } : null
+      );
     }
 
     claimMailboxLetter(mail) {
@@ -3744,7 +3789,7 @@ async function start() {
       this.publishMp(true);
       this.mp?.sendWorld({weather:state.weather,minutes:state.minutes});
       const hasMail = Boolean(nextMailboxLetter(state));
-      this.ui.notify('第 ' + state.day + ' 天清晨（' + weatherNames[state.weather] + '）！' + (hasMail ? '廣場郵筒好像有新來信喔 ✉️' : '小發現與商店街點心都更新囉！'));
+      this.ui.notify('第 ' + state.day + ' 天清晨（' + weatherNames[state.weather] + '）！' + (hasMail ? '廣場郵筒好像有新來信喔 ✉️' : '小發現與商店街今日特選都更新囉！'));
     }
 
     seatSlots(item) {
@@ -3812,6 +3857,8 @@ async function start() {
 
     seatPromptLabel(item) {
       if (this.current === map && item.name === '廣場郵筒' && nextMailboxLetter(state)) return '讀取信件 ✉️';
+      if (this.current?.id === 'bakery' && item.name === '麵包櫃檯') return '查看今日特選 🏷️';
+      if (this.current?.id === 'grocer' && item.name === '玻璃罐櫃檯') return '查看今日特選 🏷️';
       if (item.kind !== 'rest' || !item.seats?.length) return item.label;
       const occupied = this.occupiedSeatPeers(item);
       if (occupied.size >= item.seats.length) return '已坐滿';

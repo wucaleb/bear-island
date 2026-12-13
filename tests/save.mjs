@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -851,4 +851,30 @@ assert.equal(corruptLettersLoaded.eventLetters.length, 1);
 assert.equal(corruptLettersLoaded.eventLetters[0].senderId, 'bear-03');
 assert.equal(corruptLettersLoaded.eventLetters[0].read, true, 'lettersRead should sync read status on load');
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, and event letter tests passed.');
+// 15. Daily shop specials (#65): legacy save compatibility, bag treat round-trip, & policy claim count
+const legacyShopSave = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 3,
+    player: 'bear-01',
+    bag: ['honey-croissant'],
+    shopClaimedToday: ['bakery']
+  })
+}));
+const legacySpecials = getDailyShopSpecialsSummary(legacyShopSave);
+assert.equal(legacySpecials.day, 3);
+assert.equal(legacySpecials.badge, '今日特選');
+assert.equal(legacySpecials.specials.length, 2);
+assert.equal(legacySpecials.specials.find(s => s.shop === 'bakery')?.claimed, true);
+assert.equal(legacySpecials.specials.find(s => s.shop === 'grocer')?.claimed, false);
+assert.equal(dailyShopSpecial('bakery', 3)?.treatId, 'honey-croissant');
+
+const cafePolicyShopState = {
+  ...legacyShopSave,
+  election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', mayorPolicies: ['cafe'], winnerVotes: 4, winnerRate: 80, avgSupport: 70, standings: [] }
+};
+const cafePolicySpecials = getDailyShopSpecialsSummary(cafePolicyShopState);
+assert.equal(cafePolicySpecials.specials.find(s => s.shop === 'bakery')?.maxClaims, 2);
+assert.equal(cafePolicySpecials.specials.find(s => s.shop === 'bakery')?.claimed, false);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, and daily shop special tests passed.');
