@@ -127,7 +127,14 @@ import {
   SHOP_PERIOD_ORDER,
   SHOP_PERIOD_LABELS,
   SHOP_PERIOD_MENUS,
-  shopMenuForPeriod
+  shopMenuForPeriod,
+  BEACH_SHELLS,
+  EFFECT_ASSETS,
+  BEAR_PORTRAIT_SCALES,
+  bearPortraitScaleFor,
+  resolveItemImage,
+  resolveEffectImage,
+  resolveGoalImage
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2541,4 +2548,77 @@ for (const badShop of ['unknown', '', null, undefined, 123, 'hall', '__proto__',
   });
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, and shop period menu tests passed!');
+// 22. First-batch watercolor assets (#88): item id mapping, 4 portraits + relative sizes, 8 effects, & missing-asset fallback safety
+for (const shell of BEACH_SHELLS) {
+  const img = resolveItemImage(shell);
+  assert.ok(img, `BEACH_SHELLS item ${shell.id} must have an image path`);
+  assert.equal(img.includes('incoming/'), false, `${shell.id} must not point to incoming/`);
+  assert.ok(fs.existsSync(new URL('../' + img, import.meta.url)), `Missing beach shell asset: ${img}`);
+}
+
+const mappedItems = [
+  ...TREASURES.filter(t => t.image),
+  ...FISH_CATALOG.filter(f => f.image),
+  ...SHOP_TREATS.filter(t => t.image),
+  ...ARTISAN_TREATS.filter(t => t.image)
+];
+assert.ok(mappedItems.length >= 10, 'Expected at least 10 mapped item assets across treasures, fish, and treats');
+for (const item of mappedItems) {
+  const resolved = resolveItemImage(item);
+  assert.equal(resolved, item.image);
+  assert.equal(resolveItemImage(item.id), item.image);
+  assert.equal(item.image.includes('incoming/'), false, `${item.id} must not reference incoming/`);
+  assert.ok(fs.existsSync(new URL('../' + item.image, import.meta.url)), `Missing item asset for ${item.id}: ${item.image}`);
+}
+
+for (const [fxKey, fxPath] of Object.entries(EFFECT_ASSETS)) {
+  assert.equal(resolveEffectImage(fxKey), fxPath);
+  assert.equal(fxPath.includes('incoming/'), false, `Effect ${fxKey} must not reference incoming/`);
+  assert.ok(fs.existsSync(new URL('../' + fxPath, import.meta.url)), `Missing effect asset for ${fxKey}: ${fxPath}`);
+}
+
+// Four updated watercolor bear portraits + zion untouched portrait must all exist & preserve confirmed relative sizes
+for (const bearId of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
+  const res = residents.find(r => r.id === bearId);
+  assert.ok(res?.portrait, `Resident ${bearId} missing portrait`);
+  assert.equal(res.portrait.includes('incoming/'), false, `Resident ${bearId} portrait must not reference incoming/`);
+  assert.ok(fs.existsSync(new URL('../' + res.portrait, import.meta.url)), `Missing portrait file: ${res.portrait}`);
+}
+assert.ok(
+  BEAR_PORTRAIT_SCALES['bear-02'] > BEAR_PORTRAIT_SCALES['bear-03']
+  && BEAR_PORTRAIT_SCALES['bear-03'] > BEAR_PORTRAIT_SCALES['bear-01']
+  && BEAR_PORTRAIT_SCALES['bear-01'] > BEAR_PORTRAIT_SCALES['bear-04']
+  && BEAR_PORTRAIT_SCALES['bear-04'] > BEAR_PORTRAIT_SCALES['bear-05'],
+  'Portrait scale order must match Wu 2026-12-14 confirmation: Pangpang > Meimei > Xiaotao > Haribo > zion'
+);
+assert.equal(bearPortraitScaleFor('unknown-bear'), 0.90);
+
+// Missing, unmatched, or unsafe asset paths must safely fall back to null without throwing
+for (const missingCase of [
+  null,
+  undefined,
+  '',
+  'unknown-item-id',
+  'sea-squid',
+  'sea-glass',
+  'chamomile-tea',
+  { id: 'fake', image: '' },
+  { id: 'evil', image: 'assets/incoming/shells/clam.png' },
+  { id: 'evil2', image: 'http://example.com/x.png' },
+  '__proto__',
+  'constructor'
+]) {
+  assert.doesNotThrow(() => {
+    assert.equal(resolveItemImage(missingCase), null, `Expected null fallback for ${JSON.stringify(missingCase)}`);
+  });
+}
+assert.equal(resolveItemImage('salt-sardine', { exists: () => false }), null, 'Missing disk file predicate must fall back to null');
+assert.equal(resolveItemImage('pearl-shell', { availableAssets: new Set() }), null, 'Empty availableAssets set must fall back to null');
+assert.equal(resolveEffectImage('missing-fx'), null);
+assert.equal(resolveEffectImage('sparkle', { exists: () => false }), null);
+assert.equal(resolveGoalImage({ id: 'fish' }), 'assets/items/fish/salt-sardine.webp');
+assert.equal(resolveGoalImage({ id: 'beach' }), 'assets/items/shells/scallop.webp');
+assert.equal(resolveGoalImage({ id: 'collect-fish', targetId: 'sea-squid' }), null);
+assert.equal(resolveGoalImage(null), null);
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, and watercolor asset mapping/fallback tests passed!');

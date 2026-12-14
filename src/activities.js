@@ -1,6 +1,7 @@
 export const TREASURES = [
   {
     id: 'pearl-shell', icon: '🐚', name: '珍珠小貝殼', hint: '貝殼沙灘', room: 'beach',
+    image: 'assets/items/treasures/pearl-shell.webp',
     point: [250, 170],
     text: '在潮線邊撿到一枚泛著淡粉光澤的小貝殼，湊近聽好像有海浪聲。'
   },
@@ -11,6 +12,7 @@ export const TREASURES = [
   },
   {
     id: 'drift-bottle', icon: '🍾', name: '迷你漂流瓶', hint: '貝殼沙灘', room: 'beach',
+    image: 'assets/items/treasures/drift-bottle.webp',
     point: [680, 175],
     text: '軟木塞封緊的小玻璃瓶裡捲著一張空白信紙，也許改天可以寫封信寄出去。'
   },
@@ -854,9 +856,9 @@ export function residentDialogue(resident, state, options = {}) {
 }
 
 export const SHOP_TREATS = [
-  { id: 'sea-latte', shop: 'cafe', shopName: '海濱咖啡廳', icon: '☕', name: '海鹽焦糖拿鐵', text: '帶著微鹹海風與焦糖香氣的溫熱拿鐵，奶泡上拉了一隻小熊圖案。' },
+  { id: 'sea-latte', shop: 'cafe', shopName: '海濱咖啡廳', icon: '☕', name: '海鹽焦糖拿鐵', image: 'assets/items/treats/sea-latte.webp', text: '帶著微鹹海風與焦糖香氣的溫熱拿鐵，奶泡上拉了一隻小熊圖案。' },
   { id: 'chamomile-tea', shop: 'cafe', shopName: '海濱咖啡廳', icon: '🍵', name: '蜂蜜洋甘菊茶', text: '散發淡淡花香的琥珀色熱茶，喝一口整個肩膀都放鬆下來。' },
-  { id: 'cinnamon-roll', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '熱呼呼肉桂捲', text: '剛從磚窯出爐、淋上溫柔糖霜的軟綿肉桂捲，香氣飄滿整條街。' },
+  { id: 'cinnamon-roll', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '熱呼呼肉桂捲', image: 'assets/items/treats/cinnamon-roll.webp', text: '剛從磚窯出爐、淋上溫柔糖霜的軟綿肉桂捲，香氣飄滿整條街。' },
   { id: 'strawberry-toast', shop: 'bakery', shopName: '晨光麵包店', icon: '🍓', name: '草莓果醬厚片', text: '烤得金黃酥脆的厚片吐司，厚厚抹上島上自製草莓果醬。' },
   { id: 'shell-soda', shop: 'grocer', shopName: '潮風雜貨店', icon: '🫧', name: '貝殼彈珠汽水', text: '透著淺海藍光澤的清爽氣泡飲，搖一搖彈珠會叮咚作響。' },
   { id: 'lemon-drop', shop: 'grocer', shopName: '潮風雜貨店', icon: '🍋', name: '蜂蜜檸檬水果糖', text: '裝在迷你玻璃罐裡的酸甜手工糖，最適合散步時含一顆。' }
@@ -1280,6 +1282,7 @@ export const FISH_CATALOG = [
     id: 'salt-sardine',
     icon: '🐟',
     name: '海鹽小沙丁',
+    image: 'assets/items/fish/salt-sardine.webp',
     rarity: 'common',
     weight: 30,
     weatherWeights: { sunny: 1.35, cloudy: 1.1, rain: 0.65 },
@@ -1303,6 +1306,7 @@ export const FISH_CATALOG = [
     id: 'coral-bream',
     icon: '🐠',
     name: '珊瑚小鯛魚',
+    image: 'assets/items/fish/coral-bream.webp',
     rarity: 'common',
     weight: 28,
     weatherWeights: { sunny: 1.4, cloudy: 1.0, rain: 0.65 },
@@ -1349,6 +1353,7 @@ export const FISH_CATALOG = [
     id: 'conch-shell',
     icon: '🐚',
     name: '潮聲大海螺',
+    image: 'assets/items/fish/conch-shell.webp',
     rarity: 'uncommon',
     weight: 14,
     weatherWeights: { sunny: 0.7, cloudy: 1.35, rain: 1.45 },
@@ -1372,6 +1377,7 @@ export const FISH_CATALOG = [
     id: 'bottle-note',
     icon: '🍾',
     name: '舊時光漂流瓶',
+    image: 'assets/items/fish/bottle-note.webp',
     rarity: 'rare',
     weight: 6,
     weatherWeights: { sunny: 0.75, cloudy: 1.25, rain: 1.65 },
@@ -1395,6 +1401,7 @@ export const FISH_CATALOG = [
     id: 'puffer-bear',
     icon: '🐡',
     name: '圓滾滾刺豚君',
+    image: 'assets/items/fish/puffer-bear.webp',
     rarity: 'rare',
     weight: 4,
     weatherWeights: { sunny: 1.25, cloudy: 1.4, rain: 0.8 },
@@ -3101,7 +3108,7 @@ export function hallNoticeLines(baseText, state) {
 }
 
 export const ARTISAN_TREATS = [
-  { id: 'honey-croissant', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '特濃蜂蜜可頌', bonusHearts: 2, text: '金黃酥脆、刷上島上花蜜的現烤可頌，咬下去還會掉酥皮！送給小熊能直接升溫雙倍好感。' }
+  { id: 'honey-croissant', shop: 'bakery', shopName: '晨光麵包店', icon: '🥐', name: '特濃蜂蜜可頌', image: 'assets/items/treats/honey-croissant.webp', bonusHearts: 2, text: '金黃酥脆、刷上島上花蜜的現烤可頌，咬下去還會掉酥皮！送給小熊能直接升溫雙倍好感。' }
 ];
 
 export const DAILY_SPECIAL_SHOPS = Object.freeze(['bakery', 'grocer']);
@@ -5386,4 +5393,90 @@ export function getNotebookLetters(state = {}) {
     unreadStoryCount,
     unreadTotal: unreadEventCount + unreadStoryCount
   };
+}
+
+export const BEACH_SHELLS = Object.freeze([
+  Object.freeze({ id: 'scallop', icon: '🐚', name: '扇貝', image: 'assets/items/shells/scallop.webp' }),
+  Object.freeze({ id: 'conch', icon: '🐚', name: '螺旋海螺', image: 'assets/items/shells/conch.webp' }),
+  Object.freeze({ id: 'clam', icon: '🦪', name: '珍珠蛤蜊', image: 'assets/items/shells/clam.webp' }),
+  Object.freeze({ id: 'starfish', icon: '⭐', name: '橘粉海星', image: 'assets/items/shells/starfish.webp' }),
+  Object.freeze({ id: 'sand-dollar', icon: '🐚', name: '海錢幣貝', image: 'assets/items/shells/sand-dollar.webp' }),
+  Object.freeze({ id: 'cowrie', icon: '🐚', name: '粉彩寶螺', image: 'assets/items/shells/cowrie.webp' })
+]);
+
+export const EFFECT_ASSETS = Object.freeze({
+  sparkle: 'assets/animations/effects/sparkle.webp',
+  heart: 'assets/animations/effects/heart.webp',
+  splash: 'assets/animations/effects/splash.webp',
+  music: 'assets/animations/effects/music-note.webp',
+  star: 'assets/animations/effects/star.webp',
+  question: 'assets/animations/effects/thought-question.webp',
+  exclaim: 'assets/animations/effects/thought-exclaim.webp',
+  rainbow: 'assets/animations/effects/rainbow.webp'
+});
+
+/** Confirmed 2026-12-14 portrait visual scale order: 胖胖 > 美美 > 小濤 > 哈瑞寶 > zion. */
+export const BEAR_PORTRAIT_SCALES = Object.freeze({
+  'bear-02': 1.10,
+  'bear-03': 1.00,
+  'bear-01': 0.90,
+  'bear-04': 0.80,
+  'bear-05': 0.66
+});
+
+/** Return the relative portrait display scale for a bear slot ID, defaulting safely to 0.90. */
+export function bearPortraitScaleFor(bearId) {
+  return typeof bearId === 'string' && Object.hasOwn(BEAR_PORTRAIT_SCALES, bearId)
+    ? BEAR_PORTRAIT_SCALES[bearId]
+    : 0.90;
+}
+
+function isSafeAssetPath(path) {
+  if (typeof path !== 'string') return false;
+  const trimmed = path.trim();
+  if (!trimmed || trimmed.includes('incoming/')) return false;
+  return trimmed.startsWith('assets/') || trimmed.startsWith('data:');
+}
+
+/** Resolve a safe item image path from an item object or ID, returning null when absent or missing. */
+export function resolveItemImage(itemOrId, options = {}) {
+  let candidate = null;
+  if (itemOrId && typeof itemOrId === 'object') {
+    if (isSafeAssetPath(itemOrId.image)) candidate = itemOrId.image.trim();
+    else if (typeof itemOrId.id === 'string') return resolveItemImage(itemOrId.id, options);
+  } else if (typeof itemOrId === 'string' && itemOrId.trim()) {
+    const id = itemOrId.trim();
+    const match = TREASURES.find(t => t.id === id)
+      ?? FISH_CATALOG.find(f => f.id === id)
+      ?? SHOP_TREATS.find(t => t.id === id)
+      ?? ARTISAN_TREATS.find(t => t.id === id)
+      ?? BEACH_SHELLS.find(s => s.id === id);
+    if (match && isSafeAssetPath(match.image)) candidate = match.image.trim();
+  }
+  if (!candidate) return null;
+  if (typeof options?.exists === 'function' && !options.exists(candidate)) return null;
+  if (options?.availableAssets instanceof Set && !options.availableAssets.has(candidate)) return null;
+  return candidate;
+}
+
+/** Resolve a safe effect image path by effect key, returning null if unavailable. */
+export function resolveEffectImage(effectKey, options = {}) {
+  if (typeof effectKey !== 'string' || !Object.hasOwn(EFFECT_ASSETS, effectKey)) return null;
+  const candidate = EFFECT_ASSETS[effectKey];
+  if (!isSafeAssetPath(candidate)) return null;
+  if (typeof options?.exists === 'function' && !options.exists(candidate)) return null;
+  if (options?.availableAssets instanceof Set && !options.availableAssets.has(candidate)) return null;
+  return candidate;
+}
+
+/** Resolve a representative watercolor thumbnail path for a daily wish goal, or null when text-only. */
+export function resolveGoalImage(goal, options = {}) {
+  if (!goal || typeof goal !== 'object') return null;
+  if (goal.image) return resolveItemImage({ image: goal.image }, options);
+  if (goal.targetId) return resolveItemImage(goal.targetId, options);
+  if (goal.id === 'fish') return resolveItemImage('salt-sardine', options);
+  if (goal.id === 'beach') return resolveItemImage('scallop', options);
+  if (goal.id === 'bake') return resolveItemImage('honey-croissant', options);
+  if (goal.id === 'gift') return resolveItemImage('sea-latte', options);
+  return null;
 }

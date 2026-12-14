@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -129,7 +129,28 @@ async function start() {
         if (profile.sleepIllustration) this.load.image(profile.sleepIllustration, bust(asset(profile.sleepIllustration)));
         if (profile.sleepBody) this.load.image(profile.sleepBody.image, bust(asset(profile.sleepBody.image)));
       }
+      for (const shell of BEACH_SHELLS) {
+        const img = resolveItemImage(shell);
+        if (img) this.load.image('item-shell-' + shell.id, bust(asset(img)));
+      }
+      for (const treasure of TREASURES) {
+        const img = resolveItemImage(treasure);
+        if (img) this.load.image('item-treasure-' + treasure.id, bust(asset(img)));
+      }
+      for (const fish of FISH_CATALOG) {
+        const img = resolveItemImage(fish);
+        if (img) this.load.image('item-fish-' + fish.id, bust(asset(img)));
+      }
+      for (const treat of [...SHOP_TREATS, ...ARTISAN_TREATS]) {
+        const img = resolveItemImage(treat);
+        if (img) this.load.image('item-treat-' + treat.id, bust(asset(img)));
+      }
+      for (const key of Object.keys(EFFECT_ASSETS)) {
+        const img = resolveEffectImage(key);
+        if (img) this.load.image('fx-' + key, bust(asset(img)));
+      }
       this.load.on('loaderror', file => {
+        if (file?.key?.startsWith('item-') || file?.key?.startsWith('fx-')) return;
         loading.textContent = '素材載入失敗 · ' + file.src;
       });
     }
@@ -184,6 +205,7 @@ async function start() {
       this.beachHunt = null;
       this.marker = this.add.graphics().setDepth(900);
       this.sparkleLayer = this.add.graphics().setDepth(895);
+      this.sparkleSprites = [];
       this.selection = this.add.graphics().setDepth(901);
       this.route = this.add.graphics().setDepth(0.6).setVisible(false);
       this.route.lineStyle(3,0xfff5d2,0.8).beginPath();
@@ -227,6 +249,7 @@ async function start() {
       this.fit = this.fitZoom();
       this.inputState = controls(this);
       this.ui = bindInterface(state,bears,locations,{
+        resolveAsset:p => (typeof p === 'string' && p.trim() && !p.includes('incoming/')) ? bust(asset(p.trim())) : null,
         clearSelection:() => this.selection.clear(),
         onCloseDetails:() => { this.talkingResident = null; },
         onType:() => sound.play('type'),
@@ -265,6 +288,20 @@ async function start() {
           const gifted = (state.giftedToday ?? []).includes(b.id);
           const nickname = getAcceptedNickname(b.id, state);
           return b.name + '  ' + hearts + (nickname ? ' · 叫你「' + nickname + '」' : '') + (gifted ? ' · 今日已送禮' : (wish ? ' · 想吃 ' + wish.icon + wish.name : ''));
+        }),
+        getFriendshipEntries:() => bears.filter(b => b.id !== state.player).map(b => {
+          const lv = state.friendship?.[b.id] ?? 0;
+          const hearts = '♥'.repeat(lv) + '♡'.repeat(Math.max(0, 5 - lv));
+          const wish = dailyWishForBear(b.id, state.day ?? 1);
+          const gifted = (state.giftedToday ?? []).includes(b.id);
+          const nickname = getAcceptedNickname(b.id, state);
+          return {
+            bearId: b.id,
+            name: b.name,
+            portrait: b.portrait,
+            wish: !gifted && wish ? wish : null,
+            text: b.name + '  ' + hearts + (nickname ? ' · 叫你「' + nickname + '」' : '') + (gifted ? ' · 今日已送禮' : '')
+          };
         }),
         getKeepsakes:() => (state.keepsakes ?? []).map(id => {
           const k = Object.values(BEAR_KEEPSAKES).find(x => x.id === id);
@@ -409,8 +446,12 @@ async function start() {
       syncMusicBtn();
       weather.onclick = () => {
         const names = Object.keys(weatherNames);
+        const prevWeather = state.weather;
         state.weather = names[(names.indexOf(state.weather)+1)%names.length];
         weather.textContent = weatherNames[state.weather];
+        if (prevWeather === 'rain' && state.weather === 'sunny' && this.position) {
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 34, 'rainbow', '🌈', { targetPx: 36, life: 2.2 });
+        }
         const { letterResult } = recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
         this.syncResidentVisibility();
         this.save();
@@ -1137,6 +1178,10 @@ async function start() {
       this.cancelBeachHunt(true);
       this.clearCompanion();
       this.clearCozyHearts();
+      if (this.sparkleSprites?.length) {
+        this.sparkleSprites.forEach(sp => sp.destroy());
+        this.sparkleSprites = [];
+      }
       this._coSitNotifiedKey = null;
       this.sleepingPlayer.setVisible(false);
       this.sleepShadow.setVisible(false);
@@ -1893,18 +1938,34 @@ async function start() {
         this.sparkleLayer.lineStyle(1.8, 0xfff7dc, 0.9).strokeCircle(wx, wy, ring);
         this.sparkleLayer.fillStyle(0x3b7a62, 0.85).fillCircle(wx, wy, 2.4);
       }
+      let sparkleIdx = 0;
+      const hasSparkleTex = this.textures.exists('fx-sparkle');
       for (const item of this.interactions) {
         if (item.kind !== 'treasure' && item.kind !== 'daily-event') continue;
         const [x,floorY] = item.point;
         const y = floorY * this.floorScale;
         const r = 4.2 + pulse * 2.2;
         this.sparkleLayer.fillStyle(0xffe79a, 0.24 + pulse * 0.22).fillCircle(x, y, r * 1.9);
-        this.sparkleLayer.fillStyle(0xfff7d6, 0.92).fillCircle(x, y, 3.0);
-        this.sparkleLayer.lineStyle(1.4, 0xf2b949, 0.85);
-        this.sparkleLayer.beginPath();
-        this.sparkleLayer.moveTo(x - r, y); this.sparkleLayer.lineTo(x + r, y);
-        this.sparkleLayer.moveTo(x, y - r); this.sparkleLayer.lineTo(x, y + r);
-        this.sparkleLayer.strokePath();
+        if (hasSparkleTex) {
+          let sp = this.sparkleSprites[sparkleIdx];
+          if (!sp) {
+            sp = this.add.image(x, y, 'fx-sparkle').setOrigin(0.5, 0.5).setDepth(896);
+            this.sparkleSprites.push(sp);
+          }
+          const size = 16 + pulse * 4;
+          sp.setPosition(x, y - 3 - pulse * 2).setDisplaySize(size, size).setAlpha(0.75 + pulse * 0.25).setVisible(true);
+          sparkleIdx += 1;
+        } else {
+          this.sparkleLayer.fillStyle(0xfff7d6, 0.92).fillCircle(x, y, 3.0);
+          this.sparkleLayer.lineStyle(1.4, 0xf2b949, 0.85);
+          this.sparkleLayer.beginPath();
+          this.sparkleLayer.moveTo(x - r, y); this.sparkleLayer.lineTo(x + r, y);
+          this.sparkleLayer.moveTo(x, y - r); this.sparkleLayer.lineTo(x, y + r);
+          this.sparkleLayer.strokePath();
+        }
+      }
+      for (let i = sparkleIdx; i < (this.sparkleSprites?.length ?? 0); i++) {
+        this.sparkleSprites[i].setVisible(false);
       }
       if (this.current === map) {
         const mail = nextMailboxLetter(state);
@@ -2141,7 +2202,7 @@ async function start() {
       }
       this.cancelTrackRace(true);
       sound.play(win ? 'finish' : 'collect');
-      this.spawnFloatingGlyph(441, 180, win ? '🏆' : '🏁', '#e6a84c', '#fffaf0', 28, 2.2);
+      this.spawnFloatingEffect(441, 180, win ? 'star' : 'sparkle', win ? '🏆' : '🏁', { targetPx: 32, life: 2.2 });
       this.save();
       const wishOutcome = this.completeDailyGoal('track');
       const lines = [
@@ -2239,7 +2300,7 @@ async function start() {
           orb.respawnAt = race.elapsed + 5.2;
           race.boostUntil = race.elapsed + 1.65;
           sound.play('dash');
-          this.spawnFloatingGlyph(this.position.x, this.position.y * fs - 26, '⚡', '#e69b28', '#fffaf0', 24, 1.2);
+          this.spawnFloatingEffect(this.position.x, this.position.y * fs - 26, 'star', '⚡', { targetPx: 26, life: 1.2 });
           this.ui.notify('撿到蜂蜜能量球！衝刺加速 ⚡');
         }
       }
@@ -2323,6 +2384,7 @@ async function start() {
         waterPt: [435, 566]
       };
       sound.play('cast');
+      this.spawnFloatingEffect(435, 566 * this.floorScale - 6, 'splash', '💦', { targetPx: 26, life: 0.95 });
       this.ui.notify('拋出釣竿了！靜靜看著浮標，出現「！」時按 Space 拉起 🎣');
     }
 
@@ -2367,7 +2429,14 @@ async function start() {
         ? triggerEventLetter(state, 'rare-fish', { day: state.day ?? 1, fishId: caught.id, fishName: caught.name })
         : { triggered: false, letter: null };
       sound.play(isNew ? 'finish' : 'collect');
-      this.spawnFloatingGlyph(435, 540, catchOutcome.newlyCompleted ? '🏆' : caught.icon, '#243a33', '#fffaf0', 26, 2.0);
+      this.spawnFloatingEffect(435, 558 * this.floorScale, 'splash', '💦', { targetPx: 28, life: 1.0 });
+      this.spawnFloatingEffect(
+        435,
+        540,
+        catchOutcome.newlyCompleted ? 'rainbow' : (isNew || caught.rarity === 'rare' ? 'star' : 'sparkle'),
+        catchOutcome.newlyCompleted ? '🏆' : caught.icon,
+        { targetPx: catchOutcome.newlyCompleted ? 36 : 28, life: 2.0, color: '#243a33' }
+      );
       this.save();
       const fishWishRes = this.completeDailyGoal('fish');
       const fishGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-fish');
@@ -2419,7 +2488,7 @@ async function start() {
         '再拋一竿！',
         () => this.startFishing(),
         null,
-        extraBtn
+        { ...(extraBtn ?? {}), art: { kind: 'item', image: resolveItemImage(caught), alt: caught.name } }
       );
     }
 
@@ -2448,7 +2517,7 @@ async function start() {
         f.phase = 'bite';
         f.elapsed = 0;
         sound.play('bite');
-        this.spawnFloatingGlyph(wx, wy - 16, '!', '#d94836', '#fffaf0', 26, 1.3);
+        this.spawnFloatingEffect(wx, wy - 16, 'exclaim', '!', { targetPx: 28, life: 1.3, color: '#d94836' });
         this.ui.notify('魚兒上鉤了！快按 Space 拉起！');
       } else if (f.phase === 'bite' && f.elapsed > f.biteWindow) {
         this.cancelFishing(false, '差一點點，魚兒游走啦…看到「！」時再按 Space 喔！');
@@ -2483,10 +2552,10 @@ async function start() {
           bagMsg = '已放入點心袋（目前 ' + state.bag.length + '/6），送給任何小熊都能直接升溫雙倍好感 ♥♥！';
         }
         sound.play('finish');
-        this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 28, '🥐✨', '#c9782b', '#fffaf0', 24, 1.8);
+        this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'sparkle', '🥐✨', { targetPx: 28, life: 1.8, color: '#c9782b' });
         this.save();
         const wishOutcome = this.completeDailyGoal('bake');
-        this.ui.show('🥐✨ 完美金黃出爐！', '特濃蜂蜜可頌', [special?.text ?? '', bagMsg, ...this.formatWishOutcomeLines(wishOutcome)].filter(Boolean), '再烤一爐', () => this.startOvenGame());
+        this.ui.show('🥐✨ 完美金黃出爐！', '特濃蜂蜜可頌', [special?.text ?? '', bagMsg, ...this.formatWishOutcomeLines(wishOutcome)].filter(Boolean), '再烤一爐', () => this.startOvenGame(), null, { art: { kind: 'item', image: resolveItemImage(special), alt: '特濃蜂蜜可頌' } });
       } else if (pos >= 40 && pos <= 92) {
         this.closeOvenGame();
         state.bag = state.bag ?? [];
@@ -2497,10 +2566,10 @@ async function start() {
           bagMsg = '烤出了一顆 🥐 熱呼呼肉桂捲，已放進點心袋！';
         }
         sound.play('oven');
-        this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 28, '🥐', '#b47238', '#fffaf0', 22, 1.5);
+        this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'sparkle', '🥐', { targetPx: 24, life: 1.5, color: '#b47238' });
         this.save();
         const wishOutcome = this.completeDailyGoal('bake');
-        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '停在金色發亮區間還能烤出雙倍好感的「特濃蜂蜜可頌」喔！', ...this.formatWishOutcomeLines(wishOutcome)], '再烤一爐', () => this.startOvenGame());
+        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '停在金色發亮區間還能烤出雙倍好感的「特濃蜂蜜可頌」喔！', ...this.formatWishOutcomeLines(wishOutcome)], '再烤一爐', () => this.startOvenGame(), null, { art: { kind: 'item', image: resolveItemImage(warmTreat), alt: '熱呼呼肉桂捲' } });
       } else {
         sound.play('page');
         this.ui.notify('火候還差一點點（停在金色區間按 Space），再試一次吧！');
@@ -2527,9 +2596,15 @@ async function start() {
       const ecoBeach = hasMayorPolicy(state, 'eco');
       const pool = [...BEACH_HUNT_SPOTS].sort(() => Math.random() - 0.5);
       const shellCount = ecoBeach ? 7 : 5;
-      const shells = pool.slice(0, shellCount).map(([x, y], i) => ({
-        x, y, icon: i % 3 === 0 ? '🐚' : i % 3 === 1 ? '⭐' : '🦪'
-      }));
+      const fs = this.floorScale;
+      const shells = pool.slice(0, shellCount).map(([x, y], i) => {
+        const meta = BEACH_SHELLS[i % BEACH_SHELLS.length];
+        const texKey = 'item-shell-' + meta.id;
+        const sprite = this.textures.exists(texKey)
+          ? this.add.image(x, y * fs - 2, texKey).setOrigin(0.5, 0.5).setDisplaySize(22, 22).setDepth(y - 0.05)
+          : null;
+        return { x, y, id: meta.id, icon: meta.icon, name: meta.name, image: meta.image, sprite };
+      });
       this.beachHunt = { remaining: 25.0, score: 0, shells };
       sound.play('checkpoint');
       this.ui.setRunHud(true, '🐚 已拾取 0 顆 · 退潮尋寶' + (ecoBeach ? ' (🌿7顆)' : ''), '25.0');
@@ -2540,6 +2615,7 @@ async function start() {
 
     cancelBeachHunt(silent = false) {
       if (!this.beachHunt) return;
+      for (const s of this.beachHunt.shells ?? []) s.sprite?.destroy();
       this.beachHunt = null;
       this.trackGraphics?.clear();
       if (!this.marathon && !this.trackRace) this.ui?.setRunHud(false);
@@ -2563,6 +2639,9 @@ async function start() {
         }
       }
       sound.play(score >= 5 ? 'finish' : 'collect');
+      if (score >= 5 && this.position) {
+        this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'star', '🌟', { targetPx: 28, life: 1.8 });
+      }
       this.save();
       const wishOutcome = score >= 3 ? this.completeDailyGoal('beach') : null;
       this.ui.show(
@@ -2575,7 +2654,9 @@ async function start() {
           ...this.formatWishOutcomeLines(wishOutcome)
         ].filter(Boolean),
         '再玩一次',
-        () => this.startBeachHunt()
+        () => this.startBeachHunt(),
+        null,
+        { art: { kind: 'item', image: resolveItemImage(BEACH_SHELLS[0]), alt: '貝殼沙灘尋寶' } }
       );
     }
 
@@ -2592,17 +2673,33 @@ async function start() {
         if (distance(this.position.x, this.position.y, [s.x, s.y]) < 24) {
           h.score += 1;
           sound.play('collect');
-          this.spawnFloatingGlyph(s.x, s.y * fs - 16, s.icon + '+1', '#2d5c4e', '#fffaf0', 20, 1.1);
+          this.spawnFloatingEffect(s.x, s.y * fs - 16, 'sparkle', s.icon + '+1', { targetPx: 24, life: 1.0, color: '#2d5c4e' });
           const used = new Set(h.shells.map(o => o.x + ',' + o.y));
           const free = BEACH_HUNT_SPOTS.filter(pt => !used.has(pt[0] + ',' + pt[1]));
           const pick = (free.length ? free : BEACH_HUNT_SPOTS)[Math.floor(Math.random() * Math.max(1, free.length || BEACH_HUNT_SPOTS.length))];
-          h.shells[i] = { x: pick[0], y: pick[1], icon: s.icon };
+          const nextMeta = BEACH_SHELLS[Math.floor(Math.random() * BEACH_SHELLS.length)];
+          s.x = pick[0];
+          s.y = pick[1];
+          s.id = nextMeta.id;
+          s.icon = nextMeta.icon;
+          s.name = nextMeta.name;
+          s.image = nextMeta.image;
+          const nextKey = 'item-shell-' + nextMeta.id;
+          if (s.sprite && this.textures.exists(nextKey)) {
+            s.sprite.setTexture(nextKey);
+          }
           continue;
         }
         const sy = s.y * fs;
-        g.fillStyle(0xffe79a, 0.25 + pulse * 0.2).fillCircle(s.x, sy, 9 + pulse * 3);
-        g.fillStyle(0xfff5db, 0.95).fillCircle(s.x, sy, 4.5);
-        g.lineStyle(1.4, 0xd48d44, 0.9).strokeCircle(s.x, sy, 4.5);
+        if (s.sprite) {
+          const sz = 21 + pulse * 2.5;
+          g.fillStyle(0xffe79a, 0.22 + pulse * 0.16).fillEllipse(s.x, sy + 5, 18 + pulse * 4, 8 + pulse * 2);
+          s.sprite.setPosition(s.x, sy - 2 - pulse * 1.8).setDisplaySize(sz, sz).setDepth(s.y - 0.05);
+        } else {
+          g.fillStyle(0xffe79a, 0.25 + pulse * 0.2).fillCircle(s.x, sy, 9 + pulse * 3);
+          g.fillStyle(0xfff5db, 0.95).fillCircle(s.x, sy, 4.5);
+          g.lineStyle(1.4, 0xd48d44, 0.9).strokeCircle(s.x, sy, 4.5);
+        }
       }
       if (h.remaining <= 0) {
         this.finishBeachHunt();
@@ -2628,6 +2725,9 @@ async function start() {
         this.ui.setRunHud(false);
         this.route.setVisible(this.showRoute && this.current === map);
         sound.play('finish');
+        if (this.position) {
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'rainbow', '🌈', { targetPx: 34, life: 2.0 });
+        }
         this.save();
         const bestNote = summary?.bestTime ? ' · 最佳 ' + summary.bestTime.toFixed(1) + ' 秒' : '';
         this.ui.show(
@@ -2645,6 +2745,9 @@ async function start() {
       }
       if (result.status === 'checkpoint') {
         sound.play('checkpoint');
+        if (this.position) {
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 24, 'star', '⭐', { targetPx: 24, life: 1.2 });
+        }
         this.ui.notify('通過檢查點 ' + result.step + '/' + result.total + '：' + result.checkpoint.name + '！下一站：' + result.nextCheckpoint.name);
       }
       this.ui.setRunHud(true, '🐾 ' + result.step + '/' + result.total + ' · 往' + result.nextCheckpoint.name, formatRunTime(result.elapsed));
@@ -2675,7 +2778,7 @@ async function start() {
       if (outcome.allCompleted) {
         sound.play('finish');
         if (this.position) {
-          this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '✿', '#d97a4a', '#fffaf0', 24, 1.8);
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'rainbow', '✿', { targetPx: 34, life: 2.0, color: '#d97a4a' });
         }
         const wishMailRes = outcome.newlyCompletedDay
           ? triggerEventLetter(state, 'daily-wish', {
@@ -2694,6 +2797,9 @@ async function start() {
           5400
         );
       } else {
+        if (this.position) {
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 24, 'star', '★', { targetPx: 24, life: 1.4, color: '#d9a438' });
+        }
         this.ui.notify('✓ 今日心願達成：' + outcome.completedGoal.icon + ' ' + outcome.completedGoal.label);
       }
       this.save();
@@ -2855,6 +2961,7 @@ async function start() {
         if (isNew) state.treasures.push(t.id);
         if (!state.foundToday.includes(t.id)) state.foundToday.push(t.id);
         sound.play('collect');
+        this.spawnFloatingEffect(item.point[0], item.point[1] * this.floorScale - 16, isNew ? 'star' : 'sparkle', t.icon, { targetPx: 28, life: 1.7 });
         this.refreshInteractions();
         this.drawRoomPins();
         this.save();
@@ -2867,7 +2974,7 @@ async function start() {
           t.text,
           '目前已收藏 ' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。',
           ...this.formatWishOutcomeLines(wishOutcome)
-        ]);
+        ], null, null, null, { art: { kind: 'item', image: resolveItemImage(t), alt: t.name } });
       } else if (item.kind === 'daily-event') {
         const ev = item.event;
         state.dailyEventDay = state.day ?? 1;
@@ -2891,7 +2998,7 @@ async function start() {
           }
         }
         sound.play('finish');
-        this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '✨+1', '#9c6428', '#fffaf0', 22, 1.8);
+        this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'sparkle', '✨+1', { targetPx: 26, life: 1.8, color: '#9c6428' });
         this.refreshInteractions();
         this.drawRoomPins();
         this.save();
@@ -3015,7 +3122,7 @@ async function start() {
             () => {
               this.lighthousePulseUntil = (this.time?.now ?? performance.now()) + 1800;
               sound.play('horn');
-              this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 36, '📯', '#c98e3a', '#fffaf0', 22, 1.9);
+              this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 36, 'music', '📯', { targetPx: 26, life: 1.9, color: '#c98e3a' });
               this.ui.notify('嗚—— 溫柔的燈塔霧笛傳向整片海灣 ✿');
             }
           );
@@ -3055,7 +3162,7 @@ async function start() {
           const wishBadges = hasMayorPolicy(state, 'festival') ? 2 : 1;
           state.badges = (state.badges ?? 0) + wishBadges;
           sound.play('finish');
-          this.spawnFloatingGlyph(430, 326, '🪙✨', '#8f6015', '#fffaf0', 22, 2.2);
+          this.spawnFloatingEffect(430, 326, 'star', '🪙✨', { targetPx: 28, life: 2.2, color: '#8f6015' });
           this.save();
           this.ui.show('中央廣場', '許願噴泉 · ' + fortune.label, [
             item.text,
@@ -3121,7 +3228,7 @@ async function start() {
             '替小熊整理圍巾 🧶',
             () => {
               sound.play('collect');
-              this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '🧶✨', '#b45a3a', '#fffaf0', 22, 1.6);
+              this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'sparkle', '🧶✨', { targetPx: 26, life: 1.6, color: '#b45a3a' });
               this.ui.close();
               this.ui.notify('針線細細縫補好了，小熊看起來神清氣爽 ✿');
             }
@@ -3142,7 +3249,7 @@ async function start() {
                   state.badges = (state.badges ?? 0) + 1;
                   const excerpt = LIBRARY_EXCERPTS[(today - 1) % LIBRARY_EXCERPTS.length];
                   sound.play('collect');
-                  this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '📚+1', '#4a6b52', '#fffaf0', 22, 1.8);
+                  this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'star', '📚+1', { targetPx: 26, life: 1.8, color: '#4a6b52' });
                   this.save();
                   this.ui.show('📚 海岸圖書館 · 今日精選書摘', item.name, [
                     excerpt,
@@ -3427,6 +3534,9 @@ async function start() {
       state.bag.push(treat.id);
       state.shopClaimedToday.push(shopId);
       sound.play('collect');
+      if (this.position) {
+        this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'sparkle', treat.icon, { targetPx: 26, life: 1.5 });
+      }
       this.save();
       const wishBear = bears.find(b => b.id !== state.player && dailyWishForBear(b.id, state.day ?? 1)?.id === treat.id);
       const hint = wishBear
@@ -3435,6 +3545,7 @@ async function start() {
       const body = special
         ? [special.flavorText, '✨ ' + special.surpriseNote, hint]
         : [treat.text, hint];
+      const art = { kind: 'item', image: resolveItemImage(treat), alt: treat.name };
       this.ui.show(
         special ? '🎒 放進點心袋 · ' + special.badge : '🎒 放進點心袋',
         treat.icon + ' ' + treat.name,
@@ -3442,7 +3553,7 @@ async function start() {
         null,
         null,
         null,
-        special ? { badge: special.badge } : null
+        special ? { badge: special.badge, art } : { art }
       );
     }
 
@@ -3477,7 +3588,7 @@ async function start() {
       const bx = this.position?.x ?? 450;
       const by = (this.position?.y ?? 250) * this.floorScale - ownH - 6;
       this.spawnFloatingGlyph(bx - 10, by, treat.icon, '#243a33', '#fff9ec', 24, 1.9);
-      this.spawnFloatingGlyph(bx + 10, by - 8, '♥', '#e36f7d', '#fff9ec', 20, 1.7);
+      this.spawnFloatingEffect(bx + 10, by - 8, 'heart', '♥', { targetPx: 22, life: 1.7, color: '#e36f7d' });
       this.showPlayerBubble('品嚐了 ' + treat.icon + ' ' + treat.name + '，心情暖呼呼的～ ✿');
       this.save();
       this.ui.notify('享用了 ' + treat.icon + ' ' + treat.name + '！');
@@ -3508,7 +3619,16 @@ async function start() {
       }
       sound.play(unlocked ? 'finish' : 'collect');
       for (let i = 0; i < (isWish ? 4 : 2); i++) {
-        this.spawnFloatingGlyph(sprite.x + (i - 1.5) * 10, sprite.y - 26 - i * 4, i % 2 ? '✿' : '♥', '#e36f7d', '#fff9ec', 20);
+        this.spawnFloatingEffect(
+          sprite.x + (i - 1.5) * 10,
+          sprite.y - 26 - i * 4,
+          i % 2 ? (isWish ? 'sparkle' : 'heart') : 'heart',
+          i % 2 ? '✿' : '♥',
+          { targetPx: 22, life: 1.7, color: '#e36f7d' }
+        );
+      }
+      if (unlocked) {
+        this.spawnFloatingEffect(sprite.x, sprite.y - 38, 'rainbow', '🌈', { targetPx: 34, life: 2.2 });
       }
       this.save();
       const wishOutcome = this.completeDailyGoal('gift');
@@ -3518,7 +3638,7 @@ async function start() {
       ];
       this.ui.show('♥ 友誼升溫', data.name, lines, null, null, () => {
         if (this.talkingResident === resident) this.talkingResident = null;
-      });
+      }, { art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: data.name } });
     }
 
     handleEmote(msg) {
@@ -3545,7 +3665,13 @@ async function start() {
           ? peer.data.seatPose.y * this.floorScale - pH * 0.7
           : peer.y * this.floorScale - pH - 8;
       }
-      this.spawnFloatingGlyph(x, y, info.icon, '#243a33', '#fff9ec', 26, 2.1);
+      const emoteEffectMap = { heart: 'heart', music: 'music', sparkle: 'sparkle' };
+      const fxKey = emoteEffectMap[msg.emote];
+      if (fxKey) {
+        this.spawnFloatingEffect(x, y, fxKey, info.icon, { targetPx: 28, life: 2.1, color: '#243a33' });
+      } else {
+        this.spawnFloatingGlyph(x, y, info.icon, '#243a33', '#fff9ec', 26, 2.1);
+      }
     }
 
     warpToPeer(peer) {
@@ -4178,12 +4304,37 @@ async function start() {
         stroke,
         strokeThickness: 4
       }).setOrigin(0.5, 0.5).setDepth(968);
-      this.cozyHearts.push({obj, baseX: x, y, age: 0, life, phase: Math.random() * Math.PI * 2});
+      this.cozyHearts.push({obj, baseX: x, y, age: 0, life, phase: Math.random() * Math.PI * 2, isSprite: false});
+    }
+
+    spawnFloatingEffect(x, y, effectKey, fallbackGlyph = '✨', opts = {}) {
+      const life = opts.life ?? 1.7;
+      const targetPx = opts.targetPx ?? 24;
+      const texKey = 'fx-' + effectKey;
+      if (this.textures.exists(texKey)) {
+        const obj = this.add.image(x, y, texKey).setOrigin(0.5, 0.5).setDepth(968);
+        this.cozyHearts.push({
+          obj,
+          baseX: x,
+          y,
+          age: 0,
+          life,
+          phase: Math.random() * Math.PI * 2,
+          isSprite: true,
+          targetPx
+        });
+        return;
+      }
+      this.spawnFloatingGlyph(x, y, fallbackGlyph, opts.color ?? '#e36f7d', opts.stroke ?? '#fff9ec', opts.fontSize ?? 20, life);
     }
 
     spawnCozyHeart(x, y) {
       const isHeart = Math.random() < 0.72;
-      this.spawnFloatingGlyph(x, y, isHeart ? '♥' : '✿', isHeart ? '#e36f7d' : '#e6a84c', '#fff9ec', 20, 1.7);
+      this.spawnFloatingEffect(x, y, isHeart ? 'heart' : 'sparkle', isHeart ? '♥' : '✿', {
+        targetPx: 22,
+        life: 1.7,
+        color: isHeart ? '#e36f7d' : '#e6a84c'
+      });
     }
 
     updateCozyHearts(dt, zoom) {
@@ -4239,8 +4390,12 @@ async function start() {
         const t = h.age / h.life;
         h.y -= (24 / zoom) * dt;
         const sway = Math.sin(h.age * 4.5 + h.phase) * (5 / zoom);
+        const pulseScale = 0.85 + 0.25 * Math.sin(t * Math.PI);
+        const baseScale = h.isSprite
+          ? (h.targetPx ?? 24) / (Math.max(1, h.obj.height) * zoom)
+          : scale;
         h.obj.setPosition(h.baseX + sway, h.y)
-          .setScale(scale * (0.85 + 0.25 * Math.sin(t * Math.PI)))
+          .setScale(baseScale * pulseScale)
           .setAlpha(t < 0.2 ? t / 0.2 : Math.max(0, 1 - (t - 0.35) / 0.65));
       }
     }
@@ -4485,12 +4640,12 @@ async function start() {
       const { sprite } = resident;
       if (sprite) {
         this.spawnFloatingGlyph(sprite.x - 8, sprite.y - 26, '💬', '#243a33', '#fff9ec', 20);
-        this.spawnFloatingGlyph(sprite.x + 8, sprite.y - 30, '♥', '#e36f7d', '#fff9ec', 20);
+        this.spawnFloatingEffect(sprite.x + 8, sprite.y - 30, 'heart', '♥', { targetPx: 22, color: '#e36f7d' });
       }
       this.save();
       this.ui.show('♥ 專屬暱稱', displayName, [outcome.reaction], null, null, () => {
         if (this.talkingResident === resident) this.talkingResident = null;
-      });
+      }, { art: { kind: 'portrait', bearId: resident.data.id, image: bearById.get(resident.data.id)?.portrait ?? resident.data.portrait, alt: displayName } });
     }
 
     declineNicknameChoice(resident, title, displayName) {
@@ -4500,7 +4655,7 @@ async function start() {
       this.save();
       this.ui.show(title, displayName, [outcome.reaction], null, null, () => {
         if (this.talkingResident === resident) this.talkingResident = null;
-      });
+      }, { art: { kind: 'portrait', bearId: resident.data.id, image: bearById.get(resident.data.id)?.portrait ?? resident.data.portrait, alt: displayName } });
     }
 
     talk(resident) {
@@ -4530,6 +4685,7 @@ async function start() {
         this.save();
         const todayEv = dailyEventForDay(state.day ?? 1, state);
         const canStroll = todayEv.id === 'stroll-invite' && !todayEv.resolved && todayEv.hostId === data.id;
+        const portraitArt = { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName };
         const nicknameProposal = canStroll ? null : evaluateNicknameProposal(data.id, state);
         if (nicknameProposal) {
           const proposalLines = [...lines, nicknameProposal.line];
@@ -4544,7 +4700,8 @@ async function start() {
             },
             {
               label: nicknameProposal.declineLabel,
-              handler: () => this.declineNicknameChoice(resident, title, displayName)
+              handler: () => this.declineNicknameChoice(resident, title, displayName),
+              art: portraitArt
             }
           );
           return;
@@ -4554,10 +4711,10 @@ async function start() {
         const strollHandler = canStroll ? () => this.acceptDailyStroll(resident, todayEv) : null;
         this.ui.show(title,displayName,lines,strollLabel,strollHandler,() => {
           if (this.talkingResident === resident) this.talkingResident = null;
-        },giftExtra);
+        },{ ...(giftExtra ?? {}), art: portraitArt });
       };
       if (distance(this.position.x,this.position.y,resPt) > 48) {
-        this.ui.show(title,displayName,residentPersonalitySummary(data),'打招呼',speak);
+        this.ui.show(title,displayName,residentPersonalitySummary(data),'打招呼',speak,null,{ art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } });
       } else speak();
     }
 
@@ -5043,7 +5200,7 @@ async function start() {
       this.ui.show(title, displayName, lines, null, null, () => {
         if (this.talkingResident === walker) this.talkingResident = null;
         walker.pauseUntil = performance.now() + 1200;
-      }, giftExtra);
+      }, { ...(giftExtra ?? {}), art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } });
     }
 
     updateResidentApproach(time, dt) {
@@ -5090,6 +5247,7 @@ async function start() {
             ap.phase = 'approach';
             ap.elapsed = 0;
             ap.replanAt = 0;
+            this.spawnFloatingEffect(w.pos.x, w.pos.y * this.floorScale - 38, 'exclaim', '!', { targetPx: 24, life: 1.0 });
             const target = this.findApproachTarget(w);
             const planned = planWalkerRoute(w, this.current, target, {
               floorScale: this.floorScale,
@@ -5179,6 +5337,7 @@ async function start() {
       walker.approach = ap;
       this.residentApproach = ap;
       this.positionWalkerBubble(walker, ap.thought);
+      this.spawnFloatingEffect(walker.pos.x, walker.pos.y * this.floorScale - 36, 'question', '?', { targetPx: 26, life: ap.thinkSeconds });
     }
 
     animateResidents(time, dt = 0) {

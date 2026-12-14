@@ -127,7 +127,23 @@ aside #close{
   font-size:1.15rem;border-radius:7px;color:#5a6b60;
 }
 aside #close:hover{background:#e3e5d6;color:#283c34}
-aside p{margin:0;font-size:calc(.94rem * var(--ui-font-scale,1));line-height:1.58;min-height:1.6em;letter-spacing:.02em}
+.rpg-body{display:flex;align-items:center;gap:12px}
+.rpg-art-box{
+  flex-shrink:0;display:grid;place-items:center;
+  width:72px;height:72px;padding:4px;border-radius:12px;
+  background:#f4e6ca;border:1.5px solid #cbb78f;overflow:hidden;
+}
+.rpg-art-box[data-kind="portrait"]{
+  width:76px;height:78px;padding:4px 4px 2px;align-items:end;
+  background:radial-gradient(circle at 50% 62%,#fffaf0,#efe0c2);
+}
+#detail-art{width:100%;height:100%;object-fit:contain;display:block}
+.rpg-art-box[data-kind="portrait"] #detail-art{
+  object-position:bottom center;
+  transform-origin:bottom center;
+  transform:scale(var(--portrait-scale,0.9));
+}
+aside p{flex:1;min-width:0;margin:0;font-size:calc(.94rem * var(--ui-font-scale,1));line-height:1.58;min-height:1.6em;letter-spacing:.02em}
 .rpg-foot{
   display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px;margin-top:8px;
 }
@@ -182,8 +198,19 @@ aside #detail-extra:hover{background:#c58042}
 .goals-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;font-size:.86rem;color:#354941}
 #badge-summary{font-size:.76rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#385c4e;color:#fff4dc}
 #daily-goals{list-style:none;margin:0;padding:0;display:grid;gap:3px}
-#daily-goals li{font-size:.78rem;color:#3c5045}
+#daily-goals li{display:flex;align-items:center;gap:6px;font-size:.78rem;color:#3c5045}
 #daily-goals li[data-done=true]{color:#4f7354;font-weight:700}
+.journal-item-thumb,.goal-thumb{
+  width:22px;height:22px;object-fit:contain;flex-shrink:0;vertical-align:middle;
+}
+.shop-special-thumb,.bag-pill-thumb,.memorial-thumb{
+  width:18px;height:18px;object-fit:contain;flex-shrink:0;vertical-align:middle;
+}
+.friendship-avatar{
+  width:24px;height:24px;border-radius:50%;object-fit:contain;object-position:bottom;flex-shrink:0;
+  background:#fffaf0;border:1px solid #d4c09a;padding:1px;
+  transform-origin:center;transform:scale(var(--portrait-scale,0.95));
+}
 #notebook p{margin:0;font-size:calc(.84rem * var(--ui-font-scale,1))}
 #discoveries{columns:2;list-style:none;margin:10px 0 12px;padding:0}
 #discoveries li{font-size:.8rem;padding:3px 0;break-inside:avoid}
@@ -193,7 +220,7 @@ aside #detail-extra:hover{background:#c58042}
 #hidden-spots [data-found=false]{opacity:.72;background:#f6edd9}
 #notebook h3{margin:12px 0 4px;font-size:.96rem;color:#3d5447}
 #treasures,#fishes{columns:2;list-style:none;margin:8px 0 10px;padding:0}
-#treasures li,#fishes li{font-size:.79rem;padding:3px 0;break-inside:avoid}
+#treasures li,#fishes li{display:flex;align-items:center;gap:6px;font-size:.79rem;padding:3px 0;break-inside:avoid}
 #treasures [data-found=false],#fishes [data-found=false]{opacity:.68}
 #notebook .collection-hint{
   margin:4px 0 6px;padding:5px 9px;border-radius:9px;
@@ -213,6 +240,7 @@ aside #detail-extra:hover{background:#c58042}
 #notebook .fish-memorial-desc{font-size:.76rem;color:#4a5e50;line-height:1.45}
 .fish-memorial-stamps{display:flex;flex-wrap:wrap;gap:4px}
 .fish-memorial-chip{
+  display:inline-flex;align-items:center;gap:4px;
   font-size:.72rem;font-weight:650;padding:2px 7px;border-radius:999px;
   background:#fffaf0d9;border:1px solid #ccd4b8;color:#354941;
 }
@@ -259,10 +287,12 @@ aside #detail-extra:hover{background:#c58042}
 .shop-special-status[data-claimed=true]{background:#ece5d6;color:#746b5a}
 .bag-pills{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
 .bag-pill{
+  display:inline-flex;align-items:center;gap:5px;
   padding:4px 9px;border-radius:999px;font-size:.76rem;font-weight:650;
   background:#fff8e8;border:1px solid #cbb78f;color:#384d43;
 }
 .bag-pill:hover{background:#f0dfc0;border-color:#9b7a48}
+.shop-special-row > span:first-child{display:inline-flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
 .album-empty{margin:4px 0 8px;font-size:.78rem;color:#687969}
 .album-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 10px}
 .album-card{
@@ -278,7 +308,7 @@ aside #detail-extra:hover{background:#c58042}
 }
 .album-del:hover{background:#a84933}
 #friendships,#keepsakes{list-style:none;margin:4px 0 8px;padding:0;display:grid;gap:4px}
-#friendships li{font-size:.79rem;padding:5px 8px;border-radius:8px;background:#f2e5cb;color:#354941}
+#friendships li{display:flex;align-items:center;gap:7px;font-size:.79rem;padding:5px 8px;border-radius:8px;background:#f2e5cb;color:#354941;flex-wrap:wrap}
 #keepsakes li{font-size:.78rem;padding:4px 8px;border-radius:8px;background:#e8ebd9;color:#344c3e;font-weight:650}
 .mp-warp{
   padding:2px 9px;border-radius:999px;font-size:.72rem;font-weight:700;
@@ -378,7 +408,15 @@ body[data-scene=outdoor]{background:radial-gradient(ellipse at 50% 46%,#667f68,#
 #bear-choices button[data-locked=true] span{
   background:#2d43391a;padding:2px 7px;border-radius:999px;color:#5c4536;font-weight:700;
 }
-#bear-choices img{width:100%;height:clamp(96px,27vh,194px);object-fit:contain;object-position:bottom;pointer-events:none}
+#bear-choices img{
+  width:100%;height:clamp(96px,27vh,194px);object-fit:contain;object-position:bottom;pointer-events:none;
+  transform-origin:bottom center;transform:scale(var(--bear-scale,0.9));
+}
+#bear-choices button[data-character="bear-02"]{--bear-scale:1.06}
+#bear-choices button[data-character="bear-03"]{--bear-scale:0.98}
+#bear-choices button[data-character="bear-01"]{--bear-scale:0.90}
+#bear-choices button[data-character="bear-04"]{--bear-scale:0.80}
+#bear-choices button[data-character="bear-05"]{--bear-scale:0.66}
 #bear-choices strong{font:700 1.15rem/1.4 Georgia,"Noto Serif CJK TC",serif}
 #bear-choices span{font-size:.78rem;color:#4c604e}
 

@@ -21,6 +21,9 @@ def make_data_url(file):
 
 assets = {}
 for file in sorted((root / "assets").rglob("*")):
+    relative_parts = file.relative_to(root).parts
+    if "incoming" in relative_parts:
+        continue
     relative = file.relative_to(root).as_posix()
     if file.suffix == ".json":
         assets[relative] = json.loads(file.read_text(encoding="utf-8"))
