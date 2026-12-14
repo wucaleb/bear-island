@@ -26,6 +26,9 @@ import {
   fishWeightFor,
   pickRandomCatch,
   pickFishingLine,
+  pickPolicyFishingLine,
+  activePolicyEffectSummaries,
+  scenePolicyEffectHints,
   countCaughtFish,
   FISH_CATALOG_CONGRATS,
   isFishCatalogComplete,
@@ -2819,5 +2822,38 @@ assert.match(legacyCollectionSummary.entries[0].legacyCollectionNote, /收藏 1 
 for (const badState of [null, undefined, {}, { day: -3, weeklyJournal: 'oops', dailyWishRecord: null }]) {
   assert.doesNotThrow(() => buildWeeklyJournalSummary(badState));
 }
+
+// 24. Mayor policy effect hints & fishing line variation (Issue #95)
+const policyStateCafe = {
+  ...freshSave(),
+  day: 3,
+  minutes: 600,
+  election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', mayorPolicies: ['cafe'], standings: [] }
+};
+const policyStateEco = {
+  ...freshSave(),
+  day: 3,
+  minutes: 600,
+  election: { term: 3, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['eco'], standings: [] }
+};
+const cafeFishLine = pickPolicyFishingLine(policyStateCafe, { day: 3, minutes: 600, bearId: 'bear-01', variant: 1 }, campaignData);
+const ecoFishLine = pickPolicyFishingLine(policyStateEco, { day: 3, minutes: 600, bearId: 'bear-01', variant: 1 }, campaignData);
+assert.ok(cafeFishLine && ecoFishLine && cafeFishLine !== ecoFishLine, 'Policy fishing line varies across policies');
+assert.equal(
+  pickPolicyFishingLine(policyStateCafe, { day: 3, minutes: 600, bearId: 'bear-01', variant: 1 }, campaignData),
+  cafeFishLine,
+  'pickPolicyFishingLine is deterministic'
+);
+const fishingPoolWithCafe = new Set();
+const fishingPoolWithEco = new Set();
+for (let v = 0; v < 10; v++) {
+  fishingPoolWithCafe.add(pickFishingLine(FISH_CATALOG[0], { weather: 'sunny', period: 'morning', bearId: 'bear-01', day: 3, minutes: 600, variant: v, state: policyStateCafe, campaign: campaignData }));
+  fishingPoolWithEco.add(pickFishingLine(FISH_CATALOG[0], { weather: 'sunny', period: 'morning', bearId: 'bear-01', day: 3, minutes: 600, variant: v, state: policyStateEco, campaign: campaignData }));
+}
+assert.ok(fishingPoolWithCafe.has(cafeFishLine), 'pickFishingLine surfaces active cafe policy fishing line');
+assert.ok(fishingPoolWithEco.has(ecoFishLine), 'pickFishingLine surfaces active eco policy fishing line');
+assert.equal(fishingPoolWithCafe.has(ecoFishLine), false, 'Inactive eco policy fishing line does not appear under cafe mayor');
+assert.equal(activePolicyEffectSummaries(null, null).length, 2, 'Fallback policy summaries stay safe when state and campaign are null');
+assert.deepEqual(scenePolicyEffectHints('', policyStateCafe, campaignData), []);
 
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, and weekly journal tests passed!');

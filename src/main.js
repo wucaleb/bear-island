@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -1189,6 +1189,7 @@ async function start() {
       this.sleepCover.setVisible(false);
       this.sleepOverlay.setVisible(false);
       this.remoteSleepOverlay.setVisible(false);
+      const prevRoom = this.current;
       this.current = destination;
       this.talkingResident = null;
       this.activeEncounters = [];
@@ -1352,6 +1353,10 @@ async function start() {
       this.save();
       this.publishMp(true);
       this.syncMpUi();
+      if (prevRoom && prevRoom !== destination && destination !== map) {
+        const sceneHints = scenePolicyEffectHints(destination.id, state);
+        if (sceneHints.length) this.ui.notify(sceneHints[0].sceneHint, 3600);
+      }
       if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
     }
 
@@ -2423,7 +2428,8 @@ async function start() {
         bearId: state.player,
         day: state.day,
         minutes: state.minutes,
-        variant: this._fishingCount
+        variant: this._fishingCount,
+        state
       });
       const rareMailRes = caught.rarity === 'rare'
         ? triggerEventLetter(state, 'rare-fish', { day: state.day ?? 1, fishId: caught.id, fishName: caught.name })
@@ -3057,15 +3063,16 @@ async function start() {
             return;
           }
           if (treat && claimedCount >= maxClaims) {
+            const donePolicyHint = maxClaims > 1 ? '（☕ 咖啡館擴建政見：今日 2 次免費招待已領完）' : '';
             this.ui.show(
               this.current.area ?? '海濱商店街',
               item.name,
               [
                 item.text,
                 periodMenu?.line,
-                special
+                (special
                   ? '今天已經領過' + special.badge + ' ' + treat.icon + ' ' + treat.name + '（' + special.headline + '）囉！明天睡醒後再來看看新的今日特選吧。'
-                  : '今天已經領過 ' + treat.icon + ' ' + treat.name + ' 囉！明天睡醒後再來看看新菜單吧。'
+                  : '今天已經領過 ' + treat.icon + ' ' + treat.name + ' 囉！明天睡醒後再來看看新菜單吧。') + donePolicyHint
               ].filter(Boolean),
               null,
               null,
@@ -3155,6 +3162,7 @@ async function start() {
             this.ui.show('中央廣場', '許願噴泉 · 今日籤詩', [
               item.text,
               '✨ 你今天已經許過願了：' + state.wishText,
+              hasMayorPolicy(state, 'festival') ? '🏮 島嶼節慶政見生效中：今日許願獲得雙倍徽章（+2），傍晚燈串也會提前點亮！' : '',
               teaExtra ? '🍵 今天廣場正好有「暖心午茶小聚」，可以免費拿一杯茶點！' : ''
             ].filter(Boolean), teaExtra?.label, teaExtra?.handler);
             return;
@@ -3189,10 +3197,13 @@ async function start() {
           const recText = state.bestBeachScore
             ? '目前 25 秒最高拾獲紀錄：' + state.bestBeachScore + ' 顆'
             : '限時 25 秒內拾獲 5 顆以上還有驚喜點心招待喔！';
+          const ecoHint = hasMayorPolicy(state, 'eco')
+            ? '🌿 環境保護政見生效中：退潮沙灘將一次冒出 7 顆閃亮貝殼！'
+            : '';
           this.ui.show(
             '東南海岸 · 貝殼沙灘',
             '退潮貝殼尋寶',
-            [item.text, recText],
+            [item.text, recText, ecoHint].filter(Boolean),
             '開始 25 秒退潮尋寶 🐚',
             () => this.startBeachHunt()
           );
@@ -3278,13 +3289,17 @@ async function start() {
           const pbText = state.bestTrackRun
             ? '🏅 目前操場雙圈最佳紀錄：' + state.bestTrackRun.toFixed(1) + ' 秒'
             : '🏅 尚未建立操場雙圈紀錄，快來跑一場試試手感吧！';
+          const parkHint = hasMayorPolicy(state, 'park')
+            ? '🌸 公園改善政見生效中：完成雙圈競速可額外獲得 +1 島嶼徽章！'
+            : '';
           this.ui.show(
             '🏁 操場運動會 · 雙圈競速賽',
             item.name,
             [
               item.text,
-              pbText + ' 本場邀請對手：' + rival.name + '（' + rivalNote + '）——沿紅土順時針跑 2 圈，按 Space 衝刺、踩 ⚡ 能量球再加速！'
-            ],
+              pbText + ' 本場邀請對手：' + rival.name + '（' + rivalNote + '）——沿紅土順時針跑 2 圈，按 Space 衝刺、踩 ⚡ 能量球再加速！',
+              parkHint
+            ].filter(Boolean),
             '開始雙圈競速！（對戰 ' + rival.name + '）',
             () => this.startTrackRace(rival),
             null,

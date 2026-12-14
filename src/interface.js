@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -811,18 +811,45 @@ export function bindInterface(state, bears, places, actions) {
       }
     }
     const polCurrent = by('political-current');
+    const polEffects = by('political-effects');
     const polHistEl = by('election-history');
     if (polCurrent && polHistEl) {
       const el = state.election;
-      const effLabels = activeMayorPolicies(state)
-        .map(pid => POLICY_EFFECT_LABELS[pid])
-        .filter(Boolean);
+      const effectSummaries = activePolicyEffectSummaries(state);
+      const effLabels = effectSummaries.length
+        ? effectSummaries.map(s => s.icon + ' ' + s.title + '：' + s.journalHint)
+        : activeMayorPolicies(state).map(pid => POLICY_EFFECT_LABELS[pid]).filter(Boolean);
       const ongoing = ongoingCampaignNotice(state);
       polCurrent.textContent = (el
         ? '👑 現任島長：第 ' + el.term + ' 屆「' + el.mayorName + '」（得票率 ' + el.winnerRate + '%、平均支持度 ' + el.avgSupport + '%）'
         : '👑 現任島長：第一屆「胖胖」（尚未完成選戰，歡迎到市政廳前公告板參加選舉）')
         + (ongoing ? ' · ' + ongoing : '')
-        + (effLabels.length ? ' ｜ 生效政見：' + effLabels.join('、') : '');
+        + (!polEffects && effLabels.length ? ' ｜ 生效政見：' + effLabels.join('、') : '');
+      if (polEffects) {
+        if (!effectSummaries.length) {
+          polEffects.hidden = true;
+          polEffects.replaceChildren();
+        } else {
+          polEffects.hidden = false;
+          const head = document.createElement('p');
+          head.className = 'policy-effects-title';
+          head.textContent = '📜 現任島長政見效果提示（依島長政見即時更新）';
+          const ul = document.createElement('ul');
+          ul.className = 'policy-effects-list';
+          for (const eff of effectSummaries) {
+            const li = document.createElement('li');
+            li.className = 'policy-effect-item';
+            const tag = document.createElement('span');
+            tag.className = 'policy-effect-tag';
+            tag.textContent = eff.icon + ' ' + eff.title;
+            const hint = document.createElement('span');
+            hint.textContent = eff.journalHint;
+            li.append(tag, hint);
+            ul.appendChild(li);
+          }
+          polEffects.replaceChildren(head, ul);
+        }
+      }
       const hist = Array.isArray(state.electionHistory) ? state.electionHistory : [];
       if (!hist.length) {
         const li = document.createElement('li');
