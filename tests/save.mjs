@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -906,4 +906,51 @@ for (let step = 0; step < 5; step += 1) {
   assert.equal(sleepCycleState.weather, forecast.weather, 'Actual next-day weather must match prior forecast');
 }
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, and tomorrow weather forecast tests passed.');
+// 17. Weekly journal (#94): defaults, legacy fallback, sanitizer bounds, and milestone round-trip
+assert.deepEqual(defaults.weeklyJournal, []);
+const legacyEmptyWeekly = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 10, player: 'bear-01' })
+}));
+assert.deepEqual(legacyEmptyWeekly.weeklyJournal, []);
+const legacyEmptySummary = buildWeeklyJournalSummary(legacyEmptyWeekly);
+assert.equal(legacyEmptySummary.hasRecords, false);
+assert.ok(legacyEmptySummary.emptyMessage.length > 0);
+
+const dirtyWeekly = sanitizeWeeklyJournal([
+  null,
+  'bad',
+  { week: 0, wishNew: 3 },
+  { week: -2, fishNew: 2 },
+  { week: 1, wishNew: 0, fishNew: 0 }, // all zero -> dropped
+  { week: 2, wishNew: 4, fishNew: -1, treasureNew: 200 },
+  { week: 2, wishNew: 5, spotNew: 2 }, // duplicate week merged & clamped
+  ...Array.from({ length: 16 }, (_, i) => ({ week: i + 3, wishNew: 1 }))
+]);
+assert.equal(dirtyWeekly.length, MAX_WEEKLY_JOURNAL_WEEKS);
+assert.equal(dirtyWeekly[0].week, 7);
+assert.equal(dirtyWeekly[dirtyWeekly.length - 1].week, 18);
+
+let weeklyState = { ...freshSave(), player: 'bear-01', day: 2 };
+recordFishCatch(weeklyState, FISH_CATALOG[0].id, { day: 2 });
+recordWeeklyMilestone(weeklyState, 'treasureNew', 3);
+recordDailyWishCompletion(weeklyState, { day: 5 });
+weeklyState.day = 9;
+recordFishCatch(weeklyState, FISH_CATALOG[1].id, { day: 9 });
+const weeklyStore = memStore();
+assert.equal(writeSave(weeklyState, weeklyStore), true);
+const weeklyReloaded = readSave(weeklyStore);
+assert.equal(weeklyReloaded.weeklyJournal.length, 2);
+assert.equal(weeklyReloaded.weeklyJournal[0].week, 1);
+assert.equal(weeklyReloaded.weeklyJournal[0].fishNew, 1);
+assert.equal(weeklyReloaded.weeklyJournal[0].treasureNew, 1);
+assert.equal(weeklyReloaded.weeklyJournal[0].wishNew, 1);
+assert.equal(weeklyReloaded.weeklyJournal[1].week, 2);
+assert.equal(weeklyReloaded.weeklyJournal[1].fishNew, 1);
+const weeklyReloadedSummary = buildWeeklyJournalSummary(weeklyReloaded);
+assert.equal(weeklyReloadedSummary.hasRecords, true);
+assert.equal(weeklyReloadedSummary.entries.length, 2);
+assert.equal(weeklyReloadedSummary.entries[0].week, 2);
+assert.equal(weeklyReloadedSummary.entries[1].week, 1);
+assert.equal(weeklyReloadedSummary.entries[1].isCompleted, true);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, and weekly journal tests passed.');
