@@ -3250,6 +3250,118 @@ export function ongoingCampaignNotice(state) {
   return null;
 }
 
+const MAYOR_SLOGAN_FALLBACKS = Object.freeze({
+  'bear-01': '讓小熊島每天都有值得細細體會的小驚喜。',
+  'bear-02': '慢慢走過中央廣場與海岸，守護大家悠閒自在的島嶼步調。',
+  'bear-03': '把柔和的花色、夕陽與書香留給未來的每一隻小熊。',
+  'bear-04': '有一杯咖啡、一本好書、和一條安靜好走的路……就夠了。',
+  'bear-05': '活力滿滿陪大家穿梭操場與大街，讓每天都多一點小驚喜。'
+});
+
+/** Build read-only chronological past-mayor showcase records from existing electionHistory without mutating state. */
+export function buildMayorHistoryRecords(state = {}, campaignOverride) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const currentDay = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const rawHistory = Array.isArray(safeState.electionHistory) ? safeState.electionHistory : [];
+  const sourceList = rawHistory.length
+    ? rawHistory
+    : (safeState.election && typeof safeState.election === 'object' && !Array.isArray(safeState.election)
+      ? [safeState.election]
+      : []);
+
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  const policyMap = getPolicySceneEffects(campaign);
+  const candidateById = new Map(
+    (Array.isArray(campaign?.candidates) ? campaign.candidates : [])
+      .filter(c => c && typeof c.id === 'string')
+      .map(c => [c.id, c])
+  );
+
+  const clean = [];
+  for (const entry of sourceList) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const mayorId = typeof entry.mayorId === 'string' && VALID_BEAR_IDS.has(entry.mayorId) ? entry.mayorId : null;
+    const mayorName = typeof entry.mayorName === 'string' ? entry.mayorName.trim() : '';
+    if (!mayorId || !mayorName) continue;
+    const term = Number.isInteger(entry.term) && entry.term >= 2 ? entry.term : 2;
+    const electedDay = Number.isInteger(entry.electedDay) && entry.electedDay >= 1 ? entry.electedDay : 1;
+    const winnerVotes = Number.isInteger(entry.winnerVotes) && entry.winnerVotes >= 0 ? entry.winnerVotes : 0;
+    const winnerRate = Number.isFinite(entry.winnerRate) ? Math.max(0, Math.min(100, Math.round(entry.winnerRate))) : 0;
+    const mayorPolicies = Array.isArray(entry.mayorPolicies)
+      ? [...new Set(entry.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))]
+      : [];
+    const activeEffects = Array.isArray(entry.activeEffects)
+      ? entry.activeEffects.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).slice(0, 6)
+      : [];
+    clean.push({ term, mayorId, mayorName, electedDay, winnerVotes, winnerRate, mayorPolicies, activeEffects });
+  }
+
+  if (!clean.length) {
+    return {
+      totalTerms: 0,
+      isEmpty: true,
+      currentDay,
+      emptyTitle: '尚無歷任民選市長紀錄',
+      emptyMessage: '目前由第一屆島長「胖胖」溫柔服務中，還沒有已完成選戰的歷任市長紀錄。隨時歡迎到市政廳 1F 公告板或選單「🗳️ 島長選戰」參加這場沒有壓力的島嶼慶典！',
+      foundingNote: '🏛️ 第一屆創始島長：胖胖（開島以來守護大家悠閒步調）',
+      records: []
+    };
+  }
+
+  clean.sort((a, b) => (a.term - b.term) || (a.electedDay - b.electedDay));
+
+  const enriched = clean.map((item, idx) => {
+    const isCurrent = idx === clean.length - 1;
+    const nextEntry = !isCurrent ? clean[idx + 1] : null;
+    const tenureDays = isCurrent
+      ? Math.max(1, currentDay - item.electedDay + 1)
+      : Math.max(1, nextEntry.electedDay - item.electedDay);
+    const endDay = isCurrent ? null : Math.max(item.electedDay, nextEntry.electedDay);
+    const tenureLabel = isCurrent
+      ? '已任職 ' + tenureDays + ' 天（第 ' + item.electedDay + ' 天起）'
+      : (endDay > item.electedDay
+        ? '任期 ' + tenureDays + ' 天（第 ' + item.electedDay + '～' + endDay + ' 天）'
+        : '任期 ' + tenureDays + ' 天（第 ' + item.electedDay + ' 天）');
+    const firstPid = item.mayorPolicies[0] ?? null;
+    const firstEffect = firstPid ? policyMap[firstPid] : null;
+    const candidateSlogan = typeof candidateById.get(item.mayorId)?.slogan === 'string'
+      ? candidateById.get(item.mayorId).slogan.trim()
+      : '';
+    const oneLinePolicy = firstEffect
+      ? firstEffect.icon + ' ' + firstEffect.title + '：' + firstEffect.journalHint
+      : (item.activeEffects[0] || candidateSlogan || MAYOR_SLOGAN_FALLBACKS[item.mayorId] || '用心守護小熊島的日常步調。');
+    const policyLabels = item.mayorPolicies.map(pid => policyMap[pid]?.title ?? POLICY_SHORT_LABELS[pid] ?? pid);
+    return {
+      term: item.term,
+      mayorId: item.mayorId,
+      mayorName: item.mayorName,
+      portrait: 'assets/characters/' + item.mayorId + '-portrait.webp',
+      electedDay: item.electedDay,
+      endDay,
+      tenureDays,
+      tenureLabel,
+      isCurrent,
+      statusLabel: isCurrent ? '現任中' : '已卸任',
+      winnerVotes: item.winnerVotes,
+      winnerRate: item.winnerRate,
+      mayorPolicies: item.mayorPolicies,
+      policyLabels,
+      oneLinePolicy,
+      activeEffects: item.activeEffects
+    };
+  });
+
+  return {
+    totalTerms: enriched.length,
+    isEmpty: false,
+    currentDay,
+    emptyTitle: '',
+    emptyMessage: '',
+    foundingNote: '🏛️ 第一屆創始島長：胖胖（開島以來守護大家悠閒步調）',
+    records: enriched.slice().reverse()
+  };
+}
+
 export function hallNoticeLines(baseText, state) {
   const el = state?.election;
   const lines = [baseText];
@@ -3269,12 +3381,14 @@ export function hallNoticeLines(baseText, state) {
   if (effects.length) {
     lines.push('📜 現任島長施政亮點：' + effects.join(' ／ '));
   }
-  const history = Array.isArray(state?.electionHistory) ? state.electionHistory : [];
-  if (history.length > 0) {
-    const recent = history.slice(-3).reverse().map(
-      h => '第' + h.term + '屆「' + h.mayorName + '」(' + h.winnerRate + '%)'
-    ).join('、');
-    lines.push('🗂️ 歷屆島長紀錄（共 ' + history.length + ' 屆）：' + recent);
+  const chronicle = buildMayorHistoryRecords(state);
+  if (!chronicle.isEmpty) {
+    const recent = chronicle.records.slice(0, 3).map(
+      h => '第' + h.term + '屆「' + h.mayorName + '」（' + h.tenureDays + '天・' + h.oneLinePolicy + '）'
+    ).join('；');
+    lines.push('🗂️ 歷屆島長紀錄（共 ' + chronicle.totalTerms + ' 屆）：' + recent);
+  } else {
+    lines.push('🗂️ 歷任市長展示：目前由第一屆島長「胖胖」服務中，完成選戰後可於市政廳 2F／3F 與手札查看歷任市長紀錄。');
   }
   const todayEv = dailyEventForDay(state?.day ?? 1, state);
   if (todayEv && !todayEv.resolved) {
