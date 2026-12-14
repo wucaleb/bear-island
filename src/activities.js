@@ -438,6 +438,113 @@ const timeLines = {
   night: '夜深了，路燈和各間木屋的窗光都亮起來了……走累了就回木屋拉起棉被睡到清晨吧。'
 };
 
+export const SEASON_LENGTH_DAYS = 7;
+
+export const SEASON_ORDER = Object.freeze(['spring', 'summer', 'autumn', 'winter']);
+
+export const SEASON_META = Object.freeze({
+  spring: Object.freeze({
+    id: 'spring',
+    label: '春天',
+    icon: '🌸',
+    description: '海風暖暖的，西側步道旁的新芽與淡粉花苞正悄悄探出頭。'
+  }),
+  summer: Object.freeze({
+    id: 'summer',
+    label: '夏天',
+    icon: '🌻',
+    description: '湛藍海面閃閃發亮，爽朗海風與樹蔭下的微涼氣息讓島嶼充滿朝氣。'
+  }),
+  autumn: Object.freeze({
+    id: 'autumn',
+    label: '秋天',
+    icon: '🍁',
+    description: '木棧道旁染上淡淡楓紅與暖金色，涼爽秋風正適合不急不趕地散步。'
+  }),
+  winter: Object.freeze({
+    id: 'winter',
+    label: '冬天',
+    icon: '🧣',
+    description: '海風帶點清冽寒意，進屋喝杯溫熱茶飲或聞著剛出爐的麵包香最暖呼呼了。'
+  })
+});
+
+export const SEASON_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze({
+    spring: '春天的海風悄悄變暖了……西側步道旁好像多出好幾株剛冒出的新芽，雖然不明顯，仔細看還滿可愛的。',
+    summer: '夏天太陽一照，海面就亮得有點晃眼……我先低調躲在樹蔭下走走，待會再去雜貨店看看有沒有新口味汽水。',
+    autumn: '秋天的風吹起來涼涼的……落葉沿著石板路悄悄滾過去，感覺整座島的節奏也跟著沉靜下來了。',
+    winter: '冬天早晨的空氣有點清冽呢……還好有戴草莓毛帽，悄悄端一杯熱可可暖暖手，再慢慢思考今天要去哪裡吧。'
+  }),
+  'bear-02': Object.freeze({
+    spring: '春天的陽光暖呼呼的呀……不用急著趕路，慢慢來就好，坐在長椅上看遠山的新綠也滿愜意的。',
+    summer: '夏天的海風吹起來正舒服呢，不急不趕地沿著海岸繞遠路散步，累了就喝口茶歇著吧。',
+    autumn: '秋天的楓葉慢悠悠地飄下來，遠方山頭也安安穩穩的……這時候在長椅上發個呆最剛剛好。',
+    winter: '冬天的風比較涼呀，步調再放慢一點也沒關係，進屋泡壺熱茶暖暖身子，慢慢來就好。'
+  }),
+  'bear-03': Object.freeze({
+    spring: '春天的微光把淡粉色花苞照得像透明水彩一樣柔呢……好想把這抹嫩綠和花色畫進未來的筆記裡。',
+    summer: '夏天的日光把大海染成閃亮亮的琉璃藍，連花瓣邊緣都鑲著一層金邊，真像畫冊裡的風景呀。',
+    autumn: '秋天的夕陽把整片林道染成暖暖的琥珀與楓紅……看著今年的楓葉緩緩的飄落……心裡也覺得好溫柔呢。',
+    winter: '冬天的晨光帶著淡淡的銀白與奶油暖色，窗前的小花在柔光裡安靜綻放，像雪地裡的一盞小燈呢。'
+  }),
+  'bear-04': Object.freeze({
+    spring: '春風很輕……翻書時，窗外有花香飄進來。',
+    summer: '夏天的海聲很亮……待在樹蔭下喝冰咖啡，剛剛好。',
+    autumn: '秋風涼涼的……葉子落地很輕，適合安靜看書。',
+    winter: '冬天的風冷……在屋裡喝一口熱咖啡，手心暖了。'
+  }),
+  'bear-05': Object.freeze({
+    spring: '哇！春天開了超級多小花！我從矮矮的視角往上看，每朵花瓣都像在對我打招呼一樣！',
+    summer: '哇！夏天的海浪超級閃亮！我要在沙灘上跳高高，接住每一陣吹過來的冰涼海風！',
+    autumn: '哇！秋天的落葉飄下來超級像金色雨傘！我邊跑邊踩在上面沙沙響，超級好玩的！',
+    winter: '哇！冬天呼氣的時候會冒出超級可愛的白煙！雖然風冷冷的，穿暖暖去廣場跑兩圈我也可以！'
+  })
+});
+
+/**
+ * Deterministically resolve the current season from game day (7 days per season, cycling spring -> summer -> autumn -> winter).
+ * Invalid days (0, negative, non-integer, non-number) safely fall back to day 1 (spring).
+ */
+export function seasonForDay(day = 1) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const seasonIndex = Math.floor((safeDay - 1) / SEASON_LENGTH_DAYS) % SEASON_ORDER.length;
+  const meta = SEASON_META[SEASON_ORDER[seasonIndex]];
+  return {
+    id: meta.id,
+    label: meta.label,
+    icon: meta.icon,
+    description: meta.description,
+    day: safeDay,
+    dayOfSeason: ((safeDay - 1) % SEASON_LENGTH_DAYS) + 1
+  };
+}
+
+/**
+ * Pick a personality-matched seasonal dialogue line for a bear based on state.day (or options.day).
+ */
+export function pickSeasonLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : state?.day;
+  const season = seasonForDay(rawDay);
+  const line = SEASON_DIALOGUES[bearId]?.[season.id];
+  return typeof line === 'string' && line.trim() ? line.trim() : null;
+}
+
+/**
+ * Deterministically decide whether a bear occasionally adds a seasonal line during general chitchat.
+ */
+export function shouldIncludeSeasonLine(bearId, state = {}, options = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return false;
+  if (options?.includeSeason === true) return true;
+  if (options?.includeSeason === false) return false;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  return Math.abs(day + Math.floor(minutes / 180) + bearOffset) % 3 === 1;
+}
+
 export const POLICY_DIALOGUES = {};
 
 const VALID_POLICY_IDS = new Set(['park', 'library', 'transit', 'festival', 'cafe', 'eco']);
@@ -720,6 +827,16 @@ export function residentDialogue(resident, state, options = {}) {
     ...(options && Object.hasOwn(options, 'shopSpecials') ? { specials: options.shopSpecials } : {})
   });
   if (shopSpecialLine) lines.push(shopSpecialLine);
+
+  const isSpecialContext = ongoingDay >= 1
+    || Boolean(morningDreamLine)
+    || Boolean(stargazeLine)
+    || Boolean(shopSpecialLine)
+    || Boolean(todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue);
+  if (options?.includeSeason === true || (!isSpecialContext && shouldIncludeSeasonLine(id, state, options))) {
+    const seasonLine = pickSeasonLine(id, state, options);
+    if (seasonLine) lines.push(seasonLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
