@@ -638,6 +638,38 @@ export function pickPolicyFeedbackLine(bearId, state, campaignOverride) {
   return uniquePool[idx].replace(/\{mayor\}/g, mayorName);
 }
 
+/**
+ * Pick a candidate's policy canvass line for the given election day (1-3).
+ * Returns null when candidateId, electionDay, or campaign data is invalid/missing.
+ */
+export function canvassLineFor(candidateId, electionDay, campaignOverride) {
+  if (typeof candidateId !== 'string' || !VALID_BEAR_IDS.has(candidateId)) return null;
+  if (!Number.isInteger(electionDay) || electionDay < 1) return null;
+
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  if (!campaign || typeof campaign !== 'object') return null;
+  const totalDays = Number.isInteger(campaign.totalDays) && campaign.totalDays >= 1 ? campaign.totalDays : 3;
+  if (electionDay > totalDays) return null;
+
+  const candidate = Array.isArray(campaign.candidates)
+    ? campaign.candidates.find(c => c && c.id === candidateId)
+    : null;
+  if (!candidate || typeof candidate !== 'object') return null;
+
+  const policies = Array.isArray(candidate.policies)
+    ? candidate.policies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p))
+    : [];
+  if (!policies.length) return null;
+
+  const canvassLines = candidate.canvassLines;
+  if (!canvassLines || typeof canvassLines !== 'object' || Array.isArray(canvassLines)) return null;
+
+  const policyId = policies[(electionDay - 1) % policies.length];
+  if (!Object.hasOwn(canvassLines, policyId)) return null;
+  const line = canvassLines[policyId];
+  return typeof line === 'string' && line.trim() ? line.trim() : null;
+}
+
 export const LIBRARY_EXCERPTS = [
   '「最早的木造碼頭只停靠一艘小木船，島長胖胖總是在清晨替船夫留一塊剛出爐的可頌。」',
   '「東北角海岬燈塔曾靠一盞油燈照亮海霧，如今每晚仍有溫暖光束沿著海岸輕輕掃過。」',
@@ -774,6 +806,10 @@ export function residentDialogue(resident, state, options = {}) {
   } else if (ongoingDay >= 3) {
     lines.push('明天就要正式投票了，你決定好要把神聖的一票交給哪一位小熊候選人了嗎？');
   }
+  const canvassLine = ongoingDay >= 1
+    ? canvassLineFor(id, ongoingDay, options?.campaign)
+    : null;
+  if (canvassLine) lines.push(canvassLine);
   const morningDreamLine = pickMorningDreamLine(id, state, {
     ...(options && Object.hasOwn(options, 'morningDreams') ? { morningDreams: options.morningDreams } : {}),
     ...(options && Object.hasOwn(options, 'ignoreTalked') ? { ignoreTalked: options.ignoreTalked } : {})

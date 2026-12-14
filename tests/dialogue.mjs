@@ -5,6 +5,7 @@ import {
   pickWeatherLine,
   pickLocationLine,
   pickPolicyFeedbackLine,
+  canvassLineFor,
   residentDialogue,
   residentActivityFor,
   residentLocationFor,
@@ -2650,4 +2651,89 @@ assert.equal(resolveGoalImage({ id: 'beach' }), 'assets/items/shells/scallop.web
 assert.equal(resolveGoalImage({ id: 'collect-fish', targetId: 'sea-squid' }), null);
 assert.equal(resolveGoalImage(null), null);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, and watercolor asset mapping/fallback tests passed!');
+// 22. Candidate canvass lines (#93): 3x3 policy-keyed lines, deterministic day 1-3 lookup, safe fallbacks, residentDialogue integration & priority
+const allCanvassTexts = [];
+const candidateIds = ['bear-01', 'bear-03', 'bear-04'];
+for (const bearId of candidateIds) {
+  const cand = campaignData.candidates.find(c => c.id === bearId);
+  assert.ok(cand && cand.canvassLines && typeof cand.canvassLines === 'object', `Missing canvassLines for ${bearId}`);
+  assert.deepEqual(
+    Object.keys(cand.canvassLines).sort(),
+    [...cand.policies].sort(),
+    `canvassLines keys for ${bearId} must match policies`
+  );
+  const perCandidateDayLines = [];
+  for (let day = 1; day <= 3; day++) {
+    const line = canvassLineFor(bearId, day);
+    const policyId = cand.policies[(day - 1) % cand.policies.length];
+    assert.equal(line, cand.canvassLines[policyId], `${bearId} day ${day} should pick policy ${policyId}`);
+    assert.equal(canvassLineFor(bearId, day), line, `${bearId} day ${day} canvassLineFor must be deterministic`);
+    assert.ok(typeof line === 'string' && line.trim().length > 0);
+    perCandidateDayLines.push(line);
+    allCanvassTexts.push(line);
+  }
+  assert.equal(new Set(perCandidateDayLines).size, 3, `${bearId} should cover 3 distinct policy lines across days 1-3`);
+}
+assert.equal(new Set(allCanvassTexts).size, 9, 'All 9 candidate canvass lines must be distinct');
+
+// Non-candidates, invalid election days, and broken/missing campaign data safely return null
+for (const nonCand of ['bear-02', 'bear-05', 'unknown-bear', '__proto__', 'constructor', '', null, undefined]) {
+  assert.equal(canvassLineFor(nonCand, 1), null, `Non-candidate ${String(nonCand)} must return null`);
+}
+for (const badDay of [0, -1, 4, 99, 1.5, NaN, '1', null, undefined]) {
+  assert.equal(canvassLineFor('bear-01', badDay), null, `Invalid day ${String(badDay)} must return null`);
+}
+for (const brokenCampaign of [
+  null,
+  {},
+  { candidates: null },
+  { candidates: [{ id: 'bear-01', policies: ['festival'], canvassLines: null }] },
+  { candidates: [{ id: 'bear-01', policies: ['festival'], canvassLines: { festival: '   ' } }] },
+  { candidates: [{ id: 'bear-01', policies: [], canvassLines: { festival: 'ok' } }] }
+]) {
+  assert.doesNotThrow(() => {
+    assert.equal(canvassLineFor('bear-01', 1, brokenCampaign), null);
+  });
+}
+
+// Ongoing election integrates candidate canvass line into residentDialogue while preserving [0] priority and existing weather/location/season layers
+for (const bearId of candidateIds) {
+  const candRes = residents.find(r => r.id === bearId);
+  const viewer = bearId === 'bear-04' ? 'bear-01' : 'bear-04';
+  for (let electionDay = 1; electionDay <= 3; electionDay++) {
+    const ongoingSt = { ...freshSave(), player: viewer, weather: 'cloudy', day: 8, minutes: 720, ongoingElectionDay: electionDay };
+    const lines = residentDialogue(candRes, ongoingSt, { room: 'park', includeSeason: true });
+    const expectedCanvass = canvassLineFor(bearId, electionDay);
+    assert.ok(lines.includes(expectedCanvass), `${bearId} day ${electionDay} dialogue must include canvass line`);
+    assert.ok(lines.includes(pickLocationLine(bearId, 'park', ongoingSt)), 'Location line preserved during canvass');
+    assert.ok(lines.includes(pickWeatherLine(bearId, ongoingSt, 'day')), 'Weather line preserved during canvass');
+    assert.ok(lines.includes(SEASON_DIALOGUES[bearId].summer), 'Season line preserved when requested during canvass');
+    if (electionDay === 1) assert.match(lines[0], /選戰第 1 天/);
+    if (electionDay === 2) assert.match(lines[0], /政見差異/);
+    if (electionDay === 3) assert.match(lines[0], /明天就要正式投票/);
+  }
+
+  // Non-election state must NEVER include any canvass line
+  const offSeasonSt = { ...freshSave(), player: viewer, weather: 'cloudy', day: 8, minutes: 720, ongoingElectionDay: 0 };
+  const offLines = residentDialogue(candRes, offSeasonSt, { room: 'park' });
+  const cand = campaignData.candidates.find(c => c.id === bearId);
+  for (const cLine of Object.values(cand.canvassLines)) {
+    assert.equal(offLines.includes(cLine), false, `${bearId} outside election must not emit canvass line`);
+  }
+}
+
+// Incumbent mayor who is also a candidate keeps [0] mayor priority while including canvass line during election
+const mayorCanvassState = {
+  ...freshSave(),
+  player: 'bear-05',
+  weather: 'sunny',
+  day: 4,
+  minutes: 720,
+  ongoingElectionDay: 3,
+  election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', winnerVotes: 5, winnerRate: 83, avgSupport: 72, mayorPolicies: ['park', 'eco', 'library'], standings: [] }
+};
+const mayorCanvassLines = residentDialogue(residents.find(r => r.id === 'bear-03'), mayorCanvassState, { room: 'hall-3f' });
+assert.match(mayorCanvassLines[0], /第 2 屆小熊島長 紅毛熊美美/, 'Mayor [0] priority stays intact during election');
+assert.ok(mayorCanvassLines.includes(canvassLineFor('bear-03', 3)), 'Mayor-candidate still speaks day-3 canvass line during election');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, and candidate canvass lines tests passed!');
