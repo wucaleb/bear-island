@@ -1610,6 +1610,14 @@ export function pickFishingLine(fishOrId, context = {}) {
     if (bearReaction?.weather?.[weather]) candidates.push(bearReaction.weather[weather]);
     if (bearReaction?.period?.[period]) candidates.push(bearReaction.period[period]);
   }
+  if (context?.state || Array.isArray(context?.mayorPolicies)) {
+    const policyState = context?.state ?? { election: { mayorPolicies: context.mayorPolicies } };
+    for (const summary of activePolicyEffectSummaries(policyState, context?.campaign)) {
+      if (summary.fishingLine && !candidates.includes(summary.fishingLine)) {
+        candidates.push(summary.fishingLine);
+      }
+    }
+  }
   if (!candidates.length) {
     return fish?.text ?? '海風輕輕吹過南岸木棧道，收穫了一段悠閒的海邊時光。';
   }
@@ -3097,6 +3105,102 @@ export const POLICY_EFFECT_LABELS = {
   eco: '🌿 環境保護：碼頭釣魚幸運提升、沙灘尋寶貝殼增至 7 顆'
 };
 
+export const DEFAULT_POLICY_SCENE_EFFECTS = Object.freeze({
+  park: Object.freeze({
+    icon: '🌸',
+    title: '公園改善',
+    journalHint: '公園綻放水彩花叢，操場雙圈競速完賽額外 +1 徽章',
+    scenes: Object.freeze(['park', 'island']),
+    sceneHint: '🌸 市長政見提示：公園與操場綻放水彩花叢，雙圈完賽額外 +1 徽章。',
+    fishingLine: '碼頭海風裡帶著公園花圃的淡淡花香，今天連浮標都隨著微風輕輕搖曳。'
+  }),
+  festival: Object.freeze({
+    icon: '🏮',
+    title: '島嶼節慶',
+    journalHint: '傍晚燈串提前點亮，中央廣場許願噴泉每次 +2 徽章',
+    scenes: Object.freeze(['island']),
+    sceneHint: '🏮 市長政見提示：傍晚燈串提前點亮，中央廣場許願噴泉徽章加倍（+2）。',
+    fishingLine: '遠處廣場掛起的節慶燈串映在海面上，感覺今天海灣也沾了點喜氣呢。'
+  }),
+  cafe: Object.freeze({
+    icon: '☕',
+    title: '咖啡館擴建',
+    journalHint: '海濱咖啡廳與晨光麵包店每日可免費領取 2 次點心',
+    scenes: Object.freeze(['cafe', 'bakery']),
+    sceneHint: '☕ 市長政見提示：店內今日可免費領取 2 次點心招待（含當日特選）。',
+    fishingLine: '海風裡飄來商店街的烘焙甜香，邊等浮標邊想著待會兒去喝杯熱茶。'
+  }),
+  transit: Object.freeze({
+    icon: '🚌',
+    title: '交通改善',
+    journalHint: '環島石板步道步行速度提升（108 → 126），步道路標附帶快步提示',
+    scenes: Object.freeze(['island']),
+    sceneHint: '🚌 市長政見提示：環島石板步道整理得更順暢，沿路散步輕快提速（108 → 126）。',
+    fishingLine: '剛才順著平坦好走的石板步道一路來到南岸碼頭，吹著海風拋竿特別從容。'
+  }),
+  library: Object.freeze({
+    icon: '📚',
+    title: '海岸圖書館',
+    journalHint: '市政廳 3F 與書香木屋書架每日可借閱島長推薦特藏 +1 徽章',
+    scenes: Object.freeze(['hall-3f', 'home-4']),
+    sceneHint: '📚 市長政見提示：書架開放借閱島長推薦特藏，每日可領 +1 島嶼徽章。',
+    fishingLine: '岸邊輕輕翻動的水聲像圖書館的書頁一樣安靜，靜下心來等魚上鉤剛剛好。'
+  }),
+  eco: Object.freeze({
+    icon: '🌿',
+    title: '環境保護',
+    journalHint: '碼頭罕見魚種更易上鉤、退潮沙灘尋寶貝殼增至 7 顆',
+    scenes: Object.freeze(['beach', 'island']),
+    sceneHint: '🌿 市長政見提示：海岸澄澈，碼頭釣魚更添驚喜、退潮沙灘尋寶貝殼增至 7 顆。',
+    fishingLine: '澄澈的海灣水色讓碼頭木樁旁的小魚清晰可見，連罕見魚影都悄悄游近了。'
+  })
+});
+
+export function getPolicySceneEffects(campaignOverride) {
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  const rawMap = campaign?.policySceneEffects && typeof campaign.policySceneEffects === 'object' && !Array.isArray(campaign.policySceneEffects)
+    ? campaign.policySceneEffects
+    : null;
+  const legacyMap = campaign?.policyEffects && typeof campaign.policyEffects === 'object' && !Array.isArray(campaign.policyEffects)
+    ? campaign.policyEffects
+    : null;
+  const result = {};
+  for (const pid of VALID_POLICY_IDS) {
+    const fb = DEFAULT_POLICY_SCENE_EFFECTS[pid];
+    const raw = rawMap && Object.hasOwn(rawMap, pid) && rawMap[pid] && typeof rawMap[pid] === 'object' && !Array.isArray(rawMap[pid])
+      ? rawMap[pid]
+      : null;
+    const legacyHint = legacyMap && Object.hasOwn(legacyMap, pid) && typeof legacyMap[pid] === 'string' && legacyMap[pid].trim()
+      ? legacyMap[pid].trim()
+      : null;
+    const icon = typeof raw?.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : fb.icon;
+    const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim() : (POLICY_SHORT_LABELS[pid] ?? fb.title);
+    const journalHint = typeof raw?.journalHint === 'string' && raw.journalHint.trim()
+      ? raw.journalHint.trim()
+      : (legacyHint ?? fb.journalHint);
+    const scenes = Array.isArray(raw?.scenes)
+      ? [...new Set(raw.scenes.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()))]
+      : [...fb.scenes];
+    const sceneHint = typeof raw?.sceneHint === 'string' && raw.sceneHint.trim()
+      ? raw.sceneHint.trim()
+      : `${icon} 市長政見提示：${journalHint}`;
+    const fishingLine = typeof raw?.fishingLine === 'string' && raw.fishingLine.trim()
+      ? raw.fishingLine.trim()
+      : fb.fishingLine;
+    result[pid] = {
+      id: pid,
+      icon,
+      title,
+      journalHint,
+      scenes: scenes.length ? scenes : [...fb.scenes],
+      sceneHint,
+      fishingLine,
+      label: POLICY_EFFECT_LABELS[pid] ?? `${icon} ${title}：${journalHint}`
+    };
+  }
+  return result;
+}
+
 export function activeMayorPolicies(state) {
   const raw = state?.election?.mayorPolicies;
   if (Array.isArray(raw) && raw.length) return raw;
@@ -3105,6 +3209,37 @@ export function activeMayorPolicies(state) {
 
 export function hasMayorPolicy(state, policyId) {
   return activeMayorPolicies(state).includes(policyId);
+}
+
+/** Return data-driven policy effect summaries for the current mayor (or fallback incumbent). */
+export function activePolicyEffectSummaries(state = {}, campaignOverride) {
+  const map = getPolicySceneEffects(campaignOverride);
+  const policies = [...new Set(activeMayorPolicies(state).filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))];
+  return policies.map(pid => map[pid]).filter(Boolean);
+}
+
+/** Return active policy effect hints applicable to a specific scene ID. */
+export function scenePolicyEffectHints(sceneId, state = {}, campaignOverride) {
+  if (typeof sceneId !== 'string' || !sceneId.trim()) return [];
+  const target = sceneId.trim();
+  return activePolicyEffectSummaries(state, campaignOverride).filter(item => item.scenes.includes(target));
+}
+
+/** Deterministically pick a fishing dialogue line reflecting the current mayor's active policies. */
+export function pickPolicyFishingLine(state = {}, context = {}, campaignOverride) {
+  const summaries = activePolicyEffectSummaries(state, campaignOverride).filter(s => typeof s.fishingLine === 'string' && s.fishingLine);
+  if (!summaries.length) return null;
+  const day = Number.isInteger(context?.day) && context.day >= 1
+    ? context.day
+    : (Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1);
+  const minutes = Number.isFinite(context?.minutes)
+    ? normalizeScheduleMinutes(context.minutes)
+    : (Number.isFinite(state?.minutes) ? normalizeScheduleMinutes(state.minutes) : 495);
+  const variant = Number.isInteger(context?.variant) ? Math.abs(context.variant) : 0;
+  const bearId = typeof context?.bearId === 'string' && VALID_BEAR_IDS.has(context.bearId) ? context.bearId : '';
+  const bearOffset = bearId ? (bearId.charCodeAt(bearId.length - 1) || 0) : 0;
+  const idx = Math.abs(day + Math.floor(minutes / 180) + variant + bearOffset) % summaries.length;
+  return summaries[idx].fishingLine;
 }
 
 export function ongoingCampaignNotice(state) {
@@ -3130,7 +3265,7 @@ export function hallNoticeLines(baseText, state) {
       '🗳️ 第 ' + el.term + ' 屆小熊島長選舉結果公告：恭喜「' + el.mayorName + '」以 ' + el.winnerVotes + ' 票（得票率 ' + el.winnerRate + '%、平均支持度 ' + el.avgSupport + '%）當選現任島長！' + summary
     );
   }
-  const effects = activeMayorPolicies(state).map(id => POLICY_EFFECT_LABELS[id]).filter(Boolean);
+  const effects = activePolicyEffectSummaries(state).map(s => `${s.icon} ${s.title}：${s.journalHint}`);
   if (effects.length) {
     lines.push('📜 現任島長施政亮點：' + effects.join(' ／ '));
   }

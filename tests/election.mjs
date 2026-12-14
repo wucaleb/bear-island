@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -336,5 +336,43 @@ for (const rm of ['home', 'home-2', 'home-3', 'home-4', 'home-5']) {
 const zionSave = memStore();
 zionSave.setItem('bear-island.dev.v02', JSON.stringify({ version: 1, player: 'bear-05' }));
 assert.equal(readSave(zionSave).player, 'bear-05');
+
+// 12. Data-driven policy effect hints & live switching
+const sceneEffectsMap = getPolicySceneEffects(campaign);
+for (const pol of campaign.policies) {
+  const eff = sceneEffectsMap[pol.id];
+  assert.ok(eff && eff.icon && eff.title && eff.journalHint && eff.sceneHint && eff.fishingLine && eff.scenes.length >= 1,
+    pol.id + ' must have complete policySceneEffects entry in campaign.json');
+}
+
+// Legacy save without election falls back to MAYOR_POLICY_FALLBACK (park, festival)
+const legacyPolicyHints = activePolicyEffectSummaries(loadedLegacy, campaign);
+assert.deepEqual(legacyPolicyHints.map(h => h.id), ['park', 'festival']);
+assert.equal(scenePolicyEffectHints('park', loadedLegacy, campaign).length, 1);
+assert.match(scenePolicyEffectHints('park', loadedLegacy, campaign)[0].sceneHint, /公園/);
+assert.equal(scenePolicyEffectHints('cafe', loadedLegacy, campaign).length, 0);
+
+// Switching mayor from bear-01 (festival, cafe, transit) to bear-03 (park, eco, library) updates hints & scenes
+const bear01PolicyState = { ...freshSave(), election: term2Rec };
+assert.deepEqual(activePolicyEffectSummaries(bear01PolicyState, campaign).map(h => h.id), ['festival', 'cafe', 'transit']);
+assert.equal(scenePolicyEffectHints('cafe', bear01PolicyState, campaign).length, 1);
+assert.equal(scenePolicyEffectHints('bakery', bear01PolicyState, campaign).length, 1);
+assert.equal(scenePolicyEffectHints('beach', bear01PolicyState, campaign).length, 0);
+
+const bear03PolicyState = { ...freshSave(), election: term3Rec };
+assert.deepEqual(activePolicyEffectSummaries(bear03PolicyState, campaign).map(h => h.id), ['park', 'eco', 'library']);
+assert.equal(scenePolicyEffectHints('cafe', bear03PolicyState, campaign).length, 0);
+assert.equal(scenePolicyEffectHints('beach', bear03PolicyState, campaign).length, 1);
+assert.equal(scenePolicyEffectHints('hall-3f', bear03PolicyState, campaign).length, 1);
+assert.equal(scenePolicyEffectHints('home-4', bear03PolicyState, campaign).length, 1);
+assert.notEqual(
+  pickPolicyFishingLine(bear01PolicyState, { day: 2, minutes: 495, variant: 0 }, campaign),
+  pickPolicyFishingLine(bear03PolicyState, { day: 2, minutes: 495, variant: 0 }, campaign),
+  'Policy fishing line updates when mayor policies change'
+);
+
+// Broken campaign / unknown scene / prototype pollution safety
+assert.doesNotThrow(() => activePolicyEffectSummaries({ election: { mayorPolicies: ['__proto__', 'unknown'] } }, { policySceneEffects: null }));
+assert.deepEqual(scenePolicyEffectHints('__proto__', bear01PolicyState, campaign), []);
 
 console.log('Election V2, V2.1, Leaderboard, Haribo sizing & 5th Bear zion (2/3 Pangpang) tests passed!');
