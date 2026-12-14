@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor, CANDIDATE_SUPPORT_LABEL, isElectionCandidate, canSupportCandidate, pickCandidateSupportLine, expressCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, resolveCeremonyStandings, pickCeremonyWinnerLine, pickCeremonyRunnerUpLine, pickCeremonyAudienceLine, canStartElectionCeremony, buildElectionCeremonyScript, evaluateElectionCeremony, recordElectionCeremony, buildElectionCeremonyJournalSummary, triggerEventLetter, setCampaignData } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor, CANDIDATE_SUPPORT_LABEL, isElectionCandidate, canSupportCandidate, pickCandidateSupportLine, expressCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, resolveCeremonyStandings, pickCeremonyWinnerLine, pickCeremonyRunnerUpLine, pickCeremonyAudienceLine, canStartElectionCeremony, buildElectionCeremonyScript, evaluateElectionCeremony, recordElectionCeremony, buildElectionCeremonyJournalSummary, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, isMayorInaugurationDay, pickInaugurationMayorLine, pickInaugurationCongratLine, canStartMayorInauguration, buildMayorInaugurationScript, evaluateMayorInauguration, recordMayorInauguration, buildMayorInaugurationJournalSummary, triggerEventLetter, setCampaignData } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -896,4 +896,115 @@ for (const badState of [
   assert.deepEqual(resolveCeremonyStandings({ mayorId: 'bear-01', standings: [] }, campaign).runnersUp.map(r => r.bearId), ['bear-03', 'bear-04']);
 }
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103), Policy Rally (#104), Candidate Support (#105) & Opening-Night Ceremony (#106) tests passed!');
+// 18. Mayor inauguration first day in Town Hall (#107): hall-3f office-hour mini-event, policy kickoff connection, once/term, missed notebook fallback, mayor schedule preserved
+{
+  const hall3f = JSON.parse(fs.readFileSync(new URL('../assets/interiors/hall-3f.json', import.meta.url), 'utf8'));
+  setCampaignData(campaign);
+
+  // Campaign data checks for all 5 bears (personality voices, no % anxiety)
+  for (const id of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
+    const mLine = campaign.inaugurationDay?.mayorSpeeches?.[id];
+    const cLine = campaign.inaugurationDay?.residentCongrats?.[id];
+    assert.ok(typeof mLine === 'string' && mLine.length > 0 && !mLine.includes('%'), `${id} has clean mayorSpeeches`);
+    assert.ok(typeof cLine === 'string' && cLine.length > 0 && !cLine.includes('%'), `${id} has clean residentCongrats`);
+  }
+
+  // Before any election: no inauguration triggers and notebook hides inauguration box
+  const preInaug = { ...freshSave(), player: 'bear-02', day: 3, minutes: 540 };
+  assert.equal(isMayorInaugurationDay(preInaug), false);
+  assert.equal(evaluateMayorInauguration(preInaug, { currentRoom: 'hall-3f', campaign }), null);
+  assert.equal(buildMayorInaugurationJournalSummary(preInaug, { campaign }).shouldShow, false);
+
+  // Complete term 2 election (bear-01 小濤 wins on day 6) during office hours (minutes: 600 = 10:00)
+  const inaugState = { ...freshSave(), player: 'bear-02', day: 6, minutes: 600 };
+  const term2InaugRec = recordElectionOutcome(inaugState, smartState.results, 'bear-01', campaign);
+  assert.equal(term2InaugRec.term, 2);
+  assert.equal(isMayorInaugurationDay(inaugState), true);
+
+  // Blocked outside hall-3f, outside office hours (evening/night preserve existing schedule!), during modal/petition/ongoing campaign
+  assert.equal(evaluateMayorInauguration(inaugState, { currentRoom: 'hall', campaign }), null);
+  assert.equal(evaluateMayorInauguration(inaugState, { currentRoom: 'island', campaign }), null);
+  assert.equal(evaluateMayorInauguration({ ...inaugState, minutes: 479 }, { currentRoom: 'hall-3f', campaign }), null);
+  assert.equal(evaluateMayorInauguration({ ...inaugState, minutes: 1020 }, { currentRoom: 'hall-3f', campaign }), null, 'Evening mayor leaves office per existing schedule');
+  assert.equal(evaluateMayorInauguration({ ...inaugState, minutes: 1260 }, { currentRoom: 'hall-3f', campaign }), null, 'Night mayor goes home per existing schedule');
+  assert.equal(evaluateMayorInauguration(inaugState, { currentRoom: 'hall-3f', isElectionModalOpen: true, campaign }), null);
+  assert.equal(evaluateMayorInauguration(inaugState, { currentRoom: 'hall-3f', isMayorPetitionActive: true, campaign }), null);
+  assert.equal(evaluateMayorInauguration({ ...inaugState, ongoingElectionDay: 1 }, { currentRoom: 'hall-3f', campaign }), null);
+
+  // Existing mayor office hours / evening / night schedule rules remain untouched
+  assert.equal(residentLocationFor('bear-01', inaugState), 'hall-3f');
+  assert.equal(residentLocationFor('bear-01', { ...inaugState, minutes: 1080 }), 'beach');
+  assert.equal(residentLocationFor('bear-01', { ...inaugState, minutes: 1260 }), 'home-2');
+
+  // Missed event fallback BEFORE watching live: notebook already shows inauguration speech, resident congrats & connected policy effects
+  const missedInaugJournal = buildMayorInaugurationJournalSummary(inaugState, { campaign });
+  assert.equal(missedInaugJournal.shouldShow, true);
+  assert.equal(missedInaugJournal.watchedLive, false);
+  assert.equal(missedInaugJournal.isInaugurationDay, true);
+  assert.equal(missedInaugJournal.term, 2);
+  assert.equal(missedInaugJournal.mayorSpeech.bearId, 'bear-01');
+  assert.ok(missedInaugJournal.congratsReaction?.line.includes('小濤'));
+  assert.deepEqual(missedInaugJournal.policyEffects.map(p => p.id), ['festival', 'cafe', 'transit']);
+  assert.match(missedInaugJournal.policyKickoffLine, /島嶼節慶.*咖啡館擴建.*交通改善/);
+
+  // Hall notice mentions inauguration day & policy start
+  assert.ok(hallNoticeLines('基礎公告', inaugState).some(l => l.includes('市長就職第一天') && l.includes('小濤')));
+
+  // Valid live trigger in hall-3f during office hours on electedDay
+  const scriptInaug = evaluateMayorInauguration(inaugState, { currentRoom: 'hall-3f', campaign });
+  assert.ok(scriptInaug, 'Inauguration triggers in hall-3f during office hours on electedDay');
+  assert.equal(scriptInaug.term, 2);
+  assert.equal(scriptInaug.mayorId, 'bear-01');
+  assert.ok(scriptInaug.congratulatorId && scriptInaug.congratulatorId !== 'bear-01');
+  assert.equal(walkable(hall3f, ...scriptInaug.entryPoint), true, 'Inauguration entryPoint must be walkable in hall-3f');
+  assert.equal(walkable(hall3f, ...scriptInaug.standPoint), true, 'Inauguration standPoint must be walkable in hall-3f');
+  assert.equal(walkable(hall3f, ...scriptInaug.exitPoint), true, 'Inauguration exitPoint must be walkable in hall-3f');
+  assert.equal(scriptInaug.turns.some(t => t.role === 'mayor' && t.speaker === 'bear-01'), true);
+  assert.equal(scriptInaug.turns.some(t => t.role === 'congratulator' && t.speaker === scriptInaug.congratulatorId), true);
+  assert.equal(scriptInaug.turns.some(t => t.role === 'policyStart' && t.text.includes('島嶼節慶')), true);
+  for (const t of scriptInaug.turns) {
+    assert.equal(t.text.includes('%'), false, 'Inauguration lines must avoid support-% anxiety');
+  }
+
+  // Works cleanly even when player IS the newly elected mayor
+  const playerMayorState = { ...inaugState, player: 'bear-01' };
+  const playerMayorScript = evaluateMayorInauguration(playerMayorState, { currentRoom: 'hall-3f', campaign });
+  assert.ok(playerMayorScript && playerMayorScript.congratulatorId && playerMayorScript.congratulatorId !== 'bear-01');
+
+  // Record inauguration -> triggers only once per term
+  recordMayorInauguration(inaugState, scriptInaug);
+  assert.equal(inaugState.mayorInauguration.celebratedTerm, 2);
+  assert.equal(evaluateMayorInauguration(inaugState, { currentRoom: 'hall-3f', campaign }), null, 'Same term must not re-trigger');
+  assert.equal(buildMayorInaugurationJournalSummary(inaugState, { campaign }).watchedLive, true);
+
+  // Moving to next day does not trigger old missed inauguration, while notebook keeps summary
+  const nextDayInaug = { ...freshSave(), player: 'bear-02', day: 7, minutes: 600, election: term2InaugRec };
+  assert.equal(isMayorInaugurationDay(nextDayInaug), false);
+  assert.equal(evaluateMayorInauguration(nextDayInaug, { currentRoom: 'hall-3f', campaign }), null);
+  const nextDayJournal = buildMayorInaugurationJournalSummary(nextDayInaug, { campaign });
+  assert.equal(nextDayJournal.shouldShow, true);
+  assert.equal(nextDayJournal.watchedLive, false);
+  assert.equal(nextDayJournal.isInaugurationDay, false);
+
+  // Completing term 3 unlocks inauguration event again for term 3
+  inaugState.day = 9;
+  recordElectionOutcome(inaugState, meimeiRun.results, 'bear-03', campaign);
+  const scriptInaug3 = evaluateMayorInauguration(inaugState, { currentRoom: 'hall-3f', campaign });
+  assert.ok(scriptInaug3 && scriptInaug3.term === 3 && scriptInaug3.mayorId === 'bear-03');
+  assert.equal(scriptInaug3.turns.some(t => t.role === 'policyStart' && t.text.includes('公園改善')), true);
+
+  // Resident dialogue includes inauguration / congrats while preserving mayor & ongoing election [0] priority
+  assert.match(residentDialogue(xiaotao, { ...inaugState, election: term2InaugRec, day: 6 })[0], /第 2 屆小熊島長 小濤/);
+  assert.ok(residentDialogue(xiaotao, { ...inaugState, election: term2InaugRec, day: 6 }, { room: 'hall-3f' }).some(l => l.includes('正式上任第 2 屆市長的第一天')));
+  assert.ok(residentDialogue(pangpang, { ...inaugState, election: term2InaugRec, day: 6 }).some(l => l.includes('小濤 市長')));
+
+  // Summary cap & corrupt input safety
+  for (let k = 0; k < 5; k++) {
+    recordMayorInauguration(inaugState, { term: 20 + k, islandDay: 30 + k, mayorId: 'bear-01', mayorName: '小濤', congratulatorId: 'bear-02', mayorPolicies: ['cafe'] });
+  }
+  assert.equal(inaugState.mayorInauguration.summaries.length, MAX_MAYOR_INAUGURATION_SUMMARIES);
+  assert.doesNotThrow(() => canStartMayorInauguration(null, {}));
+  assert.doesNotThrow(() => buildMayorInaugurationJournalSummary({ election: { mayorId: '__proto__' }, mayorInauguration: 'bad' }, { campaign: null }));
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103), Policy Rally (#104), Candidate Support (#105), Opening-Night Ceremony (#106) & Mayor Inauguration Day (#107) tests passed!');

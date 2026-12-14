@@ -779,6 +779,7 @@ export function residentDialogue(resident, state, options = {}) {
 
   const lines = [];
   const ongoingDay = state?.ongoingElectionDay ?? 0;
+  const isInaugDay = isMayorInaugurationDay(state) && ongoingDay < 1;
   const mayorId = currentMayorId(state);
   if (id === mayorId) {
     const badges = state.badges ?? 0;
@@ -790,6 +791,15 @@ export function residentDialogue(resident, state, options = {}) {
       );
     } else {
       lines.push('歡迎來到市長辦公室。我是第一屆小熊島市長胖胖，島上的事穩穩走著就好，有什麼新鮮事想和我聊聊嗎？');
+    }
+    if (isInaugDay) {
+      const inaugPolicyTitles = activePolicyEffectSummaries(state, options?.campaign).map(s => s.title).join('、') || '島嶼建設政見';
+      const inaugLine = pickInaugurationMayorLine(id, {
+        term: state.election.term,
+        mayorName: state.election.mayorName || resident.name,
+        policyTitles: inaugPolicyTitles
+      }, { campaign: options?.campaign });
+      if (inaugLine) lines.push(inaugLine);
     }
     if (state.wishDay === (state.day ?? 1) && state.wishText) {
       lines.push('聽說你今天在中央廣場許願噴泉求到了「' + state.wishText.split(' — ')[0] + '」，一定會有好運氣的！');
@@ -817,6 +827,15 @@ export function residentDialogue(resident, state, options = {}) {
   if (morningDreamLine) lines.push(morningDreamLine);
   const policyFeedback = pickPolicyFeedbackLine(id, state, options?.campaign);
   if (policyFeedback) lines.push(policyFeedback);
+  if (isInaugDay && id !== mayorId) {
+    const inaugPolicyTitles = activePolicyEffectSummaries(state, options?.campaign).map(s => s.title).join('、') || '島嶼建設政見';
+    const congratLine = pickInaugurationCongratLine(id, {
+      term: state.election.term,
+      mayorName: state.election.mayorName || DEFAULT_MAYOR_NAMES[mayorId] || '新市長',
+      policyTitles: inaugPolicyTitles
+    }, { campaign: options?.campaign });
+    if (congratLine) lines.push(congratLine);
+  }
   const todayEv = dailyEventForDay(state.day ?? 1, state);
   if (todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue) {
     lines.push(todayEv.residentCue);
@@ -3599,6 +3618,12 @@ export function hallNoticeLines(baseText, state, options = {}) {
   const schedule = buildElectionScheduleStatus(state, options);
   if (schedule?.noticeLine) {
     lines.push(schedule.noticeLine);
+  }
+  if (isMayorInaugurationDay(state) && (state?.ongoingElectionDay ?? 0) < 1) {
+    lines.push(
+      '🎉 市長就職第一天：第 ' + el.term + ' 屆島長「' + el.mayorName
+      + '」今日於市政廳 3F 市長辦公室上任，新政見效果已正式開始（錯過可於手札查看摘要）。'
+    );
   }
   if (Number.isInteger(state?.ongoingElectionDay) && state.ongoingElectionDay >= 1) {
     const rallyInfo = buildPolicyRallyJournalSummary(state, options);
@@ -8129,5 +8154,368 @@ export function buildElectionCeremonyJournalSummary(state = {}, options = {}) {
     winnerSpeech,
     runnerUpReactions,
     cheerNote
+  };
+}
+
+export const MAX_MAYOR_INAUGURATION_SUMMARIES = 3;
+
+const SAFE_INAUGURATION_MAYOR_LINES = Object.freeze({
+  'bear-01': '那個……今天是我在市政廳 3F 正式上任第 {term} 屆市長的第一天，站在辦公桌前還是有點小緊張呢。「{policyTitles}」今天已經開始在島上動起來了，好我會在思考看看怎麼做得更妥當！',
+  'bear-02': '今天是在市長辦公室上任第 {term} 屆島長的第一天，窗外的山影和海面都安安穩穩的。慢慢來就好，「{policyTitles}」今天起會在島上慢慢發芽喔。',
+  'bear-03': '就職第一天的晨光照進三樓拱窗，像水彩畫一樣柔和呢！今天起「{policyTitles}」正式啟程，我會像細心照料花圃與醫者筆記一樣守護小熊島 ✿',
+  'bear-04': '……嗯，今天是在市政廳上任第 {term} 屆市長的第一天。書中的故事還是要靠自己的努力去實踐……「{policyTitles}」，今天已經安靜地開始生效了。',
+  'bear-05': '哇！！今天是第 {term} 屆小小市長正式上班的第一天！雖然椅子上要墊個軟墊，但「{policyTitles}」已經超級帥氣地全面開跑囉！'
+});
+
+const SAFE_INAUGURATION_CONGRATS_LINES = Object.freeze({
+  'bear-01': '恭喜 {mayor} 市長上任第一天！其實我剛才一路走來，已經注意到「{policyTitles}」悄悄開始動起來了呢……好我會在思考看看怎麼幫忙！',
+  'bear-02': '呵呵，祝 {mayor} 市長第 {term} 屆就職第一天順心呀～慢慢來就好，大家都很期待「{policyTitles}」帶給島上的新風景呢。',
+  'bear-03': '早安 {mayor} 市長！就職第一天的市政廳被陽光染得像淡金色畫框一樣美呢，好期待「{policyTitles}」讓整座小熊島開出更柔和的色彩 ✿',
+  'bear-04': '……嗯，恭喜 {mayor} 市長就職第一天。我聽見大家都很開心……「{policyTitles}」，接下來也會一起慢慢感受。',
+  'bear-05': '哇！！恭喜 {mayor} 市長第一天上班！！「{policyTitles}」已經開始了對吧？如果島上有需要跑腿的小任務，我也可以幫忙喔！'
+});
+
+/** Sanitize and bound persisted Town Hall first-day mayor inauguration state for backward-compatible saves. */
+export function sanitizeMayorInauguration(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const celebratedTerm = Number.isInteger(src.celebratedTerm) && src.celebratedTerm >= 0 && src.celebratedTerm <= 999999
+    ? src.celebratedTerm
+    : 0;
+  const seenTerms = new Set();
+  const summaries = [];
+  if (Array.isArray(src.summaries)) {
+    for (const item of src.summaries) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const term = Number.isInteger(item.term) && item.term >= 2 && item.term <= 999999 ? item.term : null;
+      const mayorId = typeof item.mayorId === 'string' && VALID_BEAR_IDS.has(item.mayorId) ? item.mayorId : null;
+      if (!term || !mayorId || seenTerms.has(term)) continue;
+      seenTerms.add(term);
+      const islandDay = Number.isInteger(item.islandDay) && item.islandDay >= 1 ? item.islandDay : 1;
+      const mayorName = typeof item.mayorName === 'string' && item.mayorName.trim()
+        ? item.mayorName.trim().slice(0, 24)
+        : (DEFAULT_MAYOR_NAMES[mayorId] ?? mayorId);
+      const congratulatorId = typeof item.congratulatorId === 'string'
+        && VALID_BEAR_IDS.has(item.congratulatorId)
+        && item.congratulatorId !== mayorId
+        ? item.congratulatorId
+        : null;
+      const mayorPolicies = Array.isArray(item.mayorPolicies)
+        ? [...new Set(item.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))].slice(0, 6)
+        : [];
+      summaries.push({ term, islandDay, mayorId, mayorName, congratulatorId, mayorPolicies });
+    }
+  }
+  return {
+    celebratedTerm,
+    summaries: summaries.slice(-MAX_MAYOR_INAUGURATION_SUMMARIES)
+  };
+}
+
+/** Check whether the current island day is the active mayor's inauguration day (elected today, off campaign). */
+export function isMayorInaugurationDay(state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+  if (Number.isInteger(state.ongoingElectionDay) && state.ongoingElectionDay >= 1) return false;
+  const el = state.election;
+  if (!el || typeof el !== 'object' || Array.isArray(el)) return false;
+  if (!VALID_BEAR_IDS.has(el.mayorId)) return false;
+  const term = Number.isInteger(el.term) && el.term >= 2 ? el.term : 0;
+  const electedDay = Number.isInteger(el.electedDay) && el.electedDay >= 1 ? el.electedDay : 0;
+  if (term < 2 || electedDay < 1) return false;
+  const islandDay = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  return islandDay === electedDay;
+}
+
+function formatInaugurationText(tpl, context = {}) {
+  const mayorName = typeof context?.mayorName === 'string' && context.mayorName.trim()
+    ? context.mayorName.trim()
+    : '新任島長';
+  const term = Number.isInteger(context?.term) && context.term >= 1 ? context.term : 2;
+  const policyTitles = typeof context?.policyTitles === 'string' && context.policyTitles.trim()
+    ? context.policyTitles.trim()
+    : '島嶼建設政見';
+  return String(tpl ?? '')
+    .replace(/\{mayor\}/g, mayorName)
+    .replace(/\{term\}/g, String(term))
+    .replace(/\{policyTitles\}/g, policyTitles);
+}
+
+/** Pick a personality-matched Town Hall first-day inauguration speech for the new mayor. */
+export function pickInaugurationMayorLine(bearId, context = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const map = campaign?.inaugurationDay?.mayorSpeeches;
+  const raw = (map && typeof map === 'object' && Object.hasOwn(map, bearId) && typeof map[bearId] === 'string' && map[bearId].trim())
+    ? map[bearId].trim()
+    : SAFE_INAUGURATION_MAYOR_LINES[bearId];
+  return raw ? formatInaugurationText(raw, context) : null;
+}
+
+/** Pick a personality-matched congratulation reaction from a resident on the mayor's first day in office. */
+export function pickInaugurationCongratLine(bearId, context = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const map = campaign?.inaugurationDay?.residentCongrats;
+  const raw = (map && typeof map === 'object' && Object.hasOwn(map, bearId) && typeof map[bearId] === 'string' && map[bearId].trim())
+    ? map[bearId].trim()
+    : SAFE_INAUGURATION_CONGRATS_LINES[bearId];
+  return raw ? formatInaugurationText(raw, context) : null;
+}
+
+/** Check whether the Town Hall first-day inauguration mini-event can trigger once for the current term. */
+export function canStartMayorInauguration(state, context = {}) {
+  if (!isMayorInaugurationDay(state)) return false;
+  if (!isMayorOfficeHours(state)) return false;
+  const inaugState = sanitizeMayorInauguration(state.mayorInauguration);
+  if (inaugState.celebratedTerm >= state.election.term) return false;
+  if (context.isElectionModalOpen) return false;
+  if (context.currentRoom && context.currentRoom !== 'hall-3f') return false;
+  if (
+    context.isPaused
+    || context.detailsOpen
+    || context.isSleeping
+    || context.isFishing
+    || context.isSeated
+    || context.isRacing
+    || context.isMiniGame
+    || context.isMayorPetitionActive
+  ) {
+    return false;
+  }
+  if (context.talkingBearId) return false;
+  return true;
+}
+
+function resolveInaugurationMayorAndPolicies(state, campaign) {
+  const el = state?.election;
+  if (!el || typeof el !== 'object' || !VALID_BEAR_IDS.has(el.mayorId)) return null;
+  const term = Number.isInteger(el.term) && el.term >= 2 ? el.term : 2;
+  const islandDay = Number.isInteger(state?.day) && state.day >= 1
+    ? state.day
+    : (Number.isInteger(el.electedDay) && el.electedDay >= 1 ? el.electedDay : 1);
+  const cand = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.find(c => c && c.id === el.mayorId)
+    : null;
+  const mayorName = typeof el.mayorName === 'string' && el.mayorName.trim()
+    ? el.mayorName.trim()
+    : (cand?.name ?? DEFAULT_MAYOR_NAMES[el.mayorId] ?? el.mayorId);
+  const mayorPolicies = Array.isArray(el.mayorPolicies) && el.mayorPolicies.length
+    ? [...new Set(el.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))]
+    : (Array.isArray(cand?.policies)
+      ? [...new Set(cand.policies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))]
+      : []);
+  const policyState = mayorPolicies.length
+    ? { election: { ...el, mayorPolicies } }
+    : state;
+  const policyEffects = activePolicyEffectSummaries(policyState, campaign);
+  const policyTitles = policyEffects.map(p => p.title).join('、') || '島嶼建設政見';
+  return { el, term, islandDay, mayorId: el.mayorId, mayorName, mayorPolicies, policyEffects, policyTitles };
+}
+
+/** Build the Town Hall 3F first-day-in-office mini-event script and connected policy-launch notice. */
+export function buildMayorInaugurationScript(state = {}, options = {}) {
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const resolved = resolveInaugurationMayorAndPolicies(state, campaign);
+  if (!resolved) return null;
+  const { term, islandDay, mayorId, mayorName, mayorPolicies, policyEffects, policyTitles } = resolved;
+
+  const excludeSet = new Set(
+    [
+      mayorId,
+      options?.playerBearId ?? state?.player,
+      options?.companionBearId,
+      ...(Array.isArray(options?.excludeBearIds) ? options.excludeBearIds : [])
+    ].filter(id => VALID_BEAR_IDS.has(id))
+  );
+  const congratPool = ['bear-02', 'bear-05', 'bear-01', 'bear-03', 'bear-04'].filter(id => !excludeSet.has(id));
+  const congratulatorId = congratPool.length
+    ? congratPool[Math.abs(term + islandDay) % congratPool.length]
+    : null;
+  const congratulatorName = congratulatorId ? (DEFAULT_MAYOR_NAMES[congratulatorId] ?? congratulatorId) : null;
+
+  const timing = mayorPetitionTimingFor(options?.petitions);
+  const ctx = { term, mayorName, policyTitles };
+  const turns = [];
+  const mayorSpeech = pickInaugurationMayorLine(mayorId, ctx, { campaign });
+  if (mayorSpeech) {
+    turns.push({
+      speaker: mayorId,
+      speakerName: mayorName,
+      role: 'mayor',
+      text: mayorSpeech,
+      duration: 3.8
+    });
+  }
+  if (congratulatorId) {
+    const congratLine = pickInaugurationCongratLine(congratulatorId, ctx, { campaign });
+    if (congratLine) {
+      turns.push({
+        speaker: congratulatorId,
+        speakerName: congratulatorName,
+        role: 'congratulator',
+        text: congratLine,
+        duration: 3.4
+      });
+    }
+  }
+  if (policyEffects.length) {
+    const effectShort = policyEffects.map(p => p.icon + ' ' + p.title).join('、');
+    turns.push({
+      speaker: mayorId,
+      speakerName: mayorName,
+      role: 'policyStart',
+      text: '📜 新政見效果已正式開始生效：' + effectShort + '！詳細效果可在手札查看喔。',
+      duration: 3.2
+    });
+  }
+
+  return {
+    term,
+    islandDay,
+    room: 'hall-3f',
+    mayorId,
+    mayorName,
+    congratulatorId,
+    congratulatorName,
+    mayorPolicies,
+    policyEffects,
+    entryPoint: [...timing.entryPoint],
+    standPoint: [...timing.standPoint],
+    exitPoint: [...timing.exitPoint],
+    turnDurationSeconds: timing.turnDurationSeconds,
+    turns
+  };
+}
+
+/** Evaluate whether the Town Hall first-day inauguration mini-event should start right now. */
+export function evaluateMayorInauguration(state, context = {}) {
+  if (!canStartMayorInauguration(state, context)) return null;
+  return buildMayorInaugurationScript(state, context);
+}
+
+/** Record that the Town Hall first-day inauguration event for a term was triggered so it runs only once per term. */
+export function recordMayorInauguration(state, inauguration, options = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const prev = sanitizeMayorInauguration(state.mayorInauguration);
+  const term = Number.isInteger(options?.term) && options.term >= 2
+    ? options.term
+    : (Number.isInteger(inauguration?.term) && inauguration.term >= 2
+      ? inauguration.term
+      : (Number.isInteger(state.election?.term) && state.election.term >= 2 ? state.election.term : 0));
+  if (term < 2) {
+    state.mayorInauguration = prev;
+    return state.mayorInauguration;
+  }
+
+  const mayorId = VALID_BEAR_IDS.has(inauguration?.mayorId)
+    ? inauguration.mayorId
+    : (VALID_BEAR_IDS.has(state.election?.mayorId) ? state.election.mayorId : 'bear-01');
+  const mayorName = typeof inauguration?.mayorName === 'string' && inauguration.mayorName.trim()
+    ? inauguration.mayorName.trim()
+    : (typeof state.election?.mayorName === 'string' && state.election.mayorName.trim()
+      ? state.election.mayorName.trim()
+      : (DEFAULT_MAYOR_NAMES[mayorId] ?? mayorId));
+  const islandDay = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(inauguration?.islandDay) && inauguration.islandDay >= 1
+      ? inauguration.islandDay
+      : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1));
+  const congratulatorId = typeof inauguration?.congratulatorId === 'string'
+    && VALID_BEAR_IDS.has(inauguration.congratulatorId)
+    && inauguration.congratulatorId !== mayorId
+    ? inauguration.congratulatorId
+    : null;
+  const mayorPolicies = Array.isArray(inauguration?.mayorPolicies)
+    ? [...new Set(inauguration.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))]
+    : (Array.isArray(state.election?.mayorPolicies)
+      ? [...new Set(state.election.mayorPolicies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p)))]
+      : []);
+
+  const filtered = prev.summaries.filter(s => s.term !== term);
+  filtered.push({ term, islandDay, mayorId, mayorName, congratulatorId, mayorPolicies });
+
+  state.mayorInauguration = sanitizeMayorInauguration({
+    celebratedTerm: Math.max(prev.celebratedTerm, term),
+    summaries: filtered
+  });
+  return state.mayorInauguration;
+}
+
+/** Build a read-only Town Hall inauguration summary & policy kickoff digest for the island notebook (including missed events). */
+export function buildMayorInaugurationJournalSummary(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const inaugState = sanitizeMayorInauguration(safeState.mayorInauguration);
+  const el = safeState.election && typeof safeState.election === 'object' && VALID_BEAR_IDS.has(safeState.election.mayorId)
+    ? safeState.election
+    : null;
+
+  if (!el && !inaugState.summaries.length) {
+    return {
+      shouldShow: false,
+      term: 1,
+      electedDay: 1,
+      isInaugurationDay: false,
+      watchedLive: false,
+      mayorSpeech: null,
+      congratsReaction: null,
+      policyEffects: [],
+      policyKickoffLine: ''
+    };
+  }
+
+  const latestSummary = inaugState.summaries[inaugState.summaries.length - 1] ?? null;
+  const activeElection = el ?? {
+    term: latestSummary.term,
+    electedDay: latestSummary.islandDay,
+    mayorId: latestSummary.mayorId,
+    mayorName: latestSummary.mayorName,
+    mayorPolicies: latestSummary.mayorPolicies
+  };
+  const resolved = resolveInaugurationMayorAndPolicies({ ...safeState, election: activeElection }, campaign);
+  const { term, islandDay: electedDay, mayorId, mayorName, policyEffects, policyTitles } = resolved;
+
+  const summaryForTerm = inaugState.summaries.find(s => s.term === term) ?? null;
+  const congratPool = ['bear-02', 'bear-05', 'bear-01', 'bear-03', 'bear-04'].filter(id => id !== mayorId);
+  const congratId = (summaryForTerm?.congratulatorId && VALID_BEAR_IDS.has(summaryForTerm.congratulatorId) && summaryForTerm.congratulatorId !== mayorId)
+    ? summaryForTerm.congratulatorId
+    : (congratPool[Math.abs(term + electedDay) % congratPool.length] ?? 'bear-02');
+  const congratName = DEFAULT_MAYOR_NAMES[congratId] ?? congratId;
+
+  const ctx = { term, mayorName, policyTitles };
+  const mayorSpeech = {
+    bearId: mayorId,
+    name: mayorName,
+    portrait: 'assets/characters/' + mayorId + '-portrait.webp',
+    roleLabel: '🏛️ 市長就職第一天',
+    line: pickInaugurationMayorLine(mayorId, ctx, { campaign }) || ''
+  };
+  const congratsReaction = {
+    bearId: congratId,
+    name: congratName,
+    portrait: 'assets/characters/' + congratId + '-portrait.webp',
+    roleLabel: '💐 居民祝賀反應',
+    line: pickInaugurationCongratLine(congratId, ctx, { campaign }) || ''
+  };
+
+  const watchedLive = Boolean(
+    inaugState.celebratedTerm >= term
+    || inaugState.summaries.some(s => s.term === term)
+  );
+  const currentDay = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const isInaugToday = Boolean(el && Number.isInteger(el.electedDay) && el.electedDay === currentDay);
+  const policyKickoffLine = policyEffects.length
+    ? '✨ 新政見效果已開始生效：' + policyEffects.map(p => p.icon + ' ' + p.title).join('、')
+    : '';
+
+  return {
+    shouldShow: true,
+    term,
+    electedDay: Number.isInteger(activeElection.electedDay) && activeElection.electedDay >= 1 ? activeElection.electedDay : 1,
+    isInaugurationDay: isInaugToday,
+    watchedLive,
+    mayorSpeech,
+    congratsReaction,
+    policyEffects,
+    policyKickoffLine
   };
 }

@@ -2993,4 +2993,19 @@ const pcMayorState = {
 const pcMayorLines = residentDialogue(residents.find(r => r.id === 'bear-03'), pcMayorState, { room: 'cafe' });
 assert.match(pcMayorLines[0], /第 2 屆小熊島長 紅毛熊美美/, 'Mayor [0] priority must stay intact with postcard replies');
 
+// Mayor inauguration day lines preserve mayor [0] and morning dream [0] priority while adding inauguration & congrats
+const inaugDiaState = {
+  ...freshSave(),
+  player: 'bear-05',
+  day: 6,
+  minutes: 420, // morning
+  election: { term: 2, electedDay: 6, mayorId: 'bear-01', mayorName: '小濤', mayorPolicies: ['festival', 'cafe', 'transit'], winnerVotes: 4, winnerRate: 67, avgSupport: 70, standings: [] }
+};
+const inaugMayorDia = residentDialogue(residents.find(r => r.id === 'bear-01'), inaugDiaState, { room: 'hall-3f' });
+assert.match(inaugMayorDia[0], /第 2 屆小熊島長 小濤/, 'Mayor [0] priority preserved on inauguration day');
+assert.ok(inaugMayorDia.some(l => l.includes('正式上任第 2 屆市長的第一天')));
+const inaugMorningResDia = residentDialogue(residents.find(r => r.id === 'bear-03'), inaugDiaState, { room: 'island' });
+assert.ok(inaugMorningResDia.some(l => l.includes('小濤 市長')));
+assert.equal(inaugMorningResDia[0].includes('小濤 市長'), false, 'Morning dream [0] priority preserved for non-mayor on inauguration day');
+
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, and location postcard tests passed!');
