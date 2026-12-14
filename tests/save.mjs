@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -953,4 +953,67 @@ assert.equal(weeklyReloadedSummary.entries[0].week, 2);
 assert.equal(weeklyReloadedSummary.entries[1].week, 1);
 assert.equal(weeklyReloadedSummary.entries[1].isCompleted, true);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, and weekly journal tests passed.');
+// 18. Location postcards (#98): defaults, legacy compatibility, round-trip, reply persistence, and sanitizer bounds
+assert.deepEqual(defaults.postcards, { day: 1, sentToday: [], pending: [], totalSent: 0 });
+const legacyNoPostcards = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 8, player: 'bear-01' })
+}));
+assert.deepEqual(legacyNoPostcards.postcards, { day: 8, sentToday: [], pending: [], totalSent: 0 });
+
+const pcSaveState = { ...freshSave(), day: 6, player: 'bear-01' };
+sendLocationPostcard(pcSaveState, 'beach', 'bear-02', { day: 6 });
+sendLocationPostcard(pcSaveState, 'harbor', 'bear-05', { day: 6 });
+advancePostcardReplies(pcSaveState, 120);
+deliverDuePostcardReplies(pcSaveState, { day: 6 });
+pcSaveState.lettersRead.push('evt:postcard-reply:day-6:beach:bear-02');
+const pcStore = memStore();
+assert.equal(writeSave(pcSaveState, pcStore), true);
+const pcReloaded = readSave(pcStore);
+assert.equal(pcReloaded.postcards.day, 6);
+assert.equal(pcReloaded.postcards.sentToday.length, 2);
+assert.equal(pcReloaded.postcards.pending.length, 0);
+assert.equal(pcReloaded.postcards.totalSent, 2);
+const pcLetters = pcReloaded.eventLetters.filter(l => l.scenario === 'postcard-reply');
+assert.equal(pcLetters.length, 2, 'Two distinct postcard replies on same day must survive save reload');
+assert.equal(pcLetters.find(l => l.senderId === 'bear-02')?.read, true);
+assert.equal(pcLetters.find(l => l.senderId === 'bear-05')?.read, false);
+
+const dirtyPostcards = sanitizePostcards({
+  day: 4,
+  totalSent: -5,
+  sentToday: [
+    null,
+    { recipientId: '__proto__', sceneId: 'beach' },
+    { recipientId: 'bear-02', sceneId: 'bad-scene' },
+    { recipientId: 'bear-02', sceneId: 'beach' },
+    { recipientId: 'bear-02', sceneId: 'cafe' },
+    { recipientId: 'bear-03', sceneId: 'park' },
+    { recipientId: 'bear-04', sceneId: 'harbor' }
+  ],
+  pending: Array.from({ length: 10 }, (_, i) => ({
+    id: 'evt:postcard-reply:day-5:beach:bear-0' + ((i % 5) + 1) + ':' + i,
+    sentDay: 5,
+    sceneId: i % 2 ? 'beach' : 'lighthouse',
+    recipientId: 'bear-0' + ((i % 5) + 1),
+    waitMinutes: 99999
+  }))
+}, 5);
+assert.equal(({}).polluted, undefined);
+assert.equal(dirtyPostcards.day, 5);
+assert.deepEqual(dirtyPostcards.sentToday, [], 'Stale sentToday from prior day must clear on load');
+assert.equal(dirtyPostcards.totalSent, 0);
+assert.equal(dirtyPostcards.pending.length, MAX_PENDING_POSTCARDS);
+assert.ok(dirtyPostcards.pending.every(p => p.waitMinutes <= 1440));
+const sameDayClean = sanitizePostcards({
+  day: 5,
+  totalSent: 3,
+  sentToday: [
+    { recipientId: 'bear-02', sceneId: 'beach' },
+    { recipientId: 'bear-02', sceneId: 'cafe' },
+    { recipientId: 'bear-03', sceneId: 'park' },
+    { recipientId: 'bear-04', sceneId: 'harbor' }
+  ]
+}, 5);
+assert.equal(sameDayClean.sentToday.length, POSTCARD_DAILY_LIMIT);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, and location postcard tests passed.');

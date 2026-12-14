@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -62,6 +62,7 @@ export function bindInterface(state, bears, places, actions) {
   const leaderboardModal = by('leaderboard-modal');
   const mayorHallModal = by('mayor-hall-modal');
   const mayorHallOpenBtn = by('mayor-hall-open');
+  const postcardModal = by('postcard-modal');
   const settingsModal = by('settings-modal');
   const settingsBtn = by('settings-btn');
   const settingsClose = by('settings-close');
@@ -676,7 +677,7 @@ export function bindInterface(state, bears, places, actions) {
         } else if (box.total > 0) {
           mailboxSummary.textContent = '✉️ 已收錄 ' + box.total + ' 封小熊來信（點選信件可重溫內容）';
         } else {
-          mailboxSummary.textContent = '📭 尚未收到小熊來信——去中央廣場郵筒讀歡迎信，或完成心願、釣稀有魚、連日下雨與參加選戰看看吧！';
+          mailboxSummary.textContent = '📭 尚未收到小熊來信——去中央廣場郵筒讀歡迎信，或在各地點寄明信片、完成心願、釣稀有魚、連日下雨與參加選戰看看吧！';
         }
         return box;
       };
@@ -1590,6 +1591,151 @@ export function bindInterface(state, bears, places, actions) {
     openMayorHall();
   };
 
+  const openPostcardModal = (sceneId = 'island') => {
+    if (!postcardModal) return;
+    setMenu(false);
+    close();
+    let selectedBearId = null;
+
+    const renderPostcardModal = () => {
+      const info = getPostcardRecipientOptions(state, sceneId, bears);
+      if (!selectedBearId || !info.recipients.some(r => r.bearId === selectedBearId)) {
+        selectedBearId = (info.recipients.find(r => r.canSend) ?? info.recipients[0])?.bearId ?? null;
+      } else if (info.remainingToday > 0) {
+        const cur = info.recipients.find(r => r.bearId === selectedBearId);
+        if (cur && !cur.canSend) {
+          const fallback = info.recipients.find(r => r.canSend);
+          if (fallback) selectedBearId = fallback.bearId;
+        }
+      }
+
+      const wrap = document.createElement('div');
+      const closeTop = document.createElement('button');
+      closeTop.type = 'button';
+      closeTop.className = 'dismiss';
+      closeTop.setAttribute('aria-label', '關閉寄明信片');
+      closeTop.textContent = '×';
+      closeTop.onclick = () => postcardModal.close();
+
+      const title = document.createElement('h2');
+      title.id = 'postcard-title';
+      title.textContent = '📮 寄出地點明信片 · ' + info.scene.name;
+
+      const sub = document.createElement('p');
+      sub.className = 'postcard-sub';
+      sub.textContent = info.scene.area + ' · ' + info.scene.stamp
+        + '（今日剩餘 ' + info.remainingToday + '／' + info.dailyLimit + ' 張，小熊之後會回信到廣場郵筒喔！）';
+
+      wrap.append(closeTop, title, sub);
+
+      if (info.remainingToday <= 0) {
+        const capNote = document.createElement('p');
+        capNote.className = 'postcard-empty-note';
+        const names = info.sentToday
+          .map(s => bears.find(b => b.id === s.recipientId)?.name ?? s.recipientId)
+          .join('、');
+        capNote.textContent = '今天已經寄出 ' + info.dailyLimit + '／' + info.dailyLimit + ' 張明信片（寄給：'
+          + (names || '小熊朋友') + '）！明天睡醒後就可以再從各地寄出新明信片囉 ✿';
+        wrap.appendChild(capNote);
+      }
+
+      const listEl = document.createElement('div');
+      listEl.className = 'postcard-recipients';
+      listEl.setAttribute('role', 'group');
+      listEl.setAttribute('aria-label', '選擇收件小熊');
+
+      for (const rec of info.recipients) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'postcard-bear-btn';
+        btn.disabled = !rec.canSend;
+        btn.setAttribute('aria-pressed', String(rec.bearId === selectedBearId && rec.canSend));
+
+        const avatar = makeVisualOrFallback(rec.portrait, '🐻', 'postcard-avatar', rec.name, img => {
+          img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(rec.bearId)));
+        });
+
+        const meta = document.createElement('div');
+        meta.className = 'postcard-bear-meta';
+        const row = document.createElement('strong');
+        const nameEl = document.createElement('span');
+        nameEl.textContent = rec.name;
+        const statusEl = document.createElement('span');
+        statusEl.className = 'postcard-bear-status';
+        statusEl.textContent = rec.alreadySentToday ? '今日已寄 ✓' : (info.remainingToday > 0 ? '寄給牠' : '明日再寄');
+        row.append(nameEl, statusEl);
+        const summaryEl = document.createElement('span');
+        summaryEl.textContent = rec.summary || '島上小熊朋友';
+        meta.append(row, summaryEl);
+
+        btn.append(avatar, meta);
+        btn.onclick = () => {
+          if (!rec.canSend) return;
+          selectedBearId = rec.bearId;
+          renderPostcardModal();
+        };
+        listEl.appendChild(btn);
+      }
+      wrap.appendChild(listEl);
+
+      const selectedOpt = info.recipients.find(r => r.bearId === selectedBearId) ?? info.recipients[0];
+      if (selectedOpt) {
+        const draft = buildPostcardDraft(info.scene.id, selectedOpt.bearId, state);
+        const preview = document.createElement('div');
+        preview.className = 'postcard-preview';
+        const pHead = document.createElement('div');
+        pHead.className = 'postcard-preview-head';
+        const pTitle = document.createElement('strong');
+        pTitle.textContent = '✉️ 給 ' + draft.recipientName + ' · ' + draft.cardTitle;
+        const pStamp = document.createElement('span');
+        pStamp.className = 'postcard-stamp';
+        pStamp.textContent = draft.stamp;
+        pHead.append(pTitle, pStamp);
+
+        const pBody = document.createElement('p');
+        pBody.className = 'postcard-preview-body';
+        pBody.textContent = draft.cardBody;
+
+        const pSign = document.createElement('p');
+        pSign.className = 'postcard-preview-sign';
+        pSign.textContent = '—— 來自正在「' + draft.sceneName + '」散步的 ' + draft.senderName;
+
+        preview.append(pHead, pBody, pSign);
+        wrap.appendChild(preview);
+      }
+
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'lb-actions';
+      const sendBtn = document.createElement('button');
+      sendBtn.type = 'button';
+      sendBtn.className = 'lb-go';
+      const canSendSelected = Boolean(selectedOpt && selectedOpt.canSend);
+      sendBtn.disabled = !canSendSelected;
+      sendBtn.textContent = canSendSelected ? ('📮 寄出給 ' + selectedOpt.name) : '今日已達上限';
+      sendBtn.onclick = () => {
+        if (!canSendSelected) return;
+        const ok = actions.sendPostcard?.(info.scene.id, selectedOpt.bearId);
+        if (ok) postcardModal.close();
+        else renderPostcardModal();
+      };
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'lb-close-btn';
+      closeBtn.textContent = '關閉';
+      closeBtn.onclick = () => postcardModal.close();
+      actionsRow.append(sendBtn, closeBtn);
+      wrap.appendChild(actionsRow);
+
+      postcardModal.replaceChildren(wrap);
+    };
+
+    renderPostcardModal();
+    if (!postcardModal.open) postcardModal.showModal();
+  };
+  postcardModal?.addEventListener('click', e => {
+    if (e.target === postcardModal) postcardModal.close();
+  });
+
   state.settings = sanitizeSettings(state.settings);
   const syncSettingsUi = () => {
     state.settings = sanitizeSettings(state.settings);
@@ -1659,7 +1805,7 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || mayorHallModal?.open || settingsModal?.open) return;
+    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || mayorHallModal?.open || postcardModal?.open || settingsModal?.open) return;
     if (e.key === 'Escape') {
       if (ovenHud && !ovenHud.hidden) { e.preventDefault(); actions.closeOvenGame?.(); return; }
       if (chatPanel && !chatPanel.hidden) { e.preventDefault(); closeChat(); return; }
@@ -1704,13 +1850,13 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, updateMultiplayer, pushChatLine,
+    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openPostcardModal, updateMultiplayer, pushChatLine,
     prompt(label) {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const display = coarse ? label : label + '  [Space]';
       if (interact.textContent !== display) interact.textContent = display;
       interact.hidden = !details.hidden || (label === '互動' && !action);
-      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(settingsModal?.open);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(settingsModal?.open);
       if (document.body.dataset.overlay !== String(overlay)) {
         document.body.dataset.overlay = String(overlay);
       }
@@ -1731,7 +1877,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     },
     get paused() {
-      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
     },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
