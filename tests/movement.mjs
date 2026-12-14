@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,planCompanionStroll} from '../src/movement.mjs';
+import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,planCompanionStroll,islandInitialZoom,computeFollowCenter,clampCameraScroll} from '../src/movement.mjs';
 import {findPath,invalidatePathCache,getPathCacheStats,resetPathCacheStats,walkable} from '../src/collision.mjs';
 
 const land = [[[0,0],[300,0],[300,300],[0,300]]];
@@ -206,4 +206,46 @@ const tinyBox = {
 };
 assert.equal(planCompanionStroll(tinyBox, { x: 32, y: 35 }, { x: 38, y: 35 }), null);
 
-console.log('Movement, collision, gait, planted feet, path cache, route reuse, and companion stroll passed.');
+// Desktop dynamic follow camera zoom, boundary clamping, and indoor dead-zone behavior
+for (const [vw, vh] of [[1280, 720], [1440, 900], [1024, 768], [1920, 1080], [2560, 1080]]) {
+  const fit = Math.min(vw / 900, vh / 600);
+  const cover = Math.max(vw / 900, vh / 600);
+  const desktopZoom = islandInitialZoom({ fitZoom: fit, coverZoom: cover, mobile: false, portrait: false });
+  assert.ok(desktopZoom > cover, `Desktop zoom ${desktopZoom} must exceed coverZoom ${cover} for ${vw}x${vh}`);
+  assert.ok(vw / desktopZoom < 900 && vh / desktopZoom < 600, `Desktop viewport must allow scrolling in both axes for ${vw}x${vh}`);
+}
+
+const zoom = 1.92;
+const viewW = 1280;
+const viewH = 720;
+const halfW = viewW / (2 * zoom);
+const halfH = viewH / (2 * zoom);
+assert.deepEqual(
+  computeFollowCenter({ x: 453, y: 365, worldWidth: 900, worldHeight: 600, viewWidth: viewW, viewHeight: viewH, zoom }),
+  [453, 365],
+  'Player near center of island stays centered in camera'
+);
+const cornerFocus = computeFollowCenter({ x: 40, y: 30, worldWidth: 900, worldHeight: 600, viewWidth: viewW, viewHeight: viewH, zoom });
+assert.ok(Math.abs(cornerFocus[0] - halfW) < 1e-6 && Math.abs(cornerFocus[1] - halfH) < 1e-6, 'Follow target clamps cleanly near top-left edge');
+
+const clampedScroll = clampCameraScroll({ scrollX: -500, scrollY: 999, worldWidth: 900, worldHeight: 600, viewWidth: viewW, viewHeight: viewH, zoom });
+assert.ok(Math.abs((clampedScroll.scrollX + viewW / 2) - halfW) < 1e-6, 'Clamped scrollX never exposes left margin');
+assert.ok(Math.abs((clampedScroll.scrollY + viewH / 2) - (600 - halfH)) < 1e-6, 'Clamped scrollY never exposes bottom margin');
+
+// Scene transition (deadZone=0) snaps target to new room spawn rather than keeping previous camera center
+const roomEnterFocus = computeFollowCenter({
+  x: 803,
+  y: 249,
+  worldWidth: 900,
+  worldHeight: 300,
+  viewWidth: 1280,
+  viewHeight: 720,
+  zoom: 1.422 * 1.18,
+  centerX: 120,
+  centerY: 500,
+  deadZone: 0,
+  useDeadZone: true
+});
+assert.ok(roomEnterFocus[0] > 450 && Math.abs(roomEnterFocus[1] - 150) < 1e-6, 'Room transition ignores old camera center and centers vertically');
+
+console.log('Movement, collision, gait, planted feet, path cache, route reuse, companion stroll, and camera follow passed.');
