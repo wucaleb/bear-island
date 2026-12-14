@@ -134,14 +134,14 @@ aside #close:hover{background:#e3e5d6;color:#283c34}
   background:#f4e6ca;border:1.5px solid #cbb78f;overflow:hidden;
 }
 .rpg-art-box[data-kind="portrait"]{
-  width:76px;height:78px;padding:8px 4px 2px;align-items:end;
+  width:76px;height:78px;padding:6px;place-items:center;
   background:radial-gradient(circle at 50% 62%,#fffaf0,#efe0c2);
 }
-#detail-art{width:100%;height:100%;object-fit:contain;display:block}
+#detail-art{width:100%;height:100%;object-fit:contain;object-position:center;display:block}
 .rpg-art-box[data-kind="portrait"] #detail-art{
-  object-position:bottom center;
-  transform-origin:bottom center;
-  transform:scale(var(--portrait-scale,0.9));
+  object-fit:contain;
+  object-position:center;
+  transform:none;
 }
 aside p{flex:1;min-width:0;margin:0;font-size:calc(.94rem * var(--ui-font-scale,1));line-height:1.58;min-height:1.6em;letter-spacing:.02em}
 .rpg-foot{
@@ -207,9 +207,8 @@ aside #detail-extra:hover{background:#c58042}
   width:18px;height:18px;object-fit:contain;flex-shrink:0;vertical-align:middle;
 }
 .friendship-avatar{
-  width:24px;height:24px;border-radius:50%;object-fit:contain;object-position:bottom;flex-shrink:0;
-  background:#fffaf0;border:1px solid #d4c09a;padding:1px;
-  transform-origin:center;transform:scale(var(--portrait-scale,0.95));
+  width:24px;height:24px;border-radius:50%;object-fit:contain;object-position:center;flex-shrink:0;
+  background:#fffaf0;border:1px solid #d4c09a;padding:2px;
 }
 #notebook p{margin:0;font-size:calc(.84rem * var(--ui-font-scale,1))}
 #discoveries{columns:2;list-style:none;margin:10px 0 12px;padding:0}
@@ -409,14 +408,8 @@ body[data-scene=outdoor]{background:radial-gradient(ellipse at 50% 46%,#667f68,#
   background:#2d43391a;padding:2px 7px;border-radius:999px;color:#5c4536;font-weight:700;
 }
 #bear-choices img{
-  width:100%;height:clamp(96px,27vh,194px);object-fit:contain;object-position:bottom;pointer-events:none;
-  transform-origin:bottom center;transform:scale(var(--bear-scale,0.9));
+  width:100%;height:clamp(96px,27vh,194px);object-fit:contain;object-position:center;pointer-events:none;
 }
-#bear-choices button[data-character="bear-02"]{--bear-scale:1.06}
-#bear-choices button[data-character="bear-03"]{--bear-scale:0.98}
-#bear-choices button[data-character="bear-01"]{--bear-scale:0.90}
-#bear-choices button[data-character="bear-04"]{--bear-scale:0.80}
-#bear-choices button[data-character="bear-05"]{--bear-scale:0.66}
 #bear-choices strong{font:700 1.15rem/1.4 Georgia,"Noto Serif CJK TC",serif}
 #bear-choices span{font-size:.78rem;color:#4c604e}
 
@@ -532,7 +525,7 @@ body[data-scene=outdoor]{background:radial-gradient(ellipse at 50% 46%,#667f68,#
   padding:3px 10px;border-radius:999px;text-align:center;
 }
 .chat-avatar{
-  width:28px;height:28px;border-radius:50%;object-fit:contain;flex-shrink:0;
+  width:28px;height:28px;border-radius:50%;object-fit:contain;object-position:center;flex-shrink:0;
   background:#fffaf0;border:1px solid #d8c8a8;padding:2px;
 }
 .chat-body{
@@ -754,7 +747,7 @@ body[data-overlay=true] #touch-stick{
 .el-center-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding-top:4px}
 .el-cand-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .el-cand-card{background:#fff;border:1px solid rgba(112,86,61,.2);border-radius:16px;padding:14px;display:grid;gap:8px;align-content:start;text-align:center}
-.el-cand-img{height:112px;width:auto;margin:0 auto;object-fit:contain}
+.el-cand-img{width:112px;height:112px;margin:0 auto;object-fit:contain;object-position:center}
 .el-cand-name{margin:0;font-size:1.05rem;color:#3d5447}
 .el-cand-pers{margin:0;font-size:.8rem;color:#5c4837;line-height:1.4}
 .el-cand-slogan{margin:0;font-size:.8rem;color:#8c5d38;font-style:italic}
@@ -763,7 +756,7 @@ body[data-overlay=true] #touch-stick{
 .el-init-row{font-size:.78rem;color:#6d5846}
 .el-status-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#f5ebd8;padding:8px 12px;border-radius:12px}
 .el-me-badge{display:flex;align-items:center;gap:8px;font-weight:700;font-size:.9rem}
-.el-me-badge img{width:30px;height:30px;object-fit:contain}
+.el-me-badge img{width:30px;height:30px;object-fit:contain;object-position:center}
 .el-poll-chips{display:flex;flex-wrap:wrap;gap:6px}
 .el-poll-chip{font-size:.78rem;background:#fff;border:1px solid rgba(112,86,61,.2);border-radius:999px;padding:3px 9px}
 .el-poll-chip.is-me{background:#4d7a61;color:#fff;border-color:#3b614c;font-weight:700}
@@ -805,7 +798,7 @@ body[data-overlay=true] #touch-stick{
 .el-act-btn span{font-size:.76rem;color:#624f3e;line-height:1.35}
 .el-winner-banner{position:relative;display:grid;grid-template-columns:110px 1fr;gap:14px;align-items:center;background:#f7ecd5;border:2px solid #d5ab66;border-radius:16px;padding:14px}
 .el-winner-banner.won{background:linear-gradient(135deg,#fff6d8,#eaf7eb);border-color:#5b8f69}
-.el-winner-img{width:100px;height:100px;object-fit:contain;justify-self:center}
+.el-winner-img{width:100px;height:100px;object-fit:contain;object-position:center;justify-self:center}
 .el-winner-text h3{margin:4px 0;font-size:1.18rem;color:#324e3c}
 .el-winner-text p{margin:0;font-size:.88rem}
 .el-confetti{position:absolute;top:8px;right:14px;font-size:1.1rem;animation:elPop .9s ease infinite alternate}
@@ -813,7 +806,7 @@ body[data-overlay=true] #touch-stick{
 .el-tally-board{display:grid;gap:8px}
 .el-tally-row{display:grid;grid-template-columns:46px 1fr;gap:10px;align-items:center;background:#fff;border:1px solid rgba(112,86,61,.18);border-radius:12px;padding:8px 12px}
 .el-tally-row.is-me{border-color:#4d7a61;background:#f3faf4}
-.el-tally-row img{width:42px;height:42px;object-fit:contain}
+.el-tally-row img{width:42px;height:42px;object-fit:contain;object-position:center}
 .el-tally-meta{display:grid;gap:4px;font-size:.86rem}
 .el-tally-track{height:10px}
 .el-ballot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -940,7 +933,7 @@ body[data-overlay=true] #touch-stick{
   background:linear-gradient(135deg,#f1f9eb,#fff9e6);border-color:rgba(79,122,95,.46);
 }
 .lb-rank{font-size:1.05rem;font-weight:800;text-align:center;color:#7a5634;}
-.lb-avatar{width:32px;height:32px;border-radius:999px;object-fit:cover;border:1px solid rgba(120,90,60,.25);}
+.lb-avatar{width:32px;height:32px;border-radius:999px;object-fit:contain;object-position:center;background:#fffaf0;border:1px solid rgba(120,90,60,.25);padding:2px;}
 .lb-info strong{display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:.88rem;color:#3d2f22;}
 .lb-info > span{display:block;font-size:.75rem;color:#6e6050;}
 .lb-info .lb-badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.7rem;font-weight:700;background:#4f7a5f;color:#fff;}
@@ -1008,7 +1001,7 @@ body[data-overlay=true] #touch-stick{
 .mayor-hall-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:9px;}
 .mayor-hall-card{display:flex;align-items:flex-start;gap:11px;padding:10px 12px;border-radius:12px;background:#fffdf7;border:1px solid rgba(132,102,68,.22);}
 .mayor-hall-card.is-current{background:linear-gradient(135deg,#f1f9eb,#fff9e6);border-color:rgba(79,122,95,.46);}
-.mayor-hall-avatar{width:44px;height:44px;border-radius:12px;object-fit:contain;flex:none;background:#f6efe0;border:1px solid rgba(120,90,60,.2);padding:2px;}
+.mayor-hall-avatar{width:44px;height:44px;border-radius:12px;object-fit:contain;object-position:center;flex:none;background:#f6efe0;border:1px solid rgba(120,90,60,.2);padding:2px;}
 .mayor-hall-info{flex:1;min-width:0;display:grid;gap:4px;}
 .mayor-hall-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
 .mayor-hall-card-head strong{font-size:.92rem;color:#3d2f22;}
@@ -1036,7 +1029,7 @@ body[data-overlay=true] #touch-stick{
 .postcard-bear-btn[aria-pressed="true"]{background:linear-gradient(135deg,#eef7ea,#fff9e6);border-color:#4f7a5f;}
 .postcard-bear-btn:disabled{opacity:.58;cursor:not-allowed;}
 .postcard-avatar{
-  width:38px;height:38px;border-radius:999px;object-fit:contain;object-position:bottom center;flex:none;
+  width:38px;height:38px;border-radius:999px;object-fit:contain;object-position:center;flex:none;
   background:#faf2df;border:1px solid rgba(120,90,60,.25);padding:2px;
 }
 .postcard-bear-meta{min-width:0;flex:1;display:grid;gap:2px;}

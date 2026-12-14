@@ -5735,20 +5735,20 @@ export const EFFECT_ASSETS = Object.freeze({
   rainbow: 'assets/animations/effects/rainbow.webp'
 });
 
-/** Confirmed 2026-12-14 portrait visual scale order: 胖胖 > 美美 > 小濤 > 哈瑞寶 > zion. */
+/** Unified UI portrait display scale (all five bears render at the same box size). */
 export const BEAR_PORTRAIT_SCALES = Object.freeze({
-  'bear-02': 1.10,
-  'bear-03': 1.00,
-  'bear-01': 0.90,
-  'bear-04': 0.80,
-  'bear-05': 0.66
+  'bear-01': 1,
+  'bear-02': 1,
+  'bear-03': 1,
+  'bear-04': 1,
+  'bear-05': 1
 });
 
-/** Return the relative portrait display scale for a bear slot ID, defaulting safely to 0.90. */
+/** Return the unified UI portrait display scale (1) regardless of in-world body size. */
 export function bearPortraitScaleFor(bearId) {
   return typeof bearId === 'string' && Object.hasOwn(BEAR_PORTRAIT_SCALES, bearId)
     ? BEAR_PORTRAIT_SCALES[bearId]
-    : 0.90;
+    : 1;
 }
 
 function isSafeAssetPath(path) {

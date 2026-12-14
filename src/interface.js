@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -228,11 +228,6 @@ export function bindInterface(state, bears, places, actions) {
       const kind = art.kind === 'portrait' ? 'portrait' : 'item';
       detailArtBox.dataset.kind = kind;
       detailArtBox.dataset.bear = art.bearId || '';
-      if (kind === 'portrait') {
-        detailArtBox.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(art.bearId)));
-      } else {
-        detailArtBox.style.removeProperty('--portrait-scale');
-      }
       detailArt.alt = art.alt || title || '';
       detailArt.onerror = () => {
         detailArtBox.hidden = true;
@@ -384,9 +379,7 @@ export function bindInterface(state, bears, places, actions) {
       const quote = document.createElement('div');
       quote.className = 'weekly-card-quote';
       const bear = bears.find(b => b.id === entry.dutyBear.bearId);
-      const avatar = makeVisualOrFallback(bear?.portrait, '🐻', 'friendship-avatar', entry.dutyBear.speakerName, img => {
-        img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(entry.dutyBear.bearId)));
-      });
+      const avatar = makeVisualOrFallback(bear?.portrait, '🐻', 'friendship-avatar', entry.dutyBear.speakerName);
       const quoteText = document.createElement('span');
       quoteText.textContent = entry.dutyBear.roleLabel + '「' + entry.dutyBear.speakerName + '」：「' + entry.dutyBear.line + '」';
       quote.append(avatar, quoteText);
@@ -633,9 +626,7 @@ export function bindInterface(state, bears, places, actions) {
     if (friendshipList && actions.getFriendshipEntries) {
       friendshipList.replaceChildren(...actions.getFriendshipEntries().map(entry => {
         const li = document.createElement('li');
-        const avatar = makeVisualOrFallback(entry.portrait, '🐻', 'friendship-avatar', entry.name, img => {
-          img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(entry.bearId)));
-        });
+        const avatar = makeVisualOrFallback(entry.portrait, '🐻', 'friendship-avatar', entry.name);
         const label = document.createElement('span');
         label.textContent = entry.text;
         li.append(avatar, label);
@@ -1651,9 +1642,7 @@ export function bindInterface(state, bears, places, actions) {
         btn.disabled = !rec.canSend;
         btn.setAttribute('aria-pressed', String(rec.bearId === selectedBearId && rec.canSend));
 
-        const avatar = makeVisualOrFallback(rec.portrait, '🐻', 'postcard-avatar', rec.name, img => {
-          img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(rec.bearId)));
-        });
+        const avatar = makeVisualOrFallback(rec.portrait, '🐻', 'postcard-avatar', rec.name);
 
         const meta = document.createElement('div');
         meta.className = 'postcard-bear-meta';
