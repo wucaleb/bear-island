@@ -816,6 +816,14 @@ body[data-overlay=true] #touch-stick{
 .daily-wish-record p{margin:0;font-size:.77rem;}
 .daily-wish-quote{padding:5px 8px;border-radius:8px;background:#fffaf0b8;border-left:3px solid #6c8d71;color:#344c3f;font-size:.76rem;line-height:1.44;}
 .daily-event-note{margin:8px 0 0;padding-top:7px;border-top:1px dashed rgba(130,104,70,.22);font-size:.79rem;color:#54654d;line-height:1.4;}
+.season-note-box{margin:0 0 10px;padding:8px 11px;border-radius:12px;background:#f8f3e6;border:1px solid #dfd1b4;display:grid;gap:4px;}
+.season-note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:#4a3c2d;}
+.season-note-pill{font-size:.73rem;font-weight:700;padding:2px 8px;border-radius:999px;background:#e6dcc3;color:#4b3e2d;white-space:nowrap;}
+.season-note-pill[data-season=spring]{background:#f3dce1;color:#6e3a46;}
+.season-note-pill[data-season=summer]{background:#dcebe4;color:#2f5b4c;}
+.season-note-pill[data-season=autumn]{background:#f2dfd0;color:#734224;}
+.season-note-pill[data-season=winter]{background:#dde6ee;color:#354d63;}
+#notebook .season-note-desc{margin:0;font-size:.78rem;color:#544738;line-height:1.45;}
 .weather-forecast-box{margin:0 0 10px;padding:9px 11px;border-radius:12px;background:#eef3ec;border:1px solid #c6d4c2;display:grid;gap:6px;}
 .weather-forecast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:#2f4b3e;}
 .weather-forecast-pill{font-size:.75rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#385c4e;color:#fff4dc;white-space:nowrap;}

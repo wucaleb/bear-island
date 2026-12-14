@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, SEASON_LENGTH_DAYS, seasonForDay } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -234,6 +234,25 @@ export function bindInterface(state, bears, places, actions) {
   const openNotebook = () => {
     notebookReturn = document.activeElement;
     actions.onPage?.();
+    const seasonBox = by('season-note-box');
+    if (seasonBox) {
+      const season = seasonForDay(state.day);
+      const head = document.createElement('div');
+      head.className = 'season-note-head';
+      const title = document.createElement('strong');
+      title.textContent = season.icon + ' 目前季節：' + season.label;
+      const pill = document.createElement('span');
+      pill.className = 'season-note-pill';
+      pill.dataset.season = season.id;
+      pill.textContent = '第 ' + season.dayOfSeason + '／' + SEASON_LENGTH_DAYS + ' 天';
+      head.append(title, pill);
+
+      const desc = document.createElement('p');
+      desc.className = 'season-note-desc';
+      desc.textContent = season.description;
+
+      seasonBox.replaceChildren(head, desc);
+    }
     const goalsList = by('daily-goals');
     const badgeEl = by('badge-summary');
     if (badgeEl) badgeEl.textContent = '✿ ' + (state.badges ?? 0) + ' 徽章';

@@ -116,7 +116,14 @@ import {
   predictWeatherForDay,
   resolveTomorrowWeather,
   pickDutyBearForDay,
-  getTomorrowWeatherForecast
+  getTomorrowWeatherForecast,
+  SEASON_LENGTH_DAYS,
+  SEASON_ORDER,
+  SEASON_META,
+  SEASON_DIALOGUES,
+  seasonForDay,
+  pickSeasonLine,
+  shouldIncludeSeasonLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2333,4 +2340,127 @@ assert.match(TOMORROW_WEATHER_REMINDERS['bear-02'].duty.rain[0], /慢慢來/);
 assert.match(TOMORROW_WEATHER_REMINDERS['bear-04'].duty.rain[0], /……/);
 assert.match(TOMORROW_WEATHER_REMINDERS['bear-05'].duty.sunny[0], /哇|超級/);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, and tomorrow weather forecast tests passed!');
+// 20. Seasonal text layer (#84): deterministic 7-day season cycle, safe fallbacks, 5-bear seasonal lines, & priority preservation
+assert.equal(SEASON_LENGTH_DAYS, 7);
+assert.deepEqual(SEASON_ORDER, ['spring', 'summer', 'autumn', 'winter']);
+for (const seasonId of SEASON_ORDER) {
+  const meta = SEASON_META[seasonId];
+  assert.ok(meta && meta.id === seasonId);
+  assert.ok(typeof meta.label === 'string' && meta.label.trim().length > 0);
+  assert.ok(typeof meta.icon === 'string' && meta.icon.trim().length > 0);
+  assert.ok(typeof meta.description === 'string' && meta.description.trim().length >= 10);
+}
+
+const seasonBoundaryCases = [
+  [1, 'spring', 1],
+  [7, 'spring', 7],
+  [8, 'summer', 1],
+  [14, 'summer', 7],
+  [15, 'autumn', 1],
+  [21, 'autumn', 7],
+  [22, 'winter', 1],
+  [28, 'winter', 7],
+  [29, 'spring', 1],
+  [56, 'winter', 7],
+  [57, 'spring', 1]
+];
+for (const [dayNum, expectedSeason, expectedDayOfSeason] of seasonBoundaryCases) {
+  const resolved = seasonForDay(dayNum);
+  assert.equal(resolved.id, expectedSeason, `Day ${dayNum} should resolve to ${expectedSeason}`);
+  assert.equal(resolved.dayOfSeason, expectedDayOfSeason, `Day ${dayNum} dayOfSeason should be ${expectedDayOfSeason}`);
+  assert.equal(resolved.day, dayNum);
+}
+
+for (const badDay of [0, -1, -42, 1.5, NaN, Infinity, -Infinity, null, undefined, 'abc', {}, []]) {
+  assert.doesNotThrow(() => {
+    const fb = seasonForDay(badDay);
+    assert.equal(fb.id, 'spring', `Invalid day ${String(badDay)} must fall back to spring`);
+    assert.equal(fb.day, 1);
+    assert.equal(fb.dayOfSeason, 1);
+    assert.equal(pickSeasonLine('bear-01', { day: badDay }), SEASON_DIALOGUES['bear-01'].spring);
+  });
+}
+
+assert.equal(pickSeasonLine('__proto__', { day: 8 }), null);
+assert.equal(shouldIncludeSeasonLine('__proto__', { day: 8, minutes: 720 }), false);
+
+// All 5 bears have complete, mutually distinct seasonal lines matching confirmed personalities
+const allSeasonLines = new Set();
+for (const seasonId of SEASON_ORDER) {
+  const perSeasonLines = new Set();
+  for (const bear of residents) {
+    const line = SEASON_DIALOGUES[bear.id]?.[seasonId];
+    assert.ok(typeof line === 'string' && line.trim().length >= 12, `Missing ${bear.id} seasonal line for ${seasonId}`);
+    perSeasonLines.add(line);
+    allSeasonLines.add(line);
+  }
+  assert.equal(perSeasonLines.size, residents.length, `All 5 bears must have distinct lines in ${seasonId}`);
+}
+assert.equal(allSeasonLines.size, residents.length * SEASON_ORDER.length, 'All 20 bear-season lines should be unique');
+
+assert.match(SEASON_DIALOGUES['bear-01'].spring, /……|仔細看|悄悄/);
+assert.match(SEASON_DIALOGUES['bear-02'].spring, /慢慢來|長椅/);
+assert.match(SEASON_DIALOGUES['bear-03'].spring, /微光|淡粉|水彩|嫩綠/);
+assert.match(SEASON_DIALOGUES['bear-04'].spring, /……/);
+assert.match(SEASON_DIALOGUES['bear-05'].spring, /哇！|超級/);
+
+// Occasional appearance in general chitchat + priority order preservation (mayor/election [0], location, weatherMood, stargaze)
+const seasonChatBear = residents.find(r => r.id === 'bear-03');
+let sawSeasonInChat = false;
+let sawNoSeasonInChat = false;
+for (const min of [600, 720, 900]) {
+  const probeState = { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 15, minutes: min };
+  const expectedSeason = pickSeasonLine('bear-03', probeState);
+  const dialogue = residentDialogue(seasonChatBear, probeState, { room: 'island' });
+  const expectedLoc = pickLocationLine('bear-03', 'island', probeState);
+  const expectedMood = pickWeatherMoodLine('bear-03', probeState);
+  assert.ok(dialogue.includes(expectedLoc) && dialogue.includes(expectedMood));
+  if (dialogue.includes(expectedSeason)) {
+    sawSeasonInChat = true;
+    assert.ok(dialogue.indexOf(expectedSeason) > dialogue.indexOf(expectedLoc), 'locationLine must precede seasonal line');
+    assert.ok(dialogue.indexOf(expectedSeason) > dialogue.indexOf(expectedMood), 'weatherMoodLine must precede seasonal line');
+  } else {
+    sawNoSeasonInChat = true;
+  }
+}
+assert.equal(sawSeasonInChat, true, 'Seasonal line should occasionally appear in general daytime chitchat');
+assert.equal(sawNoSeasonInChat, true, 'Seasonal line should appear occasionally rather than on every time bucket');
+
+// Special contexts (stargaze, ongoing election) keep priority over unforced seasonal lines
+const stargazeSeasonProbe = residentDialogue(
+  seasonChatBear,
+  { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 15, minutes: 1260 },
+  { room: 'beach' }
+);
+assert.ok(stargazeSeasonProbe.includes(pickStargazeLine('bear-03', { ...freshSave(), weather: 'sunny', day: 15, minutes: 1260 }, { room: 'beach' })));
+assert.equal(stargazeSeasonProbe.includes(SEASON_DIALOGUES['bear-03'].autumn), false, 'Stargazing context must not be crowded by unforced seasonal line');
+
+// Mayor [0] & ongoing election [0] priority must never be overwritten even when seasonal line is included
+const mayorPangAutumn = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 15, minutes: 720 }, { room: 'island', includeSeason: true });
+assert.match(mayorPangAutumn[0], /第一屆小熊島市長胖胖/, 'Default mayor [0] priority preserved when seasonal line is included');
+assert.ok(mayorPangAutumn.includes(SEASON_DIALOGUES['bear-02'].autumn));
+
+const electedXiaotaoWinter = residentDialogue(
+  xiaotao,
+  {
+    ...freshSave(),
+    player: 'bear-04',
+    weather: 'sunny',
+    day: 22,
+    minutes: 720,
+    election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', winnerVotes: 4, winnerRate: 67, avgSupport: 65, mayorPolicies: ['cafe'], standings: [] }
+  },
+  { room: 'island', includeSeason: true }
+);
+assert.match(electedXiaotaoWinter[0], /第 2 屆小熊島長 小濤/, 'Elected mayor [0] priority preserved when seasonal line is included');
+assert.ok(electedXiaotaoWinter.includes(SEASON_DIALOGUES['bear-01'].winter));
+
+const electionCampaignSummer = residentDialogue(
+  xiaotao,
+  { ...freshSave(), player: 'bear-04', weather: 'cloudy', day: 8, minutes: 720, ongoingElectionDay: 1 },
+  { room: 'island', includeSeason: true }
+);
+assert.match(electionCampaignSummer[0], /選戰第 1 天/, 'Ongoing election [0] priority preserved even with includeSeason: true');
+assert.ok(electionCampaignSummer.includes(SEASON_DIALOGUES['bear-01'].summer));
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, and seasonal text layer tests passed!');
