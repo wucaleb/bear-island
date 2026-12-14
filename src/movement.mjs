@@ -1,4 +1,4 @@
-import { walkable, clearSegment, findPath, collisionSignature } from './collision.mjs';
+import { walkable, clearSegment, findPath, findRoadPath, findNearestRoadNode, isRouteClear, collisionSignature } from './collision.mjs';
 
 export function moveOnFoot(map, position, velocity, direction, dt, speed, floorScale) {
   const [dx,dy] = direction;
@@ -75,6 +75,39 @@ function samePoint(a, b, tolerance = 0.01) {
     && Math.abs(a[1] - b[1]) <= tolerance;
 }
 
+export const MAX_STUCK_RESCUE_ATTEMPTS = 3;
+
+function shouldPreferRoads(map, preferRoads) {
+  if (typeof preferRoads === 'boolean') return preferRoads;
+  return Boolean(Array.isArray(map?.roads) && map.roads.length > 0 && map.id !== 'park' && map.kind !== 'outdoor');
+}
+
+function nearestLocalWalkable(map, x, y, maxRadius = 18) {
+  if (walkable(map, x, y)) return [x, y];
+  for (let r = 2; r <= maxRadius; r += 2) {
+    for (let k = 0; k < 16; k++) {
+      const ang = (k * Math.PI * 2) / 16;
+      const nx = Number((x + Math.cos(ang) * r).toFixed(1));
+      const ny = Number((y + Math.sin(ang) * r).toFixed(1));
+      if (walkable(map, nx, ny)) return [nx, ny];
+    }
+  }
+  return null;
+}
+
+function dedupeWaypoints(start, points) {
+  const out = [];
+  let prev = start;
+  for (const pt of points ?? []) {
+    if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+    if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 0.5) {
+      out.push([pt[0], pt[1]]);
+      prev = pt;
+    }
+  }
+  return out;
+}
+
 /**
  * Reuse an active walker route when scene, collision state, and target point are unchanged.
  */
@@ -83,29 +116,46 @@ export function clearWalkerRoute(walker) {
   walker.route = [];
   walker.routeGoal = null;
   walker.patrolTargetIndex = null;
+  walker.stall = 0;
+  walker.stallAnchor = null;
+  walker.rescueAttempts = 0;
+  walker.stuckWaitingSlot = false;
 }
 
 /**
  * Plan or reuse a pathfinding route for a walker, invalidating automatically on scene/collision changes.
  */
 export function planWalkerRoute(walker, map, targetPt, options = {}) {
-  const { floorScale = 1, arrivalRadius = 6, step = 10, force = false } = options;
+  const {
+    floorScale = 1,
+    arrivalRadius = 6,
+    step = 10,
+    force = false,
+    preferRoads,
+    keepRescueState = false
+  } = options;
   if (!walker?.pos || !map || !Array.isArray(targetPt) || targetPt.length < 2) {
     clearWalkerRoute(walker);
-    return { reused: false, arrived: false, route: walker?.route ?? [] };
+    return { reused: false, arrived: false, reachable: false, route: walker?.route ?? [] };
   }
   const gx = Number(targetPt[0]);
   const gy = Number(targetPt[1]);
   if (!Number.isFinite(gx) || !Number.isFinite(gy)) {
     clearWalkerRoute(walker);
-    return { reused: false, arrived: false, route: walker.route };
+    return { reused: false, arrived: false, reachable: false, route: walker.route };
   }
   const goal = [gx, gy];
   const sig = collisionSignature(map);
   if (Math.hypot(gx - walker.pos.x, (gy - walker.pos.y) * floorScale) < arrivalRadius) {
     walker.route = [];
     walker.routeGoal = { map, sig, point: goal };
-    return { reused: true, arrived: true, route: walker.route };
+    if (!keepRescueState) {
+      walker.stall = 0;
+      walker.stallAnchor = null;
+      walker.rescueAttempts = 0;
+      walker.stuckWaitingSlot = false;
+    }
+    return { reused: true, arrived: true, reachable: true, route: walker.route };
   }
   if (
     !force
@@ -115,11 +165,248 @@ export function planWalkerRoute(walker, map, targetPt, options = {}) {
     && walker.routeGoal.sig === sig
     && samePoint(walker.routeGoal.point, goal)
   ) {
-    return { reused: true, arrived: false, route: walker.route };
+    return { reused: true, arrived: false, reachable: true, route: walker.route };
   }
-  walker.route = findPath(map, [walker.pos.x, walker.pos.y], goal, step);
+  if (!keepRescueState) {
+    walker.stall = 0;
+    walker.stallAnchor = null;
+    walker.rescueAttempts = 0;
+    walker.stuckWaitingSlot = false;
+  }
+  const start = [walker.pos.x, walker.pos.y];
+  const useRoads = shouldPreferRoads(map, preferRoads);
+  const candidate = useRoads
+    ? findRoadPath(map, start, goal, { floorScale, step })
+    : findPath(map, start, goal, step);
+  const reachable = isRouteClear(map, start, candidate);
+  walker.route = reachable ? candidate : [];
   walker.routeGoal = { map, sig, point: goal };
-  return { reused: false, arrived: false, route: walker.route };
+  return { reused: false, arrived: false, reachable, route: walker.route };
+}
+
+/**
+ * Replan a stuck walker's route (including road-node backtrack) up to maxAttempts; stop safely on walkable ground if exhausted.
+ */
+export function rescueStuckWalker(walker, map, targetPt, options = {}) {
+  const {
+    floorScale = 1,
+    maxAttempts = MAX_STUCK_RESCUE_ATTEMPTS,
+    preferRoads
+  } = options;
+  if (!walker?.pos || !map) {
+    return { rescued: false, stopped: true, attempts: walker?.rescueAttempts ?? 0 };
+  }
+  if (walker.vel) {
+    walker.vel.x = 0;
+    walker.vel.y = 0;
+  }
+  walker.stall = 0;
+  if (!walkable(map, walker.pos.x, walker.pos.y)) {
+    const safePos = nearestLocalWalkable(map, walker.pos.x, walker.pos.y);
+    if (safePos) {
+      walker.pos.x = safePos[0];
+      walker.pos.y = safePos[1];
+    }
+  }
+  walker.stallAnchor = { x: walker.pos.x, y: walker.pos.y };
+
+  const nextAttempt = (walker.rescueAttempts ?? 0) + 1;
+  if (nextAttempt > maxAttempts) {
+    walker.route = [];
+    walker.routeGoal = null;
+    walker.patrolTargetIndex = null;
+    walker.walkDistance = 0;
+    walker.rescueAttempts = maxAttempts;
+    walker.stuckWaitingSlot = true;
+    return { rescued: false, stopped: true, attempts: walker.rescueAttempts };
+  }
+
+  walker.rescueAttempts = nextAttempt;
+  const goal = toPoint(targetPt) ?? toPoint(walker.routeGoal?.point);
+  if (!goal) {
+    walker.route = [];
+    walker.routeGoal = null;
+    walker.patrolTargetIndex = null;
+    walker.walkDistance = 0;
+    walker.stuckWaitingSlot = true;
+    return { rescued: false, stopped: true, attempts: walker.rescueAttempts };
+  }
+
+  const start = [walker.pos.x, walker.pos.y];
+  const sig = collisionSignature(map);
+  const useRoads = shouldPreferRoads(map, preferRoads);
+  const failedFirst = walker.route?.[0] ? [...walker.route[0]] : null;
+
+  const acceptRoute = (route, strategy, allowSameFirst = true) => {
+    const cleaned = dedupeWaypoints(start, route);
+    if (!cleaned.length || !isRouteClear(map, start, cleaned)) return null;
+    if (!allowSameFirst && failedFirst && samePoint(cleaned[0], failedFirst, 3)) return null;
+    walker.route = cleaned;
+    walker.routeGoal = { map, sig, point: [...goal] };
+    walker.stuckWaitingSlot = false;
+    return { rescued: true, stopped: false, strategy, attempts: walker.rescueAttempts };
+  };
+
+  if (nextAttempt === 1) {
+    const direct = useRoads
+      ? findRoadPath(map, start, goal, { floorScale, step: 6 })
+      : findPath(map, start, goal, 6);
+    const ok = acceptRoute(direct, 'replan', false);
+    if (ok) return ok;
+  }
+
+  if (nextAttempt <= 2 && useRoads && Array.isArray(map.roads) && map.roads.length) {
+    for (const minDistance of [8, 0]) {
+      const roadAnchor = findNearestRoadNode(map, start, { floorScale, minDistance, step: 6 });
+      if (!roadAnchor) continue;
+      const fromRoad = findRoadPath(map, roadAnchor.point, goal, { floorScale, step: 6 });
+      const ok = acceptRoute([...roadAnchor.path, ...fromRoad], 'road-backtrack');
+      if (ok) return ok;
+    }
+  }
+
+  const probes = [];
+  for (const radius of [12, 20, 28]) {
+    for (let k = 0; k < 12; k++) {
+      const ang = (k * Math.PI * 2) / 12;
+      const px = Number((start[0] + Math.cos(ang) * radius).toFixed(1));
+      const py = Number((start[1] + (Math.sin(ang) * radius) / floorScale).toFixed(1));
+      if (!clearSegment(map, start, [px, py], 6)) continue;
+      probes.push({
+        pt: [px, py],
+        score: Math.hypot(goal[0] - px, (goal[1] - py) * floorScale)
+      });
+    }
+  }
+  probes.sort((a, b) => a.score - b.score);
+  for (const cand of probes.slice(0, 6)) {
+    const tail = useRoads
+      ? findRoadPath(map, cand.pt, goal, { floorScale, step: 5 })
+      : findPath(map, cand.pt, goal, 5);
+    const ok = acceptRoute([cand.pt, ...tail], 'detour-probe');
+    if (ok) return ok;
+  }
+
+  walker.route = [];
+  return { rescued: false, stopped: false, attempts: walker.rescueAttempts };
+}
+
+/**
+ * Advance a walker along its planned route while monitoring net displacement and triggering stuck rescue.
+ */
+export function stepWalkerRoute(walker, map, targetPt, dt, speed, options = {}) {
+  const {
+    floorScale = 1,
+    arrivalRadius = 6,
+    stallTimeout = 0.55,
+    progressThreshold = 4,
+    maxRescueAttempts = MAX_STUCK_RESCUE_ATTEMPTS,
+    preferRoads
+  } = options;
+  if (!walker?.pos || !map) {
+    return { moving: false, arrived: false, rescued: false, stopped: true };
+  }
+  if (!walker.vel) walker.vel = { x: 0, y: 0 };
+  if (walker.stuckWaitingSlot) {
+    walker.vel.x = 0;
+    walker.vel.y = 0;
+    walker.walkDistance = 0;
+    return { moving: false, arrived: false, rescued: false, stopped: true };
+  }
+
+  if (!walker.route?.length && targetPt) {
+    const planned = planWalkerRoute(walker, map, targetPt, {
+      floorScale,
+      arrivalRadius,
+      preferRoads,
+      keepRescueState: true
+    });
+    if (planned.arrived) {
+      walker.vel.x = 0;
+      walker.vel.y = 0;
+      walker.walkDistance = 0;
+      walker.stall = 0;
+      walker.stallAnchor = null;
+      walker.rescueAttempts = 0;
+      return { moving: false, arrived: true, rescued: false, stopped: false };
+    }
+  }
+
+  while (walker.route?.length) {
+    const nextPt = walker.route[0];
+    const distToNext = Math.hypot(nextPt[0] - walker.pos.x, (nextPt[1] - walker.pos.y) * floorScale);
+    const canPop = walker.route.length === 1
+      ? distToNext < arrivalRadius
+      : (distToNext < 3 || (distToNext < arrivalRadius && clearSegment(map, [walker.pos.x, walker.pos.y], walker.route[1])));
+    if (!canPop) break;
+    walker.route.shift();
+    if (!walker.route.length) {
+      walker.routeGoal = null;
+      walker.vel.x = 0;
+      walker.vel.y = 0;
+      walker.walkDistance = 0;
+      walker.stall = 0;
+      walker.stallAnchor = null;
+      walker.rescueAttempts = 0;
+      return { moving: false, arrived: true, rescued: false, stopped: false };
+    }
+  }
+
+  const steeringPt = walker.route?.[0] ?? null;
+  if (!steeringPt) {
+    walker.vel.x = 0;
+    walker.vel.y = 0;
+    walker.walkDistance = 0;
+    if (!targetPt) {
+      return { moving: false, arrived: false, rescued: false, stopped: false };
+    }
+    walker.stall = (walker.stall ?? 0) + dt;
+    if (walker.stall >= stallTimeout) {
+      const res = rescueStuckWalker(walker, map, targetPt, {
+        floorScale,
+        maxAttempts: maxRescueAttempts,
+        preferRoads
+      });
+      return { moving: false, arrived: false, rescued: res.rescued, stopped: res.stopped };
+    }
+    return { moving: false, arrived: false, rescued: false, stopped: false };
+  }
+
+  const oldX = walker.pos.x;
+  const oldY = walker.pos.y;
+  const dx = steeringPt[0] - oldX;
+  const dy = (steeringPt[1] - oldY) * floorScale;
+  const distMoved = moveOnFoot(map, walker.pos, walker.vel, [dx, dy], dt, speed, floorScale);
+  const moving = distMoved > 0.001;
+  walker.walkDistance = moving ? (walker.walkDistance ?? 0) + distMoved : 0;
+  if (moving) {
+    walker.facing = faceAlong(walker.pos.x - oldX, (walker.pos.y - oldY) * floorScale, walker.facing ?? 'down');
+  }
+
+  if (!walker.stallAnchor) {
+    walker.stallAnchor = { x: oldX, y: oldY };
+  }
+  const netProgress = Math.hypot(
+    walker.pos.x - walker.stallAnchor.x,
+    (walker.pos.y - walker.stallAnchor.y) * floorScale
+  );
+  if (netProgress >= progressThreshold) {
+    walker.stallAnchor = { x: walker.pos.x, y: walker.pos.y };
+    walker.stall = 0;
+    walker.rescueAttempts = 0;
+    return { moving, arrived: false, rescued: false, stopped: false };
+  }
+
+  walker.stall = (walker.stall ?? 0) + dt;
+  if (walker.stall >= stallTimeout) {
+    const res = rescueStuckWalker(walker, map, targetPt ?? walker.routeGoal?.point, {
+      floorScale,
+      maxAttempts: maxRescueAttempts,
+      preferRoads
+    });
+    return { moving, arrived: false, rescued: res.rescued, stopped: res.stopped };
+  }
+  return { moving, arrived: false, rescued: false, stopped: false };
 }
 
 function toPoint(pt) {

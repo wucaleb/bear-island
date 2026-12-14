@@ -1,5 +1,5 @@
 import { walkable, findPath } from './collision.mjs?v=82';
-import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, planCompanionStroll, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
+import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, stepWalkerRoute, planCompanionStroll, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
@@ -732,6 +732,10 @@ async function start() {
             this.cancelResidentEncounter(resident);
             this.cancelCompanionStroll(resident, false);
             if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
+            resident.stuckWaitingSlot = false;
+            resident.rescueAttempts = 0;
+            resident.stall = 0;
+            resident.stallAnchor = null;
             const nextPatrol = pose?.patrol ?? (act.room === 'island' && act.points?.length ? act.points : resident.data.activity);
             if (act.room === 'island') {
               if (resident.targetRoom !== 'island' && !resident.sprite.visible) {
@@ -1771,6 +1775,10 @@ async function start() {
       walker.indoorVisit = visit;
       walker.leaving = false;
       walker.patrolTargetIndex = null;
+      walker.stuckWaitingSlot = false;
+      walker.rescueAttempts = 0;
+      walker.stall = 0;
+      walker.stallAnchor = null;
       const curPt = [walker.pos.x, walker.pos.y];
       if (visit.idleType === 'sleep') {
         const bedItem = this.resolveResidentBed(visit);
@@ -6088,7 +6096,8 @@ async function start() {
             const planned = planWalkerRoute(w, this.current, target, {
               floorScale: this.floorScale,
               arrivalRadius: ap.triggerDistance * 0.7,
-              force: true
+              force: true,
+              preferRoads: false
             });
             if (!planned.arrived && !w.route?.length && dist > ap.triggerDistance) {
               this.cancelResidentApproach(true);
@@ -6115,7 +6124,8 @@ async function start() {
             planWalkerRoute(w, this.current, target, {
               floorScale: this.floorScale,
               arrivalRadius: ap.triggerDistance * 0.7,
-              force: true
+              force: true,
+              preferRoads: false
             });
           }
         }
@@ -6423,71 +6433,57 @@ async function start() {
           return;
         }
 
-        if (walker.route?.length) {
-          const nextPt = walker.route[0];
-          if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
-            walker.route.shift();
-            if (!walker.route.length) {
-              walker.routeGoal = null;
-              if (walker.enteringRoom || walker.leaving) {
-                walker.enteringRoom = null;
-                walker.leaving = false;
-                sprite.setVisible(false);
-                shadow?.setVisible(false);
-                return;
-              }
+        let moving = false;
+        if (walker.enteringRoom || walker.leaving) {
+          const destPt = walker.routeGoal?.point ?? null;
+          const step = stepWalkerRoute(walker, this.current, destPt, dt, speed, { floorScale: this.floorScale });
+          moving = step.moving;
+          if (step.arrived || step.stopped) {
+            clearWalkerRoute(walker);
+            vel.x = 0;
+            vel.y = 0;
+            walker.enteringRoom = null;
+            walker.leaving = false;
+            sprite.setVisible(false);
+            shadow?.setVisible(false);
+            return;
+          }
+        } else if (walker.stuckWaitingSlot) {
+          vel.x = 0;
+          vel.y = 0;
+          walker.walkDistance = 0;
+        } else {
+          if (!walker.route?.length && !walker.routeGoal && walker.patrol?.length > 1 && time >= (walker.pauseUntil ?? 0)) {
+            const nextIdx = (walker.patrolIndex + 1) % walker.patrol.length;
+            const dest = walker.patrol[nextIdx];
+            if (Math.hypot(dest[0] - pos.x, (dest[1] - pos.y) * this.floorScale) < 6) {
+              walker.patrolIndex = nextIdx;
+              walker.pauseUntil = time + pauseSeconds * 1000;
+            } else {
+              walker.patrolTargetIndex = nextIdx;
+              planWalkerRoute(walker, this.current, dest, { floorScale: this.floorScale });
+            }
+          }
+          if (walker.route?.length || walker.routeGoal) {
+            const destPt = walker.routeGoal?.point
+              ?? (walker.patrolTargetIndex != null ? walker.patrol?.[walker.patrolTargetIndex] : null);
+            const step = stepWalkerRoute(walker, this.current, destPt, dt, speed, { floorScale: this.floorScale });
+            moving = step.moving;
+            if (step.arrived) {
               if (walker.patrolTargetIndex != null) {
                 walker.patrolIndex = walker.patrolTargetIndex;
                 walker.patrolTargetIndex = null;
               }
               walker.pauseUntil = time + pauseSeconds * 1000;
-            }
-          }
-        } else if (walker.patrol?.length > 1 && time >= (walker.pauseUntil ?? 0)) {
-          const nextIdx = (walker.patrolIndex + 1) % walker.patrol.length;
-          const dest = walker.patrol[nextIdx];
-          if (Math.hypot(dest[0] - pos.x, (dest[1] - pos.y) * this.floorScale) < 6) {
-            walker.patrolIndex = nextIdx;
-            walker.pauseUntil = time + pauseSeconds * 1000;
-          } else {
-            walker.patrolTargetIndex = nextIdx;
-            planWalkerRoute(walker, this.current, dest, { floorScale: this.floorScale });
-          }
-        }
-        const target = walker.route?.[0]
-          ?? (walker.patrol?.length > 1 && time >= (walker.pauseUntil ?? 0)
-            ? walker.patrol[(walker.patrolIndex + 1) % walker.patrol.length]
-            : null);
-        let moving = false;
-        if (target) {
-          moving = moveWalkerAlong(walker, target);
-          if (!moving) {
-            walker.stall = (walker.stall ?? 0) + dt;
-            if (walker.stall > 0.6) {
-              walker.stall = 0;
-              clearWalkerRoute(walker);
-              vel.x = 0;
-              vel.y = 0;
-              if (walker.enteringRoom || walker.leaving) {
-                walker.enteringRoom = null;
-                walker.leaving = false;
-                sprite.setVisible(false);
-                shadow?.setVisible(false);
-                return;
-              }
-              if (walker.patrol?.length) {
-                walker.patrolIndex = (walker.patrolIndex + 1) % walker.patrol.length;
-              }
-              walker.pauseUntil = time + pauseSeconds * 1000;
+            } else if (step.stopped) {
+              walker.patrolTargetIndex = null;
             }
           } else {
-            walker.stall = 0;
+            vel.x = 0;
+            vel.y = 0;
+            walker.walkDistance = 0;
+            if (!walker.patrol && indoorVisit?.facing) walker.facing = indoorVisit.facing;
           }
-        } else {
-          vel.x = 0;
-          vel.y = 0;
-          walker.walkDistance = 0;
-          if (!walker.patrol && indoorVisit?.facing) walker.facing = indoorVisit.facing;
         }
         const footY = pos.y * this.floorScale;
         const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
