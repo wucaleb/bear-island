@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -230,6 +230,7 @@ export const freshSave = () => ({
   nicknames: { byBear: {}, declined: {}, interactions: {} },
   keepsakes: [],
   lettersRead: [], eventLetters: [], rainStreak: { count: 0, lastRainDay: 0 }, trackWinToday: false,
+  postcards: { day: 1, sentToday: [], pending: [], totalSent: 0 },
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
   weeklyJournal: [],
@@ -339,6 +340,7 @@ export function readSave(storage = globalThis.localStorage) {
       if (mail.read && !state.lettersRead.includes(mail.id)) state.lettersRead.push(mail.id);
     }
     state.rainStreak = sanitizeRainStreak(raw.rainStreak);
+    state.postcards = sanitizePostcards(raw.postcards, state.day);
     if (Number.isInteger(raw.wishDay) && raw.wishDay >= 0) state.wishDay = raw.wishDay;
     if (typeof raw.wishText === 'string') state.wishText = raw.wishText;
     if (typeof raw.wishLuck === 'string') state.wishLuck = raw.wishLuck;

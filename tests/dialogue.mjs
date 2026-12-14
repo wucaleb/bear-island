@@ -128,6 +128,18 @@ import {
   SEASON_LENGTH_DAYS,
   SEASON_ORDER,
   SEASON_META,
+  POSTCARD_DAILY_LIMIT,
+  POSTCARD_REPLY_DELAY_MINUTES,
+  POSTCARD_SCENES,
+  POSTCARD_SCENE_IDS,
+  POSTCARD_CONTENT,
+  getPostcardSceneMeta,
+  buildPostcardDraft,
+  getPostcardRecipientOptions,
+  sendLocationPostcard,
+  advancePostcardReplies,
+  deliverDuePostcardReplies,
+  resetPostcardDay,
   SEASON_DIALOGUES,
   seasonForDay,
   pickSeasonLine,
@@ -2856,4 +2868,117 @@ assert.equal(fishingPoolWithCafe.has(ecoFishLine), false, 'Inactive eco policy f
 assert.equal(activePolicyEffectSummaries(null, null).length, 2, 'Fallback policy summaries stay safe when state and campaign are null');
 assert.deepEqual(scenePolicyEffectHints('', policyStateCafe, campaignData), []);
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, and weekly journal tests passed!');
+// 26. Location postcards (Issue #98): scene & recipient personality copy, daily limit, delayed mailbox reply, and priority preservation
+for (const reqScene of ['beach', 'lighthouse', 'harbor', 'cafe', 'park']) {
+  assert.ok(POSTCARD_SCENE_IDS.includes(reqScene), `Required postcard scene ${reqScene} must exist`);
+}
+assert.equal(POSTCARD_SCENES.length, POSTCARD_SCENE_IDS.length);
+
+const seenBodies = new Set();
+const seenReplies = new Set();
+for (const sceneId of POSTCARD_SCENE_IDS) {
+  const meta = getPostcardSceneMeta(sceneId);
+  assert.equal(meta.id, sceneId);
+  for (const bear of residents) {
+    const entry = POSTCARD_CONTENT[sceneId]?.[bear.id];
+    assert.ok(entry, `Missing postcard content for ${sceneId} / ${bear.id}`);
+    assert.ok(typeof entry.cardTitle === 'string' && entry.cardTitle.trim().length > 0);
+    assert.ok(typeof entry.cardBody === 'string' && entry.cardBody.trim().length > 0);
+    assert.ok(Array.isArray(entry.replyPages) && entry.replyPages.length >= 2);
+    for (const text of [entry.cardBody, ...entry.replyPages]) {
+      assert.doesNotMatch(text, /郵票|金幣|扣分|排名|輸贏/);
+    }
+    seenBodies.add(entry.cardBody);
+    seenReplies.add(entry.replyPages.join('|'));
+  }
+}
+assert.equal(seenBodies.size, POSTCARD_SCENE_IDS.length * 5, 'Every (scene, bear) postcard draft must be distinct');
+assert.equal(seenReplies.size, POSTCARD_SCENE_IDS.length * 5, 'Every (scene, bear) postcard reply must be distinct');
+
+// Personality markers in postcard replies across all 5 bears
+assert.match(buildPostcardDraft('beach', 'bear-01').replyPages.join(' '), /好我會在思考看看/);
+assert.match(buildPostcardDraft('beach', 'bear-02').replyPages.join(' '), /慢慢來就好/);
+assert.match(buildPostcardDraft('beach', 'bear-03').replyPages.join(' '), /楓葉|醫學院|水彩/);
+assert.match(buildPostcardDraft('beach', 'bear-04').replyPages.join(' '), /……/);
+assert.match(buildPostcardDraft('beach', 'bear-05').replyPages.join(' '), /超級|我也可以/);
+
+const pcState = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 3,
+  lettersRead: ['mail-welcome', 'mail-day2-pangpang', 'mail-meimei-garden', 'mail-haribo-night', 'mail-lighthouse-run']
+};
+const beachOpts = getPostcardRecipientOptions(pcState, 'beach', residents);
+assert.equal(beachOpts.recipients.length, 4, 'Recipient list excludes player bear');
+assert.equal(beachOpts.recipients.some(r => r.bearId === 'bear-01'), false);
+assert.equal(beachOpts.remainingToday, POSTCARD_DAILY_LIMIT);
+
+// Self-recipient & invalid inputs rejected cleanly
+assert.equal(sendLocationPostcard(pcState, 'beach', 'bear-01').reason, 'self-recipient');
+assert.equal(sendLocationPostcard(pcState, 'unknown-room', 'bear-02').reason, 'invalid-scene');
+assert.equal(sendLocationPostcard(pcState, 'beach', 'unknown-bear').reason, 'invalid-recipient');
+
+// Send 1st postcard from beach to bear-02
+const send1 = sendLocationPostcard(pcState, 'beach', 'bear-02', { day: 3 });
+assert.equal(send1.sent, true);
+assert.equal(send1.remainingToday, 1);
+assert.equal(nextMailboxLetter(pcState), null, 'Reply must not appear instantaneously before delay/next day');
+
+// Duplicate recipient same day blocked
+const dupSend = sendLocationPostcard(pcState, 'cafe', 'bear-02', { day: 3 });
+assert.equal(dupSend.sent, false);
+assert.equal(dupSend.reason, 'duplicate-recipient-today');
+
+// Send 2nd postcard from lighthouse to bear-03
+const send2 = sendLocationPostcard(pcState, 'lighthouse', 'bear-03', { day: 3 });
+assert.equal(send2.sent, true);
+assert.equal(send2.remainingToday, 0);
+
+// Daily cap (2/day) blocks 3rd postcard
+const capSend = sendLocationPostcard(pcState, 'park', 'bear-04', { day: 3 });
+assert.equal(capSend.sent, false);
+assert.equal(capSend.reason, 'daily-limit');
+
+// Partial wait (< 120 game minutes) keeps pending; full wait delivers both replies to mailbox
+advancePostcardReplies(pcState, 60);
+assert.equal(deliverDuePostcardReplies(pcState, { day: 3 }).delivered.length, 0);
+advancePostcardReplies(pcState, POSTCARD_REPLY_DELAY_MINUTES);
+const deliveredSameDay = deliverDuePostcardReplies(pcState, { day: 3 });
+assert.equal(deliveredSameDay.delivered.length, 2);
+assert.equal(deliveredSameDay.remainingPending, 0);
+
+const firstMail = nextMailboxLetter(pcState);
+assert.equal(firstMail?.scenario, 'postcard-reply');
+assert.equal(firstMail?.senderId, 'bear-02');
+assert.equal(firstMail?.sceneId, 'beach');
+markEventLetterRead(pcState, firstMail.id);
+const secondMail = nextMailboxLetter(pcState);
+assert.equal(secondMail?.scenario, 'postcard-reply');
+assert.equal(secondMail?.senderId, 'bear-03');
+assert.equal(secondMail?.sceneId, 'lighthouse');
+markEventLetterRead(pcState, secondMail.id);
+assert.equal(nextMailboxLetter(pcState), null);
+assert.equal(getNotebookLetters(pcState).letters.filter(l => l.scenario === 'postcard-reply').length, 2);
+
+// Next day reset clears daily cap & delivers any pending reply immediately on dawn
+pcState.day = 4;
+pcState.postcards = resetPostcardDay(pcState.postcards, 4);
+const send3 = sendLocationPostcard(pcState, 'cafe', 'bear-04', { day: 4 });
+assert.equal(send3.sent, true);
+pcState.day = 5;
+pcState.postcards = resetPostcardDay(pcState.postcards, 5);
+const dawnDelivered = deliverDuePostcardReplies(pcState, { day: 5 });
+assert.equal(dawnDelivered.delivered.length, 1);
+assert.equal(dawnDelivered.delivered[0].senderId, 'bear-04');
+assert.equal(dawnDelivered.delivered[0].sceneId, 'cafe');
+
+// Mayor/election [0] priority unaffected when postcard state & replies exist
+const pcMayorState = {
+  ...pcState,
+  minutes: 720,
+  election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', mayorPolicies: ['park'], winnerVotes: 5, winnerRate: 83, avgSupport: 72, standings: [] }
+};
+const pcMayorLines = residentDialogue(residents.find(r => r.id === 'bear-03'), pcMayorState, { room: 'cafe' });
+assert.match(pcMayorLines[0], /第 2 屆小熊島長 紅毛熊美美/, 'Mayor [0] priority must stay intact with postcard replies');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, and location postcard tests passed!');

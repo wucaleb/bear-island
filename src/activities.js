@@ -5390,6 +5390,27 @@ export function eventLetterIdFor(scenario, day = 1) {
   return 'evt:' + safeScenario + ':day-' + safeDay;
 }
 
+export const POSTCARD_DAILY_LIMIT = 2;
+export const POSTCARD_REPLY_DELAY_MINUTES = 120;
+export const MAX_PENDING_POSTCARDS = 6;
+
+export const POSTCARD_SCENES = Object.freeze([
+  Object.freeze({ id: 'beach', name: '貝殼沙灘', area: '東南海岸', stamp: '🐚 海風貝殼郵戳', shortTitle: '沙灘明信片' }),
+  Object.freeze({ id: 'lighthouse', name: '海角燈室', area: '東北海角', stamp: '🏮 燈塔光束郵戳', shortTitle: '燈塔明信片' }),
+  Object.freeze({ id: 'harbor', name: '港口候船室', area: '南岸', stamp: '⚓ 南岸碼頭郵戳', shortTitle: '港口明信片' }),
+  Object.freeze({ id: 'cafe', name: '海濱咖啡廳', area: '海濱商店街', stamp: '☕ 焦糖拿鐵郵戳', shortTitle: '咖啡廳明信片' }),
+  Object.freeze({ id: 'park', name: '環島操場', area: '西南岸', stamp: '🐾 紅土跑道郵戳', shortTitle: '公園明信片' }),
+  Object.freeze({ id: 'bakery', name: '晨光麵包店', area: '海濱商店街', stamp: '🥐 磚窯暖香郵戳', shortTitle: '麵包店明信片' }),
+  Object.freeze({ id: 'grocer', name: '潮風雜貨店', area: '海濱商店街', stamp: '🍋 玻璃罐糖郵戳', shortTitle: '雜貨店明信片' }),
+  Object.freeze({ id: 'hall-2f', name: '市政廳 2F 辦公區', area: '中央廣場', stamp: '🏛️ 島務印記郵戳', shortTitle: '市政廳明信片' }),
+  Object.freeze({ id: 'island', name: '中央廣場', area: '島心', stamp: '⛲ 噴泉廣場郵戳', shortTitle: '島嶼明信片' })
+]);
+
+const POSTCARD_SCENES_BY_ID = Object.freeze(Object.fromEntries(POSTCARD_SCENES.map(s => [s.id, s])));
+export const POSTCARD_SCENE_IDS = Object.freeze(POSTCARD_SCENES.map(s => s.id));
+
+const POSTCARD_EVENT_META = Object.freeze({ icon: '📮', title: '地點明信片回信' });
+
 /** Sanitize persisted event-triggered letters and keep read status synced with lettersRead. */
 export function sanitizeEventLetters(rawList, lettersRead = []) {
   if (!Array.isArray(rawList)) return [];
@@ -5398,25 +5419,27 @@ export function sanitizeEventLetters(rawList, lettersRead = []) {
   const clean = [];
   for (const item of rawList) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-    if (!EVENT_LETTER_SCENARIOS.includes(item.scenario)) continue;
+    const isPostcardReply = item.scenario === 'postcard-reply';
+    if (!EVENT_LETTER_SCENARIOS.includes(item.scenario) && !isPostcardReply) continue;
     const day = Number.isInteger(item.day) && item.day >= 1 ? item.day : null;
     if (!day) continue;
     const senderId = typeof item.senderId === 'string' && VALID_BEAR_IDS.has(item.senderId) ? item.senderId : null;
     if (!senderId) continue;
-    const dedupeKey = item.scenario + ':' + day;
+    const id = typeof item.id === 'string' && item.id.trim()
+      ? item.id.trim().slice(0, 64)
+      : (isPostcardReply ? '' : eventLetterIdFor(item.scenario, day));
+    if (!id) continue;
+    const dedupeKey = isPostcardReply ? ('postcard-reply:' + id) : (item.scenario + ':' + day);
     if (seenKey.has(dedupeKey)) continue;
     const pages = Array.isArray(item.pages)
       ? item.pages.filter(p => typeof p === 'string' && p.trim()).map(p => p.trim().slice(0, 320)).slice(0, 4)
       : [];
     if (!pages.length) continue;
     seenKey.add(dedupeKey);
-    const meta = EVENT_LETTER_META[item.scenario];
+    const meta = isPostcardReply ? POSTCARD_EVENT_META : EVENT_LETTER_META[item.scenario];
     const senderName = typeof item.senderName === 'string' && item.senderName.trim()
       ? item.senderName.trim().slice(0, 32)
       : (LETTER_BEAR_NAMES[senderId] ?? '小熊朋友');
-    const id = typeof item.id === 'string' && item.id.trim()
-      ? item.id.trim().slice(0, 64)
-      : eventLetterIdFor(item.scenario, day);
     const title = typeof item.title === 'string' && item.title.trim()
       ? item.title.trim().slice(0, 48)
       : meta.title;
@@ -5424,7 +5447,7 @@ export function sanitizeEventLetters(rawList, lettersRead = []) {
       ? item.sender.trim().slice(0, 64)
       : (senderName + ' · ' + title);
     const read = Boolean(item.read) || readSet.has(id);
-    clean.push({
+    const entry = {
       id,
       scenario: item.scenario,
       day,
@@ -5435,7 +5458,11 @@ export function sanitizeEventLetters(rawList, lettersRead = []) {
       icon: typeof item.icon === 'string' && item.icon ? item.icon.slice(0, 8) : meta.icon,
       pages,
       read
-    });
+    };
+    if (isPostcardReply && typeof item.sceneId === 'string' && Object.hasOwn(POSTCARD_SCENES_BY_ID, item.sceneId)) {
+      entry.sceneId = item.sceneId;
+    }
+    clean.push(entry);
   }
   return clean.slice(-MAX_EVENT_LETTERS);
 }
@@ -6199,4 +6226,667 @@ export function buildWeeklyJournalSummary(state = {}, options = {}) {
       : '還沒有寫下週記的回憶……在島上散步、釣魚、許願完成心願或等第 7 天滿一週，這裡就會慢慢收錄溫柔的每週小結喔！',
     entries
   };
+}
+
+/** Location- & personality-specific postcard drafts and reply letters across 9 scenes × 5 bears. */
+export const POSTCARD_CONTENT = Object.freeze({
+  beach: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自貝殼沙灘的悄悄觀察',
+      cardBody: '在貝殼沙灘退潮後的濕沙邊，發現了泛著淡粉光澤的小海螺。海風吹得涼涼的，想把這份低調的小發現留一張明信片寄給小濤！',
+      replyPages: Object.freeze([
+        '啊，收到你從貝殼沙灘寄來的明信片了……其實我路過南岸的時候也有留意到退潮後多出好多漂亮螺殼，只是沒好意思大聲說出來。',
+        '謝謝你還記著和我分享！下一次退潮前，好我會在思考看看要不要帶著小網袋一起去沙灘巡一圈。'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自貝殼沙灘的慢步風景',
+      cardBody: '坐在沙灘望海長椅上吹海風，看浪花一波波捲上來又退回去。步調放慢下來真舒服，寄一張沙灘明信片給胖胖一起發呆。',
+      replyPages: Object.freeze([
+        '看到你的沙灘明信片，彷彿連海浪慢慢拍岸的聲音都一起寄進信箱裡了呢。',
+        '在長椅上看著海與遠山發呆最療癒了，不用趕行程，下次我們就這樣並肩坐在陽傘下慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自貝殼沙灘的粉彩微光',
+      cardBody: '沙灘上被海水洗得透亮的粉白貝殼，像水彩盤裡剛點開的蜜桃色！把這片溫柔的海色畫在明信片上，寄給愛花又愛夕陽的美美。',
+      replyPages: Object.freeze([
+        '呀……你從貝殼沙灘寄來的明信片色調像傍晚蜜桃色的霞光一樣溫柔呢！夾著海風氣息讀信，心情瞬間亮起來了。',
+        '今年的楓葉緩緩的飄落……等下次夕陽灑滿海面時，我也要帶筆記本去沙灘把那道光收進未來的醫學院手冊裡 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自貝殼沙灘的一段潮聲',
+      cardBody: '在海邊陽傘下靜靜聽了一會兒海潮。沒有特別喧鬧的聲音，只有風與細沙，想把這份安靜寄給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……嗯，我聽見了。明信片上的潮聲很輕，讀起來很安心。',
+        '謝謝你記著這片安靜的海。有空去咖啡廳或沙灘的時候……我也在。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自貝殼沙灘的尋寶邀請',
+      cardBody: '沙灘邊出現了好多閃閃發亮的小海星和扇貝！海浪高高捲起來的樣子超級有氣勢，寄張沙灘明信片約 zion 下次一起來探險！',
+      replyPages: Object.freeze([
+        '哇啊啊！！收到貝殼沙灘的明信片了！！海浪和沙灘上的閃亮貝殼聽起來超級好玩！',
+        '雖然我個子只有大家三分之二高，但蹲低低找貝殼可是超級厲害的喔！下次換我帶頭衝沙灘——我也可以！'
+      ])
+    })
+  }),
+  lighthouse: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自海角燈室的高處視野',
+      cardBody: '爬上海角燈室望向整座海灣，海圖桌上畫滿了航道與暗礁記號。站在菲涅爾透鏡旁不禁好奇海那頭有什麼故事，寄張明信片給小濤！',
+      replyPages: Object.freeze([
+        '收到海角燈室寄來的明信片時我嚇了一跳呢……站在燈塔上俯瞰整個海灣和商店街的感覺一定很特別吧。',
+        '其實我每次經過海圖桌都會偷偷盯著那些航線看很久，好我會在思考看看下一次晴天要不要也上去看看海象！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自海角燈室的安穩遠眺',
+      cardBody: '從東北海角燈室看著遠方山影與海線連在一起，風聲輕輕的、心裡也靜靜的。把這張海角明信片寄給喜歡遠山的胖胖。',
+      replyPages: Object.freeze([
+        '從海角燈室寄來的明信片，感覺連風都特別清澈安穩呢。',
+        '燈塔不急不趕地守著夜裡的船隻，我們在島上也是照著自己的步調走就好。慢慢來就好，下次一起去東北海角吹風吧。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自海角燈室的玻璃光束',
+      cardBody: '燈塔透鏡一圈圈折射出像水晶一樣的暖光，海面在遠處閃著金銀細光。把這幅水彩般的燈塔風景寄給紅毛熊美美！',
+      replyPages: Object.freeze([
+        '收到海角燈室的明信片好驚喜！燈塔透鏡折射出的光暈，光想像就覺得像高雅的古典插畫一樣迷人呢。',
+        '站在那麼高的地方守護著船隻，就像認真朝著夢想前進、想成為能照亮別人的好醫生一樣令人嚮往呀 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自海角燈室的靜謐燈火',
+      cardBody: '在安靜的海角燈室裡看著遠方海平線，海圖與老木桌都散發沉穩氣息。把這份靜謐的光寄給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……燈塔的光很遠，卻讓人覺得安穩。',
+        '謝謝你的明信片。夜晚聽不到喧鬧，只看得到一盞燈……這樣的日子很好。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自海角燈室的大冒險座標',
+      cardBody: '登上東北海角燈塔啦！從高高的燈室往下看，整座小熊島的屋頂都變迷你了！寄這張超酷的燈塔明信片給 zion！',
+      replyPages: Object.freeze([
+        '哇！！海角燈室寄來的明信片也太帥氣了吧！！平時我總是仰頭看大家，登上燈塔反而能俯瞰整座島耶！',
+        '下次我也要大步爬上去看那個超級大的菲涅爾透鏡，還要聽霧笛嗚——地響起來！我也可以登上最高處！'
+      ])
+    })
+  }),
+  harbor: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自港口候船室的潮汐手記',
+      cardBody: '港口服務檯旁寫著滿潮與退潮的時間，窗外繫船繩輕輕敲著木頭碼頭。把這份微鹹的旅行氣息寄給愛觀察細節的小濤！',
+      replyPages: Object.freeze([
+        '居然收到港口候船室的明信片……其實我經過南岸時也很常多看兩眼那本潮汐記事，總覺得每次水位都不太一樣。',
+        '聽說天氣不同時碼頭木樁邊還會游來罕見海魚，好我會在思考看看明天要不要順路去港口那邊轉一圈！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自港口候船室的木椅時光',
+      cardBody: '坐在候船室曬暖的木長椅上聽船繩輕晃，沒有非趕哪班船不可的壓力，寄張港口明信片給最懂得慢慢走的胖胖。',
+      replyPages: Object.freeze([
+        '謝謝你的港口明信片！坐在候船長椅上等風、看海，本來就是繞遠路散步最舒服的一站呀。',
+        '不急著搭哪一班船，也不急著去哪裡，繞遠路是最快的捷徑！今天也要穩穩地歇歇腳喔。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自港口候船室的水紋倒影',
+      cardBody: '陽光從候船室窗口斜斜照進來，外頭碼頭的水波閃著柔和的藍綠色光斑。把這幅南岸港景寄給紅毛熊美美！',
+      replyPages: Object.freeze([
+        '從港口候船室寄來的明信片帶著淡淡的海風浪漫呢，像水彩畫裡船隻準備靠岸的那一格畫面。',
+        '看著大家在港口進進出出，讓我也想起將來去遠方讀書學醫的憧憬……不過在這之前，還是最喜歡小熊島溫暖的海色 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自港口候船室的船笛餘韻',
+      cardBody: '靠在港口木窗旁聽潮水拍打棧道，遠方的渡輪聲緩慢而安定。寄一張安靜的南岸明信片給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……南岸的海聲跟沙灘不太一樣，多了一點木頭和船繩的聲音。',
+        '收到你的明信片很開心。偶爾坐在港口看著海面發呆……這樣就夠了。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自港口候船室的啟航心情',
+      cardBody: '在南岸港口看大船靠岸的樣子超級壯觀！木棧道底下還有好多小魚游過去，寄一張熱血的港口明信片給 zion！',
+      replyPages: Object.freeze([
+        '哇！！南岸港口的明信片！！我上次站在碼頭看船的時候，船身比我高出好多倍，超級震撼的！',
+        '等到下次風平浪靜的時候，我們也可以一起去碼頭邊看水花、數木樁下的小魚！冒險出發我也可以！'
+      ])
+    })
+  }),
+  cafe: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自海濱咖啡廳的窗邊香氣',
+      cardBody: '海濱咖啡廳裡飄著現煮熱可可與肉桂氣息，靠海窗座剛好能偷看外頭帆船慢慢滑過海灣。寄一張悠閒的咖啡廳明信片給小濤！',
+      replyPages: Object.freeze([
+        '哇，是海濱咖啡廳的明信片！雖然我平常喜歡低調坐在角落，但一想到吧檯的熱拿鐵香氣還是忍不住有點心動呢。',
+        '下次如果剛好遇到下雨天，好我會在思考看看去那扇看海窗旁點一杯熱飲暖暖手！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自海濱咖啡廳的午茶慢時光',
+      cardBody: '坐在咖啡廳窗邊配著溫熱洋甘菊茶看海面波光，整個下午都柔和起來。寄張咖啡廳明信片提醒胖胖別忘了喝口熱茶！',
+      replyPages: Object.freeze([
+        '收到海濱咖啡廳的明信片時，我好像也聞到洋甘菊與蜂蜜吐司的香味了呢。',
+        '忙碌或走路走累了，就應該像這樣躲進咖啡廳歇腳。慢慢來就好，等會兒說不定我也會去喝杯茶喔。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自海濱咖啡廳的午后茶色',
+      cardBody: '陽光穿過咖啡廳玻璃窗，在木桌面上投出蜜金色的光影，配上一杯暖呼呼的海鹽焦糖拿鐵再浪漫不過了！寄給美美分享這份美好。',
+      replyPages: Object.freeze([
+        '海濱咖啡廳的明信片實在太像雜誌裡的午茶插畫了！柔和的海藍窗景配上焦糖奶泡的顏色，心情都變得甜甜的。',
+        '連讀書筆記寫累的時候，有這樣安穩又浪漫的小店可以歇口氣，真是小熊島最幸福的風景呢 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自海濱咖啡廳的安靜窗座',
+      cardBody: '在你常提到的海窗座位坐了一會兒，咖啡微苦又回甘，窗外海聲剛剛好。寄一張有咖啡香的明信片給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……咖啡廳的靠海窗邊，是我很喜歡的位置。',
+        '書中的故事還是要靠自己的努力去實踐……累的時候喝一口咖啡再繼續，這樣就好。謝謝你的明信片。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自海濱咖啡廳的點心情報',
+      cardBody: '海濱咖啡廳的蜂蜜吐司烤得香香脆脆的，奶泡堆得像雲朵一樣高！寄這張美味明信片給超級愛點心的 zion！',
+      replyPages: Object.freeze([
+        '哇啊啊！！海濱咖啡廳的蜂蜜吐司跟雲朵奶泡聽起來超級誘人耶！！',
+        '雖然我坐在高腳椅上腳還搆不到地板，可是拿著大湯匙吃甜點的氣勢我可不會輸！下次一起去喝下午茶！'
+      ])
+    })
+  }),
+  park: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自環島操場的紅土腳印',
+      cardBody: '沿著環島操場的紅土雙線跑道慢慢走了兩圈，風從西南岸樹梢吹下來特別清爽。寄一張公園明信片給默默練跑的小濤！',
+      replyPages: Object.freeze([
+        '收到環島操場的明信片了……其實我有時候會偷偷看操場告示牌上的秒數，雖然表面很平靜，心裡還是有點想挑戰更快一點。',
+        '下次我們不比賽也沒關係，好我會在思考看看要不要約在紅土起跑線一起慢慢跑兩圈！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自環島操場的樹蔭長椅',
+      cardBody: '跑道旁的樹蔭下剛好有一道柔和涼風，看草地與花圃隨著日光輕輕搖曳。寄張公園明信片給最愛長椅發呆的胖胖！',
+      replyPages: Object.freeze([
+        '謝謝你的操場明信片呀！比起在紅土上衝刺，我更喜歡坐在樹蔭長椅上看大家開開心心奔跑的模樣呢。',
+        '繞著草地慢慢散步也是一樣的風景，慢慢來就好，下次去操場記得多喝水喔。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自環島操場的花圃微風',
+      cardBody: '操場邊的小花圃被日光曬得暖洋洋的，像調色盤一樣點綴著紅土跑道。把這張明朗的公園明信片寄給紅毛熊美美！',
+      replyPages: Object.freeze([
+        '操場旁的花圃真的好漂亮對吧！每到傍晚陽光把紅土跟花瓣染上蜜桃金色時，我都會忍不住停下腳步多看幾眼。',
+        '適當在陽光下散步流汗，對身體和心情都像溫柔的處方箋呢，謝謝你的公園明信片 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自環島操場的草地微光',
+      cardBody: '安靜穿過操場中央的小草地，樹葉沙沙作響，讓人忍不住把腳步也放輕了。寄一張公園明信片給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……嗯，操場傍晚的風很涼。',
+        '不一定要參加競速，安靜沿著草地走一圈也很舒服。收到你的明信片很溫暖。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自環島操場的競速約定',
+      cardBody: '在環島操場的紅土起跑線做完暖身啦！踩在能量球上飛奔的感覺一定超級暢快，寄這張運動明信片給精力滿滿的 zion！',
+      replyPages: Object.freeze([
+        '哇！！是環島操場的明信片！！紅土雙圈賽超級好玩的對吧！！',
+        '別看我步幅小小隻的，在跑道上邁開小碎步衝刺起來可是風一樣快喔！下次隨時找我切磋——我也可以！'
+      ])
+    })
+  }),
+  bakery: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自晨光麵包店的奶油香氣',
+      cardBody: '晨光麵包店剛開爐的紅磚窯暖烘烘的，藤籃裡的鹽麵包和肉桂捲都在發亮！把這份剛出爐的暖香寄給小濤。',
+      replyPages: Object.freeze([
+        '才打開信箱就感覺像聞到晨光麵包店的奶油香氣了……那座紅磚窯烤出來的點心真的很讓人安心呢。',
+        '雖然我平常不大聲誇獎，但心裡早就把栗子吐司列為島上最棒的秘密點心了，好我會在思考看看明天早上去買一顆！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自晨光麵包店的磚窯餘溫',
+      cardBody: '看著麵包師守著紅磚窯等蜂蜜可頌慢慢金黃上色，那份不慌不忙的耐心好療癒。寄張麵包店明信片給胖胖！',
+      replyPages: Object.freeze([
+        '烤麵包和散步一樣，都急不得呢，要等磚窯的餘溫剛剛好才會烤出鬆軟的好味道。',
+        '謝謝你寄來的麵包店明信片！慢慢來就好，等會兒也許我就散步過去拿一顆肉桂捲配茶囉。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自晨光麵包店的金黃糖霜',
+      cardBody: '晨光灑進麵包店木窗時，剛刷上蜂蜜糖霜的可頌像金箔水彩一樣閃亮！把這張香甜的明信片寄給紅毛熊美美。',
+      replyPages: Object.freeze([
+        '晨光麵包店的金色陽光配上剛出爐的果醬吐司，真的像童話書裡的一頁一樣溫暖浪漫呢。',
+        '讀書前吃一口溫熱的手作麵包，感覺整天的元氣都一起甦醒了，謝謝你的可愛明信片 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自晨光麵包店的暖爐微光',
+      cardBody: '磚窯旁散發著柔和麥香，剛出爐的麵包在藤籃裡靜靜冒著熱氣。把這份樸實溫暖寄給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……剛烤好的麵包，拿在手裡暖暖的。',
+        '書房壁爐和麵包店的磚窯有一樣的溫度。謝謝你記著這份暖意。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自晨光麵包店的烘焙大挑戰',
+      cardBody: '剛挑戰完晨光麵包店的磚窯火候，出爐那一刻超級香！寄一張香噴噴的麵包店明信片給愛吃的 zion！',
+      replyPages: Object.freeze([
+        '哇啊啊！！我也超級想試試看顧磚窯烤出特濃蜂蜜可頌耶！！',
+        '那個可頌咬下去一定卡滋卡滋超級脆！下次換我去把指針停在最剛好的地方——烤麵包大冒險我也可以！'
+      ])
+    })
+  }),
+  grocer: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自潮風雜貨店的玻璃罐驚喜',
+      cardBody: '潮風雜貨店的編織籃和玻璃罐裡藏著好多有趣小補給，每一排貨架都能看出老闆的巧思。寄張雜貨店明信片給愛尋寶的小濤！',
+      replyPages: Object.freeze([
+        '潮風雜貨店確實每次走進去都會發現新擺設呢……那些亮晶晶的玻璃罐水果糖，光看就覺得很治癒。',
+        '下次散步經過商店街時，好我會在思考看看要不要順便帶一瓶貝殼汽水回去研究！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自潮風雜貨店的日常溫情',
+      cardBody: '雜貨店裡擺滿了生活裡會用到的小繩子、香草包與海鹽罐，處處都是安心的生活感。寄張雜貨店明信片給胖胖。',
+      replyPages: Object.freeze([
+        '謝謝你的雜貨店明信片呀！那裡雖然不大，但走進去總讓人覺得「啊，這就是安穩過日子的地方呢」。',
+        '兜裡放幾顆蜂蜜檸檬糖慢慢含著散步，也是島上最樸實的快樂喔，慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自潮風雜貨店的玻璃糖果光',
+      cardBody: '陽光穿過潮風雜貨店的玻璃罐，折射出像彩色寶石一樣的光斑！把這份繽紛的小幸福寄給紅毛熊美美。',
+      replyPages: Object.freeze([
+        '玻璃罐裡的花草種子和粉彩糖果，在陽光下真的像透明水彩顏料一樣晶瑩剔透呢！',
+        '每次在雜貨店看到小巧的花草包裝，就會想帶回花葉木屋裡一起整理成可愛的標本筆記 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自潮風雜貨店的一縷微光',
+      cardBody: '安靜站在編織貨架前，聞到淡淡曬乾花草與海鹽的氣息。把這張溫柔的雜貨店明信片寄給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……曬乾的花草和玻璃罐，讓這座島變得很踏實。',
+        '謝謝你的明信片。生活裡安靜的小細節，往往最長久。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自潮風雜貨店的補給站報告',
+      cardBody: '潮風雜貨店裡有好多探險用得上的補給小物，抬頭看高高的編織架像秘密基地一樣！寄張明信片給 zion！',
+      replyPages: Object.freeze([
+        '哇！潮風雜貨店簡直就是冒險家的秘密補給倉庫吧！！',
+        '站在玻璃罐櫃檯前踮起腳尖挑糖果的時候超級期待的，下次我們也一起去挖寶看看今天有什麼特選！'
+      ])
+    })
+  }),
+  'hall-2f': Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自市政廳的檔案室筆跡',
+      cardBody: '在市政廳二樓島務辦公桌看見整齊收錄的歷屆紀錄與島嶼筆記，原來大家平時這麼用心照顧這座島。寄張市政廳明信片給小濤！',
+      replyPages: Object.freeze([
+        '收到市政廳 2F 寄來的明信片時還以為是公文呢，結果是這麼溫暖的問候……心裡鬆了一口氣。',
+        '二樓檔案櫃裡記著小熊島一路走來的足跡，好我會在思考看看下次也去翻翻看大家寫下的生活小事！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自市政廳的沉穩日常',
+      cardBody: '市政廳二樓陽光透進木窗，文件與藍圖井井有條地排在桌面上。寄張明信片問候總是沉穩照顧大家的胖胖。',
+      replyPages: Object.freeze([
+        '在市政廳 2F 處理島務時，最喜歡偶爾停下來喝口茶、看看窗外的廣場風光了。',
+        '謝謝你的明信片！照顧好島上每一件小事不必著急，一步一步慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自市政廳的歷史剪影',
+      cardBody: '看著市政廳裡記載的島嶼故事與建築藍圖，覺得每一任島長與居民都在替小熊島寫溫柔的長詩。寄給紅毛熊美美！',
+      replyPages: Object.freeze([
+        '謝謝你寄來的市政廳明信片！從高一點的樓層看這座島，會發現每條街道和花圃都連結得像精緻畫冊呢。',
+        '不管是當植物家、未來的醫生，還是替島上盡一份心力，認真生活的心意一定都會被好好記住吧 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自市政廳的靜靜紀錄',
+      cardBody: '安靜翻過二樓辦公桌上的島嶼檔案，每一筆紀錄都樸實又真誠。寄一張市政廳明信片給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……嗯，我看見了。那些不張揚卻一步步寫下的紀錄，讓人覺得這座島很可靠。',
+        '書中的故事還是要靠自己的努力去實踐。謝謝你寄來這份安穩的問候。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自市政廳的大計劃靈感',
+      cardBody: '爬上市政廳二樓看整面檔案櫃和黃銅電梯，這裡簡直像島嶼總部一樣氣派！寄張市政廳明信片給充滿幹勁的 zion！',
+      replyPages: Object.freeze([
+        '哇！！市政廳 2F 跟黃銅電梯超級酷的對吧！！我每次按電梯按鈕的時候都要輕輕跳一下才按得到！',
+        '看著那些藍圖跟歷任市長紀錄，讓我覺得「以後大家的大冒險我也可以幫忙！」超級期待！'
+      ])
+    })
+  }),
+  island: Object.freeze({
+    'bear-01': Object.freeze({
+      cardTitle: '寄自中央廣場的微風問候',
+      cardBody: '站在中央廣場噴泉與石板步道交會的地方，大家散步的身影和海風一起緩緩流過。投進郵筒一張廣場明信片給小濤！',
+      replyPages: Object.freeze([
+        '原來剛剛在廣場郵筒旁看見有人在寫卡片，就是你寄給我的嗎？稍微有點害羞，不過收到還是好開心。',
+        '中央廣場不管清晨還是傍晚都讓人很安心，好我會在思考看看明天也在噴泉附近多晃一會兒！'
+      ])
+    }),
+    'bear-02': Object.freeze({
+      cardTitle: '寄自中央廣場的噴泉午後',
+      cardBody: '噴泉水花在日光下閃閃發亮，長椅、商店街和海灣就在步行幾步之間。寄一張中央廣場明信片給胖胖一起悠哉度日。',
+      replyPages: Object.freeze([
+        '中央廣場就像小熊島的客廳一樣呢，不管從哪條步道繞一圈，最後都會安心地走回這裡。',
+        '收到你的明信片真開心！走累了就回廣場長椅坐著曬太陽，慢慢來就好。'
+      ])
+    }),
+    'bear-03': Object.freeze({
+      cardTitle: '寄自中央廣場的四季花影',
+      cardBody: '中央廣場的花叢隨著日夜變換光影，遠處市政廳的白牆與海面交映出柔和色調。把這幅小熊島全景寄給紅毛熊美美！',
+      replyPages: Object.freeze([
+        '中央廣場的陽光和花叢真的是我每天最期待看到的風景呢，收到這張明信片像把整座小島的暖意都捧在手心了。',
+        '今年的楓葉緩緩的飄落……不管季節怎麼更迭，能在這座島上一起散步真是太浪漫了 ✿'
+      ])
+    }),
+    'bear-04': Object.freeze({
+      cardTitle: '寄自中央廣場的並肩日常',
+      cardBody: '穿過微風拂過的中央廣場，聽見噴泉水聲和遠方海浪交替響起。投一張島嶼明信片給哈瑞寶。',
+      replyPages: Object.freeze([
+        '……嗯，這座島的步調很溫柔，讓人不用說話也覺得自在。',
+        '謝謝你的明信片。今天也在這裡，各自安靜而溫暖地生活著吧。'
+      ])
+    }),
+    'bear-05': Object.freeze({
+      cardTitle: '寄自中央廣場的環島出發點',
+      cardBody: '站在中央廣場郵筒旁仰望整座島嶼，四面八方的步道都在召喚新的探索！寄這張活力滿滿的島嶼明信片給 zion！',
+      replyPages: Object.freeze([
+        '哇！！從中央廣場寄來的明信片！這裡的噴泉水柱從我的視角仰望起來簡直像銀色噴泉城堡一樣超級壯觀！',
+        '不管今天想往東邊海灘、北邊燈塔還是西邊公園探險，只要喊一聲「出發」，我也可以立刻跟上！'
+      ])
+    })
+  })
+});
+
+function sanitizePostcardSentEntry(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const recipientId = typeof item.recipientId === 'string' && VALID_BEAR_IDS.has(item.recipientId) ? item.recipientId : null;
+  const sceneId = typeof item.sceneId === 'string' && Object.hasOwn(POSTCARD_SCENES_BY_ID, item.sceneId) ? item.sceneId : null;
+  if (!recipientId || !sceneId) return null;
+  return { recipientId, sceneId };
+}
+
+function sanitizePendingPostcard(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const recipientId = typeof item.recipientId === 'string' && VALID_BEAR_IDS.has(item.recipientId) ? item.recipientId : null;
+  const sceneId = typeof item.sceneId === 'string' && Object.hasOwn(POSTCARD_SCENES_BY_ID, item.sceneId) ? item.sceneId : null;
+  const sentDay = Number.isInteger(item.sentDay) && item.sentDay >= 1 ? item.sentDay : null;
+  if (!recipientId || !sceneId || !sentDay) return null;
+  const id = typeof item.id === 'string' && item.id.trim()
+    ? item.id.trim().slice(0, 64)
+    : ('evt:postcard-reply:day-' + sentDay + ':' + sceneId + ':' + recipientId);
+  const waitMinutes = Number.isFinite(item.waitMinutes) && item.waitMinutes >= 0
+    ? Math.min(1440, Math.round(item.waitMinutes))
+    : 0;
+  return { id, sentDay, sceneId, recipientId, waitMinutes };
+}
+
+/** Sanitize persisted location postcard state with safe defaults for legacy saves. */
+export function sanitizePostcards(raw, fallbackDay = 1) {
+  const safeDay = Number.isInteger(fallbackDay) && fallbackDay >= 1 ? fallbackDay : 1;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const recordDay = Number.isInteger(src.day) && src.day >= 1 ? src.day : safeDay;
+
+  const sentToday = [];
+  if (recordDay === safeDay && Array.isArray(src.sentToday)) {
+    const seenBear = new Set();
+    for (const entry of src.sentToday) {
+      const clean = sanitizePostcardSentEntry(entry);
+      if (!clean || seenBear.has(clean.recipientId)) continue;
+      seenBear.add(clean.recipientId);
+      sentToday.push(clean);
+      if (sentToday.length >= POSTCARD_DAILY_LIMIT) break;
+    }
+  }
+
+  const pending = [];
+  if (Array.isArray(src.pending)) {
+    const seenIds = new Set();
+    for (const item of src.pending) {
+      const clean = sanitizePendingPostcard(item);
+      if (!clean || seenIds.has(clean.id)) continue;
+      seenIds.add(clean.id);
+      pending.push(clean);
+      if (pending.length >= MAX_PENDING_POSTCARDS) break;
+    }
+  }
+
+  const totalSent = Number.isInteger(src.totalSent) && src.totalSent >= 0
+    ? Math.min(99999, src.totalSent)
+    : 0;
+
+  return { day: safeDay, sentToday, pending, totalSent };
+}
+
+/** Reset daily sent quota when advancing to a new island day while preserving pending replies. */
+export function resetPostcardDay(raw, nextDay = 1) {
+  const safeDay = Number.isInteger(nextDay) && nextDay >= 1 ? nextDay : 1;
+  const cur = sanitizePostcards(raw, safeDay);
+  return {
+    day: safeDay,
+    sentToday: [],
+    pending: cur.pending,
+    totalSent: cur.totalSent
+  };
+}
+
+/** Return metadata for a supported postcard location, falling back safely to central plaza. */
+export function getPostcardSceneMeta(sceneId = 'island') {
+  const key = typeof sceneId === 'string' && Object.hasOwn(POSTCARD_SCENES_BY_ID, sceneId) ? sceneId : 'island';
+  return POSTCARD_SCENES_BY_ID[key];
+}
+
+/** Build the location- & recipient-specific postcard preview text without custom input. */
+export function buildPostcardDraft(sceneId, recipientId, state = {}) {
+  const scene = getPostcardSceneMeta(sceneId);
+  const bearId = VALID_BEAR_IDS.has(recipientId) ? recipientId : 'bear-02';
+  const entry = POSTCARD_CONTENT[scene.id]?.[bearId] ?? POSTCARD_CONTENT.island['bear-02'];
+  const recipientName = LETTER_BEAR_NAMES[bearId] ?? '小熊朋友';
+  const senderId = typeof state?.player === 'string' && VALID_BEAR_IDS.has(state.player) ? state.player : null;
+  const senderName = senderId ? (LETTER_BEAR_NAMES[senderId] ?? '旅人小熊') : '小熊島旅人';
+  return {
+    sceneId: scene.id,
+    sceneName: scene.name,
+    area: scene.area,
+    stamp: scene.stamp,
+    recipientId: bearId,
+    recipientName,
+    senderName,
+    cardTitle: entry.cardTitle,
+    cardBody: entry.cardBody,
+    replyPages: entry.replyPages
+  };
+}
+
+/** List eligible recipient bears and daily quota status for the postcard sender modal. */
+export function getPostcardRecipientOptions(state = {}, sceneId = 'island', bearCatalog = null) {
+  const scene = getPostcardSceneMeta(sceneId);
+  const currentDay = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const postcards = sanitizePostcards(state?.postcards, currentDay);
+  const playerId = typeof state?.player === 'string' && VALID_BEAR_IDS.has(state.player) ? state.player : null;
+  const sentBearIds = new Set(postcards.sentToday.map(item => item.recipientId));
+  const remainingToday = Math.max(0, POSTCARD_DAILY_LIMIT - postcards.sentToday.length);
+
+  const catalogById = new Map(
+    (Array.isArray(bearCatalog) ? bearCatalog : [])
+      .filter(b => b && typeof b.id === 'string')
+      .map(b => [b.id, b])
+  );
+
+  const pool = [...VALID_BEAR_IDS].filter(id => id !== playerId);
+  const recipients = pool.map(bearId => {
+    const draft = buildPostcardDraft(scene.id, bearId, state);
+    const catalogEntry = catalogById.get(bearId) ?? null;
+    const alreadySentToday = sentBearIds.has(bearId);
+    const canSend = remainingToday > 0 && !alreadySentToday;
+    return {
+      bearId,
+      name: catalogEntry?.name ?? draft.recipientName,
+      portrait: catalogEntry?.portrait ?? ('assets/characters/' + bearId + '-portrait.webp'),
+      summary: catalogEntry?.personality?.summary ?? '',
+      alreadySentToday,
+      canSend,
+      cardTitle: draft.cardTitle,
+      cardBody: draft.cardBody
+    };
+  });
+
+  return {
+    scene,
+    day: currentDay,
+    dailyLimit: POSTCARD_DAILY_LIMIT,
+    sentCountToday: postcards.sentToday.length,
+    remainingToday,
+    sentToday: postcards.sentToday,
+    pendingCount: postcards.pending.length,
+    totalSent: postcards.totalSent,
+    recipients
+  };
+}
+
+/** Send a location postcard to a bear and schedule their reply through the existing mailbox system. */
+export function sendLocationPostcard(state, sceneId, recipientId, options = {}) {
+  if (!state || typeof state !== 'object') return { sent: false, reason: 'invalid-state' };
+  if (typeof sceneId !== 'string' || !Object.hasOwn(POSTCARD_SCENES_BY_ID, sceneId)) {
+    return { sent: false, reason: 'invalid-scene' };
+  }
+  if (typeof recipientId !== 'string' || !VALID_BEAR_IDS.has(recipientId)) {
+    return { sent: false, reason: 'invalid-recipient' };
+  }
+  if (state.player === recipientId) {
+    return { sent: false, reason: 'self-recipient' };
+  }
+
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const postcards = sanitizePostcards(state.postcards, day);
+
+  if (postcards.sentToday.length >= POSTCARD_DAILY_LIMIT) {
+    state.postcards = postcards;
+    return { sent: false, reason: 'daily-limit', postcards };
+  }
+  if (postcards.sentToday.some(entry => entry.recipientId === recipientId)) {
+    state.postcards = postcards;
+    return { sent: false, reason: 'duplicate-recipient-today', postcards };
+  }
+
+  const draft = buildPostcardDraft(sceneId, recipientId, state);
+  const replyId = 'evt:postcard-reply:day-' + day + ':' + sceneId + ':' + recipientId;
+  postcards.sentToday.push({ recipientId, sceneId });
+  postcards.totalSent = Math.min(99999, postcards.totalSent + 1);
+  if (!postcards.pending.some(p => p.id === replyId) && postcards.pending.length < MAX_PENDING_POSTCARDS) {
+    postcards.pending.push({
+      id: replyId,
+      sentDay: day,
+      sceneId,
+      recipientId,
+      waitMinutes: 0
+    });
+  }
+  state.postcards = postcards;
+
+  return {
+    sent: true,
+    reason: null,
+    draft,
+    replyId,
+    remainingToday: Math.max(0, POSTCARD_DAILY_LIMIT - postcards.sentToday.length),
+    postcards
+  };
+}
+
+/** Advance elapsed in-game wait minutes for pending postcard replies. */
+export function advancePostcardReplies(state, deltaMinutes = 0) {
+  if (!state || typeof state !== 'object') return [];
+  const step = Number.isFinite(deltaMinutes) && deltaMinutes > 0 ? Math.min(1440, deltaMinutes) : 0;
+  if (!step) return [];
+  const day = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  const postcards = sanitizePostcards(state.postcards, day);
+  for (const item of postcards.pending) {
+    item.waitMinutes = Math.min(1440, (item.waitMinutes ?? 0) + step);
+  }
+  state.postcards = postcards;
+  return postcards.pending;
+}
+
+/** Deliver due postcard replies into state.eventLetters using the existing mailbox system. */
+export function deliverDuePostcardReplies(state, options = {}) {
+  if (!state || typeof state !== 'object') return { delivered: [], remainingPending: 0 };
+  const currentDay = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+
+  state.lettersRead = Array.isArray(state.lettersRead)
+    ? [...new Set(state.lettersRead.filter(x => typeof x === 'string'))]
+    : [];
+  state.eventLetters = sanitizeEventLetters(state.eventLetters, state.lettersRead);
+  const postcards = sanitizePostcards(state.postcards, currentDay);
+  if (!postcards.pending.length) {
+    state.postcards = postcards;
+    return { delivered: [], remainingPending: 0 };
+  }
+
+  const readSet = new Set(state.lettersRead);
+  let unreadCount = state.eventLetters.filter(l => !l.read).length;
+  const delivered = [];
+  const stillPending = [];
+
+  for (const item of postcards.pending) {
+    const isDue = Boolean(options?.force)
+      || currentDay > item.sentDay
+      || (item.waitMinutes ?? 0) >= POSTCARD_REPLY_DELAY_MINUTES;
+
+    if (!isDue) {
+      stillPending.push(item);
+      continue;
+    }
+    if (state.eventLetters.some(l => l.id === item.id) || readSet.has(item.id)) {
+      continue;
+    }
+    if (unreadCount >= MAX_UNREAD_EVENT_LETTERS) {
+      stillPending.push(item);
+      continue;
+    }
+
+    const scene = getPostcardSceneMeta(item.sceneId);
+    const draft = buildPostcardDraft(scene.id, item.recipientId, state);
+    const title = scene.shortTitle + '回信';
+    const letter = {
+      id: item.id,
+      scenario: 'postcard-reply',
+      day: currentDay,
+      sceneId: scene.id,
+      senderId: item.recipientId,
+      senderName: draft.recipientName,
+      sender: draft.recipientName + ' · ' + title,
+      title,
+      icon: '📮',
+      pages: [...draft.replyPages],
+      read: false
+    };
+    state.eventLetters.push(letter);
+    unreadCount += 1;
+    delivered.push(letter);
+  }
+
+  if (state.eventLetters.length > MAX_EVENT_LETTERS) {
+    state.eventLetters = state.eventLetters.slice(-MAX_EVENT_LETTERS);
+  }
+  postcards.pending = stillPending;
+  state.postcards = postcards;
+
+  return { delivered, remainingPending: stillPending.length };
 }

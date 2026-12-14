@@ -1017,5 +1017,48 @@ body[data-overlay=true] #touch-stick{
 .mayor-hall-tenure{font-size:.77rem;color:#6c5a46;}
 .mayor-hall-policy{margin:0;font-size:.8rem;color:#355642;line-height:1.45;}
 
+/* Location Postcard Sender (#postcard-modal) */
+#postcard-modal{
+  position:relative;width:min(520px,92vw);max-height:86vh;padding:20px 22px;border-radius:20px;
+  border:1.5px solid rgba(124,96,65,.34);background:linear-gradient(180deg,#fffaf0,#f7eedc);
+  color:#423326;box-shadow:0 18px 48px rgba(38,27,16,.28);overflow:auto;
+}
+#postcard-modal::backdrop{background:rgba(28,36,34,.52);backdrop-filter:blur(3px);}
+#postcard-title{margin:0 28px 4px 0;font-size:1.15rem;color:#5c3d22;font-family:Georgia,"Noto Serif CJK TC",serif;}
+.postcard-sub{margin:0 0 12px;font-size:.82rem;color:#6c5c4b;line-height:1.45;}
+.postcard-recipients{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px;}
+@media (max-width:460px){.postcard-recipients{grid-template-columns:1fr;}}
+.postcard-bear-btn{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:12px;text-align:left;
+  background:#fffdf7;border:1.5px solid rgba(132,102,68,.24);color:#3d2f22;cursor:pointer;
+}
+.postcard-bear-btn:hover:not(:disabled){background:#f5ead2;border-color:#9b7a48;}
+.postcard-bear-btn[aria-pressed="true"]{background:linear-gradient(135deg,#eef7ea,#fff9e6);border-color:#4f7a5f;}
+.postcard-bear-btn:disabled{opacity:.58;cursor:not-allowed;}
+.postcard-avatar{
+  width:38px;height:38px;border-radius:999px;object-fit:contain;object-position:bottom center;flex:none;
+  background:#faf2df;border:1px solid rgba(120,90,60,.25);padding:2px;
+}
+.postcard-bear-meta{min-width:0;flex:1;display:grid;gap:2px;}
+.postcard-bear-meta strong{font-size:.88rem;color:#3d2f22;display:flex;align-items:center;justify-content:space-between;gap:4px;}
+.postcard-bear-meta span{font-size:.73rem;color:#6c5a46;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.postcard-bear-status{
+  flex:none;font-size:.68rem;font-weight:750;padding:1px 7px;border-radius:999px;
+  background:#e6eee2;color:#355642;
+}
+.postcard-bear-btn:disabled .postcard-bear-status{background:#eadfcd;color:#7a6752;}
+.postcard-preview{
+  margin:0 0 14px;padding:12px 14px;border-radius:14px;
+  background:#fffdf7;border:1.5px dashed #cbb184;display:grid;gap:6px;
+}
+.postcard-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.82rem;color:#5c3d22;}
+.postcard-stamp{font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#f3e5c8;color:#744b27;}
+.postcard-preview-body{margin:0;font-size:.84rem;line-height:1.58;color:#354941;}
+.postcard-preview-sign{margin:0;font-size:.75rem;color:#6c5c4b;text-align:right;}
+.postcard-empty-note{
+  margin:0 0 12px;padding:10px 12px;border-radius:12px;
+  background:#f5ead2;border:1px solid #d4bc8e;color:#5c3d22;font-size:.82rem;line-height:1.45;
+}
+
 
 
