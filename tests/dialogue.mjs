@@ -2597,13 +2597,15 @@ for (const [fxKey, fxPath] of Object.entries(EFFECT_ASSETS)) {
   assert.ok(fs.existsSync(new URL('../' + fxPath, import.meta.url)), `Missing effect asset for ${fxKey}: ${fxPath}`);
 }
 
-// Four updated watercolor bear portraits + zion untouched portrait must all exist, be referenced, & preserve confirmed relative sizes
+// All five bear portraits must exist, be referenced, & render at a unified UI size (#101)
 const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const interfaceSrc = fs.readFileSync(new URL('../src/interface.js', import.meta.url), 'utf8');
 const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
 
 assert.match(mainSrc, /kind:\s*'portrait'/, 'Dialogue UI calls in src/main.js must pass portrait art');
 assert.match(interfaceSrc, /detailArt\.onerror\s*=/, 'Dialogue UI portrait must safely handle load failure');
+assert.match(interfaceSrc, /img\.addEventListener\('error'/, 'Avatar visual helper must keep load-failure fallback');
+assert.equal(interfaceSrc.includes('--portrait-scale'), false, 'UI portraits must not apply per-bear --portrait-scale');
 
 for (const bearId of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
   const res = residents.find(r => r.id === bearId);
@@ -2616,31 +2618,41 @@ for (const bearId of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
   assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${res.portrait} must be valid WebP`);
   assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${res.portrait} must be valid WebP`);
   assert.ok(bytes.length > 1024 && bytes.length < 100 * 1024, `${res.portrait} size (${bytes.length}B) must be compressed`);
+  assert.equal(BEAR_PORTRAIT_SCALES[bearId], 1, `${bearId} UI portrait scale must be unified to 1`);
+  assert.equal(bearPortraitScaleFor(bearId), 1, `bearPortraitScaleFor(${bearId}) must return 1`);
 }
 assert.equal(campaignData.host?.portrait, 'assets/characters/bear-02-portrait.webp');
 for (const bearId of ['bear-01', 'bear-03', 'bear-04']) {
   const cand = campaignData.candidates.find(c => c.id === bearId);
   assert.equal(cand?.portrait, `assets/characters/${bearId}-portrait.webp`);
 }
-assert.equal(BEAR_PORTRAIT_SCALES['bear-05'], 0.66, 'zion portrait scale must remain untouched');
-assert.ok(
-  BEAR_PORTRAIT_SCALES['bear-02'] > BEAR_PORTRAIT_SCALES['bear-03']
-  && BEAR_PORTRAIT_SCALES['bear-03'] > BEAR_PORTRAIT_SCALES['bear-01']
-  && BEAR_PORTRAIT_SCALES['bear-01'] > BEAR_PORTRAIT_SCALES['bear-04']
-  && BEAR_PORTRAIT_SCALES['bear-04'] > BEAR_PORTRAIT_SCALES['bear-05'],
-  'Portrait scale order must match Wu 2026-12-14 confirmation: Pangpang > Meimei > Xiaotao > Haribo > zion'
-);
-assert.equal(bearPortraitScaleFor('unknown-bear'), 0.90);
-const portraitBoxMatch = styleCss.match(/\.rpg-art-box\[data-kind="portrait"\]\{[^}]*height:(\d+)px;padding:(\d+)px\s+(\d+)px\s+(\d+)px/);
+assert.equal(bearPortraitScaleFor('unknown-bear'), 1);
+
+const portraitBoxMatch = styleCss.match(/\.rpg-art-box\[data-kind="portrait"\]\{([^}]*)\}/);
 assert.ok(portraitBoxMatch, 'Dialogue portrait box rule must exist in style.css');
-{
-  const boxH = Number(portraitBoxMatch[1]);
-  const padTop = Number(portraitBoxMatch[2]);
-  const padBottom = Number(portraitBoxMatch[4]);
-  const innerH = boxH - 3 - padTop - padBottom;
-  const maxScale = Math.max(...Object.values(BEAR_PORTRAIT_SCALES));
-  assert.ok(innerH * (maxScale - 1) <= padTop, 'Largest portrait scale must not clip above portrait box top padding');
+assert.match(portraitBoxMatch[1], /width:\d+px;height:\d+px;padding:\d+px;place-items:center/);
+
+const portraitArtMatch = styleCss.match(/\.rpg-art-box\[data-kind="portrait"\]\s+#detail-art\{([^}]*)\}/);
+assert.ok(portraitArtMatch, 'Dialogue portrait image rule must exist in style.css');
+assert.match(portraitArtMatch[1], /object-fit:contain/);
+assert.match(portraitArtMatch[1], /object-position:center/);
+assert.equal(portraitArtMatch[1].includes('--portrait-scale'), false, 'Dialogue portrait image must not scale via --portrait-scale');
+
+assert.equal(styleCss.includes('--portrait-scale'), false, 'style.css must not scale any UI portrait via --portrait-scale');
+assert.equal(styleCss.includes('--bear-scale'), false, 'Character picker cards must not scale bears by body size via --bear-scale');
+
+for (const cls of ['.friendship-avatar', '.chat-avatar', '.lb-avatar', '.mayor-hall-avatar', '.postcard-avatar']) {
+  const rule = styleCss.match(new RegExp(`${cls.replace('.', '\\.')}\\{([^}]*)\\}`));
+  assert.ok(rule, `${cls} rule must exist in style.css`);
+  assert.match(rule[1], /object-fit:contain/, `${cls} must use object-fit:contain to avoid cropping ears`);
+  assert.match(rule[1], /object-position:center/, `${cls} must center portrait inside frame`);
 }
+
+// In-world character body size differences must remain untouched
+const bear04Profile = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-04.json', import.meta.url), 'utf8'));
+const bear05Profile = JSON.parse(fs.readFileSync(new URL('../assets/characters/bear-05.json', import.meta.url), 'utf8'));
+assert.equal(bear04Profile.sizeScale, 0.9, 'In-world Haribo sizeScale must remain unchanged');
+assert.equal(bear05Profile.sizeScale, 0.65, 'In-world zion sizeScale must remain unchanged');
 
 // Missing, unmatched, or unsafe asset paths must safely fall back to null without throwing
 for (const missingCase of [
