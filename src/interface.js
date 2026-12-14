@@ -768,9 +768,7 @@ export function bindInterface(state, bears, places, actions) {
       button.disabled = isLocked;
       button.setAttribute('aria-label', isLocked ? bear.name + '（使用中）' : '選擇' + bear.name);
       button.setAttribute('aria-pressed', String(isCurrent));
-      const portrait = document.createElement('img');
-      portrait.src = bear.portrait;
-      portrait.alt = '';
+      const portrait = makeVisualOrFallback(bear.portrait, '🐻', '', '');
       const name = document.createElement('strong');
       name.textContent = bear.name;
       const label = document.createElement('span');
@@ -1145,10 +1143,7 @@ export function bindInterface(state, bears, places, actions) {
       } else {
         msgEl.dataset.self = String(isSelf);
         const bear = bears.find(b => b.id === opts.bear) ?? bears[0];
-        const avatar = document.createElement('img');
-        avatar.className = 'chat-avatar';
-        avatar.src = bear.portrait;
-        avatar.alt = '';
+        const avatar = makeVisualOrFallback(bear.portrait, '🐻', 'chat-avatar', '');
         const body = document.createElement('div');
         body.className = 'chat-body';
         const meta = document.createElement('div');
@@ -1259,10 +1254,7 @@ export function bindInterface(state, bears, places, actions) {
       rank.className = 'lb-rank';
       rank.textContent = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : String(r.rank);
 
-      const img = document.createElement('img');
-      img.className = 'lb-avatar';
-      img.src = r.portrait;
-      img.alt = r.name;
+      const img = makeVisualOrFallback(r.portrait, '🐻', 'lb-avatar', r.name);
 
       const info = document.createElement('div');
       info.className = 'lb-info';
