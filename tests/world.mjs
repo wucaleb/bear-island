@@ -183,6 +183,47 @@ for (const target of [
   }
 }
 
+// Road network connectivity: all segments walkable, single connected graph from plaza, every entrance on road
+const plazaPin = locations.find(place => place.id === 'plaza').pin;
+const roadAdj = new Map();
+const roadKey = ([x, y]) => `${x},${y}`;
+const addRoadEdge = (a, b) => {
+  const ka = roadKey(a);
+  const kb = roadKey(b);
+  if (!roadAdj.has(ka)) roadAdj.set(ka, new Set());
+  if (!roadAdj.has(kb)) roadAdj.set(kb, new Set());
+  roadAdj.get(ka).add(kb);
+  roadAdj.get(kb).add(ka);
+};
+assert.ok(Array.isArray(map.roads) && map.roads.length >= 1, 'island must define road polylines');
+for (const [ri, road] of map.roads.entries()) {
+  assert.ok(road.length >= 2, `road ${ri} must have at least 2 points`);
+  for (let i = 1; i < road.length; i++) {
+    const a = road[i - 1], b = road[i];
+    assert.ok(a[0] !== b[0] || a[1] !== b[1], `road ${ri} segment ${i - 1} must have non-zero length`);
+    assert.ok(clearSegment(map, a, b), `road ${ri} segment ${i - 1} (${a} -> ${b}) must be walkable`);
+    addRoadEdge(a, b);
+  }
+}
+const plazaKey = roadKey(plazaPin);
+assert.ok(roadAdj.has(plazaKey), 'plaza pin must be a node on the road network');
+const roadReachable = new Set([plazaKey]);
+const roadQueue = [plazaKey];
+for (let i = 0; i < roadQueue.length; i++) {
+  for (const next of roadAdj.get(roadQueue[i])) {
+    if (roadReachable.has(next)) continue;
+    roadReachable.add(next);
+    roadQueue.push(next);
+  }
+}
+assert.equal(roadReachable.size, roadAdj.size, 'all road segments must form a single connected network reaching the plaza');
+for (const room of topLevelRooms) {
+  assert.ok(roadReachable.has(roadKey(room.outdoor)), `${room.id} outdoor entrance (${room.outdoor}) must connect to plaza via roads`);
+}
+for (const pt of [map.spawn, locations.find(place => place.id === 'forest').pin]) {
+  assert.ok(roadReachable.has(roadKey(pt)), `landmark (${pt}) must connect to plaza via roads`);
+}
+
 // Hidden exploration discovery spots: data-driven, walkable, reachable, non-blocking
 setHiddenSpots(hiddenSpotsRaw);
 const hiddenSpots = getHiddenSpots();
