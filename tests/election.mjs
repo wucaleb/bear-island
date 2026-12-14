@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -541,4 +541,125 @@ for (const badState of [
   }
 }
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97) & Schedule Hints (#103) tests passed!');
+// 15. Town Hall policy rally mini-event (#104): window, plaza bounds, 3-candidate + audience script, limits, cooldown, journal digest
+{
+  const islandMap = JSON.parse(fs.readFileSync(new URL('../assets/maps/island.json', import.meta.url), 'utf8'));
+  const plazaPos = [431, 304];
+  const beachPos = [720, 440];
+
+  // Window checks
+  assert.equal(POLICY_RALLY_WINDOWS.length, 2);
+  assert.equal(policyRallyWindowFor({ weather: 'sunny', minutes: 495 }), null, '08:15 is before morning rally window');
+  assert.equal(policyRallyWindowFor({ weather: 'sunny', minutes: 560 })?.id, 'morning');
+  assert.equal(policyRallyWindowFor({ weather: 'sunny', minutes: 760 }), null, '12:40 is between windows');
+  assert.equal(policyRallyWindowFor({ weather: 'cloudy', minutes: 900 })?.id, 'afternoon');
+  assert.equal(policyRallyWindowFor({ weather: 'rain', minutes: 900 }), null, 'Rain cancels outdoor rally');
+  assert.equal(isNearTownHallPlaza(plazaPos), true);
+  assert.equal(isNearTownHallPlaza(beachPos), false);
+
+  // Guard checks: off-season, wrong room, far from plaza, busy player
+  const offRallyState = { ...freshSave(), player: 'bear-02', day: 2, minutes: 560, ongoingElectionDay: 0 };
+  assert.equal(evaluatePolicyRally(offRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null);
+
+  const activeRallyState = { ...freshSave(), player: 'bear-02', day: 2, minutes: 560, ongoingElectionDay: 1 };
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'hall', playerPos: plazaPos, campaign }), null);
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: beachPos, campaign }), null);
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, isPaused: true, campaign }), null);
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, talkingBearId: 'bear-01', campaign }), null);
+
+  // Valid trigger: all 3 candidates speak reused canvassLineFor + audience bear reacts + all points walkable
+  const rally1 = evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(rally1, 'Rally triggers during morning window in plaza');
+  assert.equal(rally1.campaignDay, 1);
+  assert.equal(rally1.windowId, 'morning');
+  assert.equal(rally1.stageSlots.length, 3);
+  assert.ok(rally1.audienceSlots.length >= 1);
+  for (const s of [...rally1.stageSlots, ...rally1.audienceSlots]) {
+    assert.equal(walkable(islandMap, ...s.point), true, `Rally spot ${s.point} must be walkable`);
+  }
+  assert.equal(walkable(islandMap, ...rally1.entryPoint), true, 'Rally entryPoint must be walkable');
+
+  const candTurns = rally1.turns.filter(t => t.role === 'candidate');
+  const audTurns = rally1.turns.filter(t => t.role === 'audience');
+  assert.equal(candTurns.length, 3, 'All 3 candidates take turns speaking');
+  assert.equal(audTurns.length, 3, 'Watching resident gives reaction lines');
+  for (const t of candTurns) {
+    assert.equal(t.text, canvassLineFor(t.speaker, 1, campaign), 'Candidate speech reuses existing canvassLineFor');
+  }
+  for (const t of audTurns) {
+    assert.equal(t.text, pickPolicyRallyReaction(t.speaker, t.policyId, activeRallyState, { campaign }));
+  }
+
+  // Also works when player itself is one of the candidates (bear-01)
+  const candPlayerState = { ...activeRallyState, player: 'bear-01' };
+  const candRally = evaluatePolicyRally(candPlayerState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(candRally);
+  assert.equal(candRally.turns.filter(t => t.role === 'candidate').length, 3);
+  assert.ok(candRally.audienceSlots.some(s => s.bearId === 'bear-02') && candRally.audienceSlots.some(s => s.bearId === 'bear-05'));
+
+  // Notebook digest BEFORE watching live rally (missed-event zero-penalty fallback)
+  const missedJournal = buildPolicyRallyJournalSummary(activeRallyState, { campaign });
+  assert.equal(missedJournal.shouldShow, true);
+  assert.equal(missedJournal.triggeredCount, 0);
+  assert.equal(missedJournal.candidateDigest.length, 3, 'Notebook still shows all 3 candidate policy digests when missed');
+
+  // Record rally #1 -> enters 90-min cooldown
+  recordPolicyRally(activeRallyState, rally1);
+  assert.equal(activeRallyState.policyRally.count, 1);
+  assert.equal(activeRallyState.policyRally.summaries.length, 1);
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null, 'Cooldown blocks immediate re-trigger');
+
+  // 89 minutes later: still in cooldown
+  activeRallyState.minutes = 560 + POLICY_RALLY_COOLDOWN_MINUTES - 1;
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null);
+
+  // Afternoon window (>= 90 mins later) on campaign day 2 -> Rally #2 triggers
+  activeRallyState.minutes = 860;
+  activeRallyState.ongoingElectionDay = 2;
+  const rally2 = evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(rally2, 'Second rally triggers after cooldown in afternoon window');
+  assert.equal(rally2.campaignDay, 2);
+  assert.equal(rally2.windowId, 'afternoon');
+  recordPolicyRally(activeRallyState, rally2);
+  assert.equal(activeRallyState.policyRally.count, POLICY_RALLY_MAX_PER_CAMPAIGN);
+
+  // Exceeding finite campaign cap: even next day/after cooldown on same campaign will not trigger a 3rd time
+  activeRallyState.day = 3;
+  activeRallyState.minutes = 560;
+  activeRallyState.ongoingElectionDay = 3;
+  assert.equal(evaluatePolicyRally(activeRallyState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null, 'Finite campaign cap blocks 3rd rally');
+
+  // Notebook journal shows recorded summaries (newest first) & hall notice includes schedule without shifting [0]/[1]
+  const journalSummary = buildPolicyRallyJournalSummary(activeRallyState, { campaign });
+  assert.equal(journalSummary.shouldShow, true);
+  assert.equal(journalSummary.recordedSummaries.length, 2);
+  assert.equal(journalSummary.recordedSummaries[0].campaignDay, 2);
+  assert.equal(journalSummary.recordedSummaries[0].speeches.length, 3);
+  assert.equal(journalSummary.recordedSummaries[0].speeches[0].line, canvassLineFor(journalSummary.recordedSummaries[0].speeches[0].bearId, 2, campaign));
+
+  const rallyHallLines = hallNoticeLines('基礎公告', activeRallyState, { campaign });
+  assert.equal(rallyHallLines[0], '基礎公告');
+  assert.match(rallyHallLines[1], /投票前夕/);
+  assert.ok(rallyHallLines.some(l => l.includes('政見發表會時刻表')));
+
+  // Preserves residentDialogue(...)[0] priority order during campaign & after rally
+  assert.match(residentDialogue(xiaotao, activeRallyState)[0], /明天就要正式投票/);
+  const mayorDuringCampaign = { ...activeRallyState, election: term2Rec };
+  assert.match(residentDialogue(xiaotao, mayorDuringCampaign)[0], /第 2 屆小熊島長 小濤/);
+
+  // Completing election resets per-campaign rally count for the next term while preserving bounded summaries
+  recordElectionOutcome(activeRallyState, smartState.results, 'bear-01', campaign);
+  assert.equal(activeRallyState.policyRally.count, 0);
+  assert.equal(activeRallyState.policyRally.term, 3);
+  assert.equal(activeRallyState.policyRally.summaries.length, 2);
+
+  // Summary array cap & corrupt input safety
+  for (let k = 0; k < 5; k++) {
+    recordPolicyRally(activeRallyState, buildPolicyRallyScript(activeRallyState, { campaign, campaignDay: (k % 3) + 1 }), { day: 10 + k, minutes: 560 });
+  }
+  assert.equal(activeRallyState.policyRally.summaries.length, MAX_POLICY_RALLY_SUMMARIES);
+  assert.doesNotThrow(() => canStartPolicyRally(null, {}));
+  assert.doesNotThrow(() => buildPolicyRallyJournalSummary({ ongoingElectionDay: 'bad', policyRally: { summaries: [null, { speeches: [{ bearId: '__proto__' }] }] } }, { campaign: null }));
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103) & Policy Rally (#104) tests passed!');
