@@ -38,7 +38,7 @@ const flood = (world,spawn) => {
 const enterablePlaces = locations.filter(place => place.room);
 const roomById = new Map(rooms.map(room => [room.id,room]));
 const topLevelRooms = rooms.filter(room => !room.parent);
-assert.equal(rooms.filter(room => room.kind !== 'outdoor').length,13);
+assert.equal(rooms.filter(room => room.kind !== 'outdoor').length,14);
 assert.deepEqual(rooms.filter(room => room.kind === 'outdoor').map(room => room.id).sort(),['beach','park']);
 assert.deepEqual(topLevelRooms.map(room => room.id).sort(),enterablePlaces.map(place => place.room).sort());
 assert.deepEqual(residents.map(r => r.id).sort(),['bear-01','bear-02','bear-03','bear-04','bear-05']);
@@ -154,6 +154,18 @@ const park = rooms.find(room => room.id === 'park');
 for (const road of park.roads) {
   for (let i=1;i<road.length;i++) assert.ok(clearSegment(park,road[i-1],road[i]),'park track '+i);
 }
+const clothingShop = rooms.find(room => room.id === 'clothing-shop');
+assert.ok(clothingShop, 'clothing-shop room must exist');
+for (const [id, pt] of [
+  ['clothing-rack', [97, 182]],
+  ['hat-rack', [201, 182]],
+  ['full-mirror', [620, 182]],
+  ['fitting-booth', [712, 182]],
+  ['shop-counter', [824, 186]]
+]) {
+  assert.equal(walkable(clothingShop, ...pt), false, 'clothing-shop ' + id + ' must block walking');
+}
+assert.equal(walkable(clothingShop, 450, 232), true, 'clothing-shop center round rug must remain walkable');
 assert.equal(walkable(map,430,239),false);
 assert.equal(walkable(map,430,531),true);
 assert.equal(walkable(map,430,550),false);
@@ -161,7 +173,7 @@ assert.equal(walkable(map,430,550),false);
 // Building full-footprint collision guards (roof + wall interior must stay unwalkable)
 for (const [id, pt] of [
   ['hall-roof', [432, 165]], ['hall-wall', [432, 210]],
-  ['bakery-body', [598, 240]], ['grocer-body', [714, 285]], ['cafe-body', [618, 355]],
+  ['bakery-body', [598, 240]], ['grocer-body', [714, 285]], ['cafe-body', [618, 355]], ['clothing-shop-body', [804, 288]],
   ['lighthouse-tower', [744, 65]], ['home-body', [145, 240]],
   ['home-2-body', [213, 238]], ['home-3-body', [278, 238]],
   ['home-4-body', [179, 290]], ['home-5-body', [253, 292]],

@@ -327,6 +327,24 @@ assert.equal(badBakeryResolved.destination, bakery);
 assert.deepEqual(badBakeryResolved.point, bakery.spawn);
 assert.equal(badBakeryResolved.fallback, 'unsafe-point');
 
+// 7d. Clothing shop ('clothing-shop') walkable save restores exact point; unwalkable furniture/wall falls back safely to spawn
+const clothingShop = roomById.get('clothing-shop');
+const validClothingState = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'clothing-shop', x: 620, y: 228 })
+}));
+const validClothingResolved = resolveSaveLocation(validClothingState, map, roomById, walkable);
+assert.equal(validClothingResolved.destination, clothingShop);
+assert.deepEqual(validClothingResolved.point, [620, 228]);
+assert.equal(validClothingResolved.fallback, null);
+
+const badClothingState = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'clothing-shop', x: 712, y: 182 })
+}));
+const badClothingResolved = resolveSaveLocation(badClothingState, map, roomById, walkable);
+assert.equal(badClothingResolved.destination, clothingShop);
+assert.deepEqual(badClothingResolved.point, clothingShop.spawn);
+assert.equal(badClothingResolved.fallback, 'unsafe-point');
+
 // 8. Sanitizer edge cases & album recovery under corrupt / quota-full storage
 assert.equal(sanitizeElectionSave(null), null);
 assert.equal(sanitizeElectionSave({ mayorId: 'bear-01', mayorName: '' }), null);
