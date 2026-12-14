@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, SEASON_LENGTH_DAYS, seasonForDay } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -18,6 +18,8 @@ export function bindInterface(state, bears, places, actions) {
   const elevatorFloors = by('elevator-floors');
   const elevatorClose = by('elevator-close');
   const purpose = by('purpose');
+  const detailArtBox = by('detail-art-box');
+  const detailArt = by('detail-art');
   const pageBadge = by('dialogue-page');
   const nextLabel = by('rpg-next-label');
   const runHud = by('run-hud');
@@ -81,6 +83,34 @@ export function bindInterface(state, bears, places, actions) {
   let currentPhotoEntry = null;
 
   const isTyping = () => Boolean(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+  const resolveUiAsset = path => {
+    if (typeof path !== 'string') return null;
+    const trimmed = path.trim();
+    if (!trimmed || trimmed.includes('incoming/')) return null;
+    return actions.resolveAsset ? actions.resolveAsset(trimmed) : trimmed;
+  };
+  const makeVisualOrFallback = (rawPath, fallbackText, className, alt = '', onImg = null) => {
+    const src = resolveUiAsset(rawPath);
+    const makeFallback = () => {
+      if (!fallbackText) return document.createComment('no-visual');
+      const span = document.createElement('span');
+      span.textContent = fallbackText;
+      return span;
+    };
+    if (!src) return makeFallback();
+    const img = document.createElement('img');
+    img.className = className;
+    img.decoding = 'async';
+    img.alt = alt;
+    if (onImg) onImg(img);
+    img.addEventListener('error', () => {
+      const fb = makeFallback();
+      if (fb && img.parentNode) img.replaceWith(fb);
+      else img.remove();
+    }, { once: true });
+    img.src = src;
+    return img;
+  };
   const syncViewport = () => {
     const h = window.visualViewport?.height || window.innerHeight;
     document.documentElement.style.setProperty('--vvh', Math.round(h) + 'px');
@@ -168,6 +198,8 @@ export function bindInterface(state, bears, places, actions) {
       badgeEl.textContent = '';
       badgeEl.hidden = true;
     }
+    if (detailArtBox) detailArtBox.hidden = true;
+    if (detailArt) detailArt.removeAttribute('src');
     const cb = closeCallback;
     closeCallback = null;
     actions.clearSelection();
@@ -186,6 +218,28 @@ export function bindInterface(state, bears, places, actions) {
     if (badgeEl) {
       badgeEl.textContent = badgeText;
       badgeEl.hidden = !badgeText;
+    }
+    const art = extra?.art;
+    const artSrc = resolveUiAsset(art?.image);
+    if (detailArtBox && detailArt && artSrc) {
+      const kind = art.kind === 'portrait' ? 'portrait' : 'item';
+      detailArtBox.dataset.kind = kind;
+      detailArtBox.dataset.bear = art.bearId || '';
+      if (kind === 'portrait') {
+        detailArtBox.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(art.bearId)));
+      } else {
+        detailArtBox.style.removeProperty('--portrait-scale');
+      }
+      detailArt.alt = art.alt || title || '';
+      detailArt.onerror = () => {
+        detailArtBox.hidden = true;
+        detailArt.removeAttribute('src');
+      };
+      detailArt.src = artSrc;
+      detailArtBox.hidden = false;
+    } else if (detailArtBox) {
+      detailArtBox.hidden = true;
+      detailArt?.removeAttribute('src');
     }
     pages = Array.isArray(message) ? message.filter(Boolean) : [String(message ?? '')];
     if (!pages.length) pages = [''];
@@ -261,7 +315,13 @@ export function bindInterface(state, bears, places, actions) {
         const li = document.createElement('li');
         li.dataset.done = String(g.done);
         if (g.targetKind) li.dataset.kind = g.targetKind;
-        li.textContent = (g.done ? '✓ ' : '○ ') + g.icon + ' ' + g.label;
+        const statusMark = document.createElement('span');
+        statusMark.textContent = g.done ? '✓' : '○';
+        const goalImg = resolveGoalImage(g);
+        const visual = makeVisualOrFallback(goalImg, g.icon, 'goal-thumb', g.label);
+        const label = document.createElement('span');
+        label.textContent = g.label;
+        li.append(statusMark, visual, label);
         return li;
       }));
     }
@@ -385,8 +445,9 @@ export function bindInterface(state, bears, places, actions) {
         const tag = document.createElement('span');
         tag.className = 'shop-special-tag';
         tag.textContent = sp.badge;
-        const nameText = document.createTextNode(sp.treat.icon + ' ' + sp.shopName + '：' + sp.treat.name + '（' + sp.headline + '）');
-        info.append(tag, nameText);
+        const treatVisual = makeVisualOrFallback(resolveItemImage(sp.treat), sp.treat.icon, 'shop-special-thumb', sp.treat.name);
+        const nameText = document.createTextNode(sp.shopName + '：' + sp.treat.name + '（' + sp.headline + '）');
+        info.append(tag, treatVisual, nameText);
         const status = document.createElement('span');
         status.className = 'shop-special-status';
         status.dataset.claimed = String(sp.claimed);
@@ -410,7 +471,8 @@ export function bindInterface(state, bears, places, actions) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'bag-pill';
-          btn.textContent = t.icon + ' ' + t.name + ' · 品嚐';
+          const visual = makeVisualOrFallback(resolveItemImage(t), t.icon, 'bag-pill-thumb', t.name);
+          btn.append(visual, document.createTextNode(t.name + ' · 品嚐'));
           btn.onclick = () => {
             if (actions.consumeTreat?.(idx)) renderBag();
           };
@@ -456,7 +518,24 @@ export function bindInterface(state, bears, places, actions) {
     };
     renderBag();
     renderAlbum();
-    if (friendshipList && actions.getFriendshipRows) {
+    if (friendshipList && actions.getFriendshipEntries) {
+      friendshipList.replaceChildren(...actions.getFriendshipEntries().map(entry => {
+        const li = document.createElement('li');
+        const avatar = makeVisualOrFallback(entry.portrait, '🐻', 'friendship-avatar', entry.name, img => {
+          img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(entry.bearId)));
+        });
+        const label = document.createElement('span');
+        label.textContent = entry.text;
+        li.append(avatar, label);
+        if (entry.wish) {
+          const wishVis = makeVisualOrFallback(resolveItemImage(entry.wish), entry.wish.icon, 'bag-pill-thumb', entry.wish.name);
+          const wishText = document.createElement('span');
+          wishText.textContent = '· 想吃 ' + entry.wish.name;
+          li.append(wishVis, wishText);
+        }
+        return li;
+      }));
+    } else if (friendshipList && actions.getFriendshipRows) {
       friendshipList.replaceChildren(...actions.getFriendshipRows().map(text => {
         const li = document.createElement('li');
         li.textContent = text;
@@ -547,7 +626,12 @@ export function bindInterface(state, bears, places, actions) {
       treasureList.replaceChildren(...catalog.map(t => {
         const li = document.createElement('li');
         const found = foundSet.has(t.id);
-        li.textContent = found ? t.icon + ' ' + t.name : '✦ ？？？ · ' + treasureMissingHint(t);
+        if (found) {
+          const visual = makeVisualOrFallback(resolveItemImage(t), t.icon, 'journal-item-thumb', t.name);
+          li.append(visual, document.createTextNode(t.name));
+        } else {
+          li.textContent = '✦ ？？？ · ' + treasureMissingHint(t);
+        }
         li.dataset.found = String(found);
         return li;
       }));
@@ -568,7 +652,12 @@ export function bindInterface(state, bears, places, actions) {
       fishList.replaceChildren(...fishCatalog.map(f => {
         const li = document.createElement('li');
         const found = caughtSet.has(f.id);
-        li.textContent = found ? f.icon + ' ' + f.name : '🎣 ？？？ · ' + fishMissingHint(f);
+        if (found) {
+          const visual = makeVisualOrFallback(resolveItemImage(f), f.icon, 'journal-item-thumb', f.name);
+          li.append(visual, document.createTextNode(f.name));
+        } else {
+          li.textContent = '🎣 ？？？ · ' + fishMissingHint(f);
+        }
         li.dataset.found = String(found);
         return li;
       }));
@@ -598,7 +687,8 @@ export function bindInterface(state, bears, places, actions) {
         for (const f of memorial.fishes) {
           const chip = document.createElement('span');
           chip.className = 'fish-memorial-chip';
-          chip.textContent = f.icon + ' ' + f.name;
+          const visual = makeVisualOrFallback(resolveItemImage(f), f.icon, 'memorial-thumb', f.name);
+          chip.append(visual, document.createTextNode(f.name));
           stamps.appendChild(chip);
         }
 

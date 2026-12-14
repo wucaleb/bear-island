@@ -120,6 +120,8 @@ for (const room of rooms) {
   }
 }
 for (const resident of residents) {
+  assert.ok(resident.portrait && !resident.portrait.includes('incoming/'), resident.id + ' portrait path is valid');
+  assert.ok(fs.existsSync(new URL('../' + resident.portrait, import.meta.url)), resident.id + ' portrait file exists');
   const sprite = read(resident.sprite.slice('assets/'.length));
   assert.ok(fs.existsSync(new URL('../'+sprite.image,import.meta.url)),resident.id+' shared pose art');
   if (sprite.sleepIllustration) {
