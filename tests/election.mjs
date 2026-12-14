@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor, CANDIDATE_SUPPORT_LABEL, isElectionCandidate, canSupportCandidate, pickCandidateSupportLine, expressCandidateSupport } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -662,4 +662,105 @@ for (const badState of [
   assert.doesNotThrow(() => buildPolicyRallyJournalSummary({ ongoingElectionDay: 'bad', policyRally: { summaries: [null, { speeches: [{ bearId: '__proto__' }] }] } }, { campaign: null }));
 }
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103) & Policy Rally (#104) tests passed!');
+// 16. Candidate support interaction (#105): campaign-only, multi-candidate without lock-in, daily variation, anti-spam, no % or vote impact
+{
+  assert.ok(CANDIDATE_SUPPORT_LABEL.includes('我支持你'));
+  assert.equal(isElectionCandidate('bear-01', campaign), true);
+  assert.equal(isElectionCandidate('bear-03', campaign), true);
+  assert.equal(isElectionCandidate('bear-04', campaign), true);
+  assert.equal(isElectionCandidate('bear-02', campaign), false);
+  assert.equal(isElectionCandidate('bear-05', campaign), false);
+  assert.equal(isElectionCandidate('__proto__', campaign), false);
+
+  // Off-season blocks support option
+  const offSupState = { ...freshSave(), player: 'bear-02', day: 2, ongoingElectionDay: 0 };
+  assert.equal(canSupportCandidate('bear-01', offSupState, { campaign }), false);
+  assert.equal(expressCandidateSupport(offSupState, 'bear-01', { campaign }).supported, false);
+
+  // Active campaign Day 1: player (bear-02) can cheer for multiple candidates without locking in
+  const supState = { ...freshSave(), player: 'bear-02', day: 2, ongoingElectionDay: 1 };
+  assert.equal(canSupportCandidate('bear-02', supState, { campaign }), false, 'Player cannot support self');
+  assert.equal(canSupportCandidate('bear-05', supState, { campaign }), false, 'Non-candidate zion has no support option');
+  assert.equal(canSupportCandidate('bear-01', supState, { campaign }), true);
+  assert.equal(canSupportCandidate('bear-03', supState, { campaign }), true);
+  assert.equal(canSupportCandidate('bear-04', supState, { campaign }), true);
+
+  // Express support to Xiaotao on Day 1
+  const outTaoD1 = expressCandidateSupport(supState, 'bear-01', { campaign });
+  assert.equal(outTaoD1.supported, true);
+  assert.equal(outTaoD1.alreadySupportedToday, false);
+  assert.ok(typeof outTaoD1.line === 'string' && outTaoD1.line.length > 0);
+  assert.equal(outTaoD1.line.includes('%'), false, 'Response must not show support percentage');
+
+  // Cannot spam Xiaotao on the same day, but CAN support Meimei & Haribo on the same day (no lock-in)
+  assert.equal(canSupportCandidate('bear-01', supState, { campaign }), false, 'Anti-spam blocks repeat support same day');
+  const repeatTao = expressCandidateSupport(supState, 'bear-01', { campaign });
+  assert.equal(repeatTao.supported, false);
+  assert.equal(repeatTao.alreadySupportedToday, true);
+
+  assert.equal(canSupportCandidate('bear-03', supState, { campaign }), true, 'Supporting Xiaotao does not lock out Meimei');
+  assert.equal(canSupportCandidate('bear-04', supState, { campaign }), true, 'Supporting Xiaotao does not lock out Haribo');
+  const outMeimeiD1 = expressCandidateSupport(supState, 'bear-03', { campaign });
+  const outHariboD1 = expressCandidateSupport(supState, 'bear-04', { campaign });
+  assert.equal(outMeimeiD1.supported, true);
+  assert.equal(outHariboD1.supported, true);
+  assert.notEqual(outTaoD1.line, outMeimeiD1.line);
+  assert.notEqual(outMeimeiD1.line, outHariboD1.line);
+  assert.equal(outMeimeiD1.line.includes('%'), false);
+  assert.equal(outHariboD1.line.includes('%'), false);
+
+  // Preserves residentDialogue(...)[0] priority order after supporting candidates
+  assert.match(residentDialogue(xiaotao, supState)[0], /選戰第 1 天開始了/);
+  const meimeiRes = residents.find(r => r.id === 'bear-03');
+  assert.match(residentDialogue(meimeiRes, supState)[0], /選戰第 1 天開始了/);
+
+  // Campaign Day 2 & Day 3 unlock again with distinct daily lines per candidate
+  supState.ongoingElectionDay = 2;
+  assert.equal(canSupportCandidate('bear-01', supState, { campaign }), true);
+  const outTaoD2 = expressCandidateSupport(supState, 'bear-01', { campaign });
+  const outMeimeiD2 = expressCandidateSupport(supState, 'bear-03', { campaign });
+  const outHariboD2 = expressCandidateSupport(supState, 'bear-04', { campaign });
+  assert.equal(outTaoD2.supported, true);
+  assert.notEqual(outTaoD2.line, outTaoD1.line, 'Xiaotao response changes on Day 2');
+  assert.notEqual(outMeimeiD2.line, outMeimeiD1.line, 'Meimei response changes on Day 2');
+  assert.notEqual(outHariboD2.line, outHariboD1.line, 'Haribo response changes on Day 2');
+
+  supState.ongoingElectionDay = 3;
+  const outTaoD3 = expressCandidateSupport(supState, 'bear-01', { campaign });
+  const outMeimeiD3 = expressCandidateSupport(supState, 'bear-03', { campaign });
+  const outHariboD3 = expressCandidateSupport(supState, 'bear-04', { campaign });
+  assert.equal(new Set([outTaoD1.line, outTaoD2.line, outTaoD3.line]).size, 3, 'Xiaotao has 3 distinct daily lines');
+  assert.equal(new Set([outMeimeiD1.line, outMeimeiD2.line, outMeimeiD3.line]).size, 3, 'Meimei has 3 distinct daily lines');
+  assert.equal(new Set([outHariboD1.line, outHariboD2.line, outHariboD3.line]).size, 3, 'Haribo has 3 distinct daily lines');
+
+  // Advancing island day within the same campaignDay also unlocks & rotates response
+  const islandDayState = { ...freshSave(), player: 'bear-05', day: 1, ongoingElectionDay: 1 };
+  const firstIslandDay = expressCandidateSupport(islandDayState, 'bear-01', { campaign });
+  islandDayState.day = 2;
+  assert.equal(canSupportCandidate('bear-01', islandDayState, { campaign }), true);
+  const nextIslandDay = expressCandidateSupport(islandDayState, 'bear-01', { campaign });
+  assert.equal(nextIslandDay.supported, true);
+  assert.notEqual(nextIslandDay.line, firstIslandDay.line);
+
+  // Pure companionship: does not alter election.js vote calculation
+  const elRunA = createElectionState(campaign, 'bear-01');
+  const elRunB = createElectionState(campaign, 'bear-01');
+  runCampaignActivity(elRunA, campaign, 'speech', 'cafe');
+  runCampaignActivity(elRunA, campaign, 'visit', 'grandma');
+  runCampaignActivity(elRunA, campaign, 'market');
+  runCampaignActivity(elRunB, campaign, 'speech', 'cafe');
+  runCampaignActivity(elRunB, campaign, 'visit', 'grandma');
+  runCampaignActivity(elRunB, campaign, 'market');
+  assert.deepEqual(elRunA.results, elRunB.results);
+
+  // Completing election clears candidateSupport for next term
+  recordElectionOutcome(supState, elRunA.results, 'bear-01', campaign);
+  assert.deepEqual(supState.candidateSupport, { term: 3, byBear: {} });
+
+  // Corrupt inputs never throw
+  assert.doesNotThrow(() => canSupportCandidate('bear-01', null, { campaign: null }));
+  assert.doesNotThrow(() => expressCandidateSupport(null, '__proto__', { campaign: null }));
+  assert.equal(pickCandidateSupportLine('bear-02', supState, { campaign }), null);
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103), Policy Rally (#104) & Candidate Support (#105) tests passed!');
