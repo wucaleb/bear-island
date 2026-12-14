@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -4817,6 +4817,41 @@ async function start() {
       };
     }
 
+    buildSupportExtra(resident, title, displayName, onClose = null) {
+      if (!canSupportCandidate(resident?.data?.id, state, { campaign })) return null;
+      return {
+        secondaryLabel: CANDIDATE_SUPPORT_LABEL,
+        secondaryHandler: () => this.supportCandidate(resident, title, displayName, onClose)
+      };
+    }
+
+    supportCandidate(resident, title, displayName, onClose = null) {
+      const { data, sprite } = resident;
+      const outcome = expressCandidateSupport(state, data.id, { campaign });
+      if (!outcome.supported || !outcome.line) {
+        this.ui.close();
+        return;
+      }
+      sound.play('collect');
+      if (sprite) {
+        this.spawnFloatingGlyph(sprite.x - 8, sprite.y - 26, '💐', '#243a33', '#fff9ec', 20);
+        this.spawnFloatingEffect(sprite.x + 8, sprite.y - 30, 'heart', '♥', { targetPx: 22, color: '#e36f7d' });
+      }
+      this.save();
+      this.ui.show(
+        title,
+        displayName,
+        [outcome.line],
+        null,
+        null,
+        () => {
+          if (this.talkingResident === resident) this.talkingResident = null;
+          onClose?.();
+        },
+        { art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } }
+      );
+    }
+
     acceptNicknameChoice(resident, proposal, displayName) {
       const outcome = acceptNicknameProposal(state, resident.data.id, proposal.nickname);
       if (!outcome.accepted) return;
@@ -4891,11 +4926,12 @@ async function start() {
           return;
         }
         const giftExtra = this.buildGiftExtra(resident);
+        const supportExtra = this.buildSupportExtra(resident, title, displayName);
         const strollLabel = canStroll ? '🐾 答應一起散步' : null;
         const strollHandler = canStroll ? () => this.acceptDailyStroll(resident, todayEv) : null;
         this.ui.show(title,displayName,lines,strollLabel,strollHandler,() => {
           if (this.talkingResident === resident) this.talkingResident = null;
-        },{ ...(giftExtra ?? {}), art: portraitArt });
+        },{ ...(giftExtra ?? {}), ...(supportExtra ?? {}), art: portraitArt });
       };
       if (distance(this.position.x,this.position.y,resPt) > 48) {
         this.ui.show(title,displayName,residentPersonalitySummary(data),'打招呼',speak,null,{ art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } });
@@ -5613,11 +5649,13 @@ async function start() {
         : '💭 島上偶遇';
       const displayName = isMayor ? data.name + '市長' : data.name;
       const giftExtra = this.buildGiftExtra(walker);
+      const resumeWalker = () => { walker.pauseUntil = performance.now() + 1200; };
+      const supportExtra = this.buildSupportExtra(walker, title, displayName, resumeWalker);
       sound.play('page');
       this.ui.show(title, displayName, lines, null, null, () => {
         if (this.talkingResident === walker) this.talkingResident = null;
-        walker.pauseUntil = performance.now() + 1200;
-      }, { ...(giftExtra ?? {}), art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } });
+        resumeWalker();
+      }, { ...(giftExtra ?? {}), ...(supportExtra ?? {}), art: { kind: 'portrait', bearId: data.id, image: bearById.get(data.id)?.portrait ?? data.portrait, alt: displayName } });
     }
 
     updateResidentApproach(time, dt) {

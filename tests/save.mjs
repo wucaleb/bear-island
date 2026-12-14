@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1076,4 +1076,65 @@ assert.equal(dirtyRally.lastCampaignDay, 0);
 assert.equal(dirtyRally.summaries.length, MAX_POLICY_RALLY_SUMMARIES);
 assert.ok(dirtyRally.summaries.every(s => s.speeches.length === 1 && s.speeches[0].bearId === 'bear-01'));
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, and policy rally tests passed.');
+// Candidate support save round-trip, legacy default & corrupt cleanup (#105)
+assert.deepEqual(defaults.candidateSupport, { term: 2, byBear: {} });
+const supStore = memStore();
+const supSaveState = {
+  ...freshSave(),
+  day: 4,
+  ongoingElectionDay: 2,
+  candidateSupport: {
+    term: 2,
+    byBear: {
+      'bear-01': { campaignDay: 2, islandDay: 4 },
+      'bear-03': { campaignDay: 1, islandDay: 4 }
+    }
+  }
+};
+assert.equal(writeSave(supSaveState, supStore), true);
+const supReloaded = readSave(supStore);
+assert.deepEqual(supReloaded.candidateSupport, {
+  term: 2,
+  byBear: {
+    'bear-01': { campaignDay: 2, islandDay: 4 },
+    'bear-03': { campaignDay: 1, islandDay: 4 }
+  }
+});
+
+const legacyNoSupportStore = memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', day: 5, player: 'bear-02' })
+});
+assert.deepEqual(readSave(legacyNoSupportStore).candidateSupport, { term: 2, byBear: {} });
+
+const dirtySupport = sanitizeCandidateSupport({
+  term: 1,
+  byBear: {
+    '__proto__': { campaignDay: 1, islandDay: 1 },
+    'bear-01': { campaignDay: 2, islandDay: 3 },
+    'bear-03': { campaignDay: 9, islandDay: 1 },
+    'bear-04': { campaignDay: 1, islandDay: 0 },
+    'bear-99': { campaignDay: 1, islandDay: 1 }
+  }
+}, 2);
+assert.equal(({}).polluted, undefined);
+assert.equal(dirtySupport.term, 2);
+assert.deepEqual(dirtySupport.byBear, {});
+
+const dirtyEntriesSameTerm = sanitizeCandidateSupport({
+  term: 3,
+  byBear: {
+    '__proto__': { campaignDay: 1, islandDay: 1 },
+    'bear-01': { campaignDay: 2, islandDay: 3 },
+    'bear-03': { campaignDay: 9, islandDay: 1 },
+    'bear-04': { campaignDay: 1, islandDay: 0 },
+    'bear-99': { campaignDay: 1, islandDay: 1 }
+  }
+}, 3);
+assert.deepEqual(dirtyEntriesSameTerm, {
+  term: 3,
+  byBear: {
+    'bear-01': { campaignDay: 2, islandDay: 3 }
+  }
+});
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, and candidate support tests passed.');

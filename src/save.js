@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -203,6 +203,7 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
     count: 0,
     lastCampaignDay: 0
   }, nextTerm);
+  state.candidateSupport = sanitizeCandidateSupport(null, nextTerm);
   return record;
 }
 
@@ -243,6 +244,7 @@ export const freshSave = () => ({
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
   weeklyJournal: [],
   policyRally: sanitizePolicyRally(null),
+  candidateSupport: sanitizeCandidateSupport(null),
   election: null, electionHistory: [],
   settings: { ...DEFAULT_SETTINGS }
 });
@@ -365,6 +367,7 @@ export function readSave(storage = globalThis.localStorage) {
       state.election = state.electionHistory[state.electionHistory.length - 1];
     }
     state.policyRally = sanitizePolicyRally(raw.policyRally, expectedCampaignTerm(state));
+    state.candidateSupport = sanitizeCandidateSupport(raw.candidateSupport, expectedCampaignTerm(state));
     state.settings = sanitizeSettings(raw.settings);
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.

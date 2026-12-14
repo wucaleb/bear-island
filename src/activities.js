@@ -7563,3 +7563,140 @@ export function buildPolicyRallyJournalSummary(state = {}, options = {}) {
     candidateDigest
   };
 }
+
+export const CANDIDATE_SUPPORT_LABEL = '🤝 我支持你';
+
+const SAFE_CANDIDATE_SUPPORT_LINES = Object.freeze({
+  'bear-01': Object.freeze([
+    '咦、真的嗎……？突然被你這樣正面支持，其實我心裡有點受寵若驚呢。我不會太張揚，會先把大家在意的小細節一件件看仔細的。',
+    '聽你這麼說我放心不少……剛才看大家聊政見差點又緊張起來，有你這句鼓勵，怎麼把商店街顧得更順心，好我會在思考看看！',
+    '快要投票了你還特地來替我打氣呀……雖然站上台還是會有一點點慌，不過收到這份心意就很踏實了，謝謝你。'
+  ]),
+  'bear-03': Object.freeze([
+    '呀……聽到你說支持我，心裡就像剛被晨光染上淡粉色的花瓣一樣暖呼呼的呢！我會把公園與海岸的光影照顧得更柔和的。',
+    '謝謝你的應援呀～這份鼓勵比午後琥珀色的陽光還要閃亮，讓我也更有信心用醫者般的細心去守護大家的生活呢。',
+    '選前的微風吹起來像水彩畫一樣呢……今年的楓葉緩緩的飄落……能收到你這麼溫柔的支持，真的讓我好感動。'
+  ]),
+  'bear-04': Object.freeze([
+    '……嗯，我聽見了。被這麼直接地支持，還是有一點害羞……但謝謝你，我會記得這份溫暖。',
+    '……謝謝你的鼓勵。書中的故事還是要靠自己的努力去實踐，既然決定參選了，我會安靜地把每件事做好。',
+    '明天就要投票了……站在大家面前還是會緊張。不過聽見你說支持我……心裡靜了很多。謝謝。'
+  ])
+});
+
+/** Check whether a bear ID is an active election candidate in campaign data. */
+export function isElectionCandidate(bearId, campaignOverride) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return false;
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  if (!campaign || typeof campaign !== 'object' || !Array.isArray(campaign.candidates)) return false;
+  return campaign.candidates.some(c => c && c.id === bearId);
+}
+
+/** Sanitize and bound persisted per-candidate campaign support records for backward-compatible saves. */
+export function sanitizeCandidateSupport(raw, fallbackTerm = 2) {
+  const safeFallbackTerm = Number.isInteger(fallbackTerm) && fallbackTerm >= 2 ? fallbackTerm : 2;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const rawTerm = Number.isInteger(src.term) && src.term >= 2 ? src.term : null;
+  const term = rawTerm !== null && rawTerm >= safeFallbackTerm ? rawTerm : safeFallbackTerm;
+  const sameTerm = rawTerm === term;
+  const byBear = {};
+  if (sameTerm && src.byBear && typeof src.byBear === 'object' && !Array.isArray(src.byBear)) {
+    for (const id of VALID_BEAR_IDS) {
+      if (!Object.hasOwn(src.byBear, id)) continue;
+      const entry = src.byBear[id];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const campaignDay = Number.isInteger(entry.campaignDay) && entry.campaignDay >= 1 && entry.campaignDay <= 3
+        ? entry.campaignDay
+        : 0;
+      const islandDay = Number.isInteger(entry.islandDay) && entry.islandDay >= 1
+        ? entry.islandDay
+        : 0;
+      if (campaignDay >= 1 && islandDay >= 1) {
+        byBear[id] = { campaignDay, islandDay };
+      }
+    }
+  }
+  return { term, byBear };
+}
+
+function resolveCandidateSupportContext(bearId, state = {}, options = {}) {
+  const validBear = typeof bearId === 'string' && VALID_BEAR_IDS.has(bearId) ? bearId : null;
+  if (!state || typeof state !== 'object' || Array.isArray(state) || !validBear) {
+    return { valid: false, alreadySupportedToday: false, bearId: validBear, campaignDay: 0, islandDay: 1, term: 2 };
+  }
+  const campaignDay = Number.isInteger(state.ongoingElectionDay) && state.ongoingElectionDay >= 1 && state.ongoingElectionDay <= 3
+    ? state.ongoingElectionDay
+    : 0;
+  const islandDay = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  const term = expectedCampaignTerm(state);
+  if (campaignDay < 1 || state.player === validBear || !isElectionCandidate(validBear, options?.campaign)) {
+    return { valid: false, alreadySupportedToday: false, bearId: validBear, campaignDay, islandDay, term };
+  }
+  const supportState = sanitizeCandidateSupport(state.candidateSupport, term);
+  const prev = Object.hasOwn(supportState.byBear, validBear) ? supportState.byBear[validBear] : null;
+  const alreadySupportedToday = Boolean(prev && prev.campaignDay === campaignDay && prev.islandDay === islandDay);
+  return { valid: true, alreadySupportedToday, bearId: validBear, campaignDay, islandDay, term };
+}
+
+/** Return true when the player can currently express support to this candidate without spamming today. */
+export function canSupportCandidate(bearId, state = {}, options = {}) {
+  const ctx = resolveCandidateSupportContext(bearId, state, options);
+  return ctx.valid && !ctx.alreadySupportedToday;
+}
+
+/** Pick a personality-matched, daily-varying support response line for a candidate. */
+export function pickCandidateSupportLine(bearId, state = {}, options = {}) {
+  if (!isElectionCandidate(bearId, options?.campaign)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const cand = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.find(c => c && c.id === bearId)
+    : null;
+  const rawLines = Array.isArray(cand?.supportLines) ? cand.supportLines : [];
+  const cleanLines = rawLines.filter(line => typeof line === 'string' && line.trim()).map(line => line.trim());
+  const pool = cleanLines.length ? cleanLines : (SAFE_CANDIDATE_SUPPORT_LINES[bearId] ?? []);
+  if (!pool.length) return null;
+
+  const campaignDay = Number.isInteger(options?.campaignDay) && options.campaignDay >= 1
+    ? Math.min(3, options.campaignDay)
+    : (Number.isInteger(state?.ongoingElectionDay) && state.ongoingElectionDay >= 1
+      ? Math.min(3, state.ongoingElectionDay)
+      : 1);
+  const islandDay = Number.isInteger(options?.islandDay) && options.islandDay >= 1
+    ? options.islandDay
+    : (Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1);
+  const idx = Math.abs((campaignDay - 1) + (islandDay - 1)) % pool.length;
+  return pool[idx];
+}
+
+/** Record pure-companionship support toward a candidate for today and return their response. */
+export function expressCandidateSupport(state, bearId, options = {}) {
+  const ctx = resolveCandidateSupportContext(bearId, state, options);
+  if (!ctx.valid || ctx.alreadySupportedToday) {
+    return {
+      supported: false,
+      alreadySupportedToday: ctx.alreadySupportedToday,
+      bearId: ctx.bearId,
+      campaignDay: ctx.campaignDay,
+      islandDay: ctx.islandDay,
+      term: ctx.term,
+      line: null
+    };
+  }
+  const prev = sanitizeCandidateSupport(state.candidateSupport, ctx.term);
+  prev.byBear[ctx.bearId] = { campaignDay: ctx.campaignDay, islandDay: ctx.islandDay };
+  state.candidateSupport = sanitizeCandidateSupport(prev, ctx.term);
+  const line = pickCandidateSupportLine(ctx.bearId, state, {
+    ...options,
+    campaignDay: ctx.campaignDay,
+    islandDay: ctx.islandDay
+  });
+  return {
+    supported: true,
+    alreadySupportedToday: false,
+    bearId: ctx.bearId,
+    campaignDay: ctx.campaignDay,
+    islandDay: ctx.islandDay,
+    term: ctx.term,
+    line
+  };
+}

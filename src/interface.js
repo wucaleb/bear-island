@@ -134,6 +134,7 @@ export function bindInterface(state, bears, places, actions) {
   let fullMessage = '';
   let action;
   let extraAction;
+  let secondaryAction;
   let closeCallback;
   let notebookReturn;
 
@@ -173,6 +174,8 @@ export function bindInterface(state, bears, places, actions) {
     by('detail-action').hidden = !action || !isLast;
     const extraBtn = by('detail-extra');
     if (extraBtn) extraBtn.hidden = !extraAction || !isLast;
+    const secBtn = by('detail-secondary');
+    if (secBtn) secBtn.hidden = !secondaryAction || !isLast;
     const chars = [...fullMessage];
     if (chars.length <= 1) {
       purpose.textContent = fullMessage;
@@ -194,6 +197,7 @@ export function bindInterface(state, bears, places, actions) {
     details.hidden = true;
     action = null;
     extraAction = null;
+    secondaryAction = null;
     pages = [];
     pageIndex = 0;
     const badgeEl = by('detail-badge');
@@ -247,6 +251,9 @@ export function bindInterface(state, bears, places, actions) {
     const extraBtn = by('detail-extra');
     if (extraBtn) extraBtn.textContent = extra?.label ?? '';
     extraAction = extra?.handler ?? null;
+    const secBtn = by('detail-secondary');
+    if (secBtn) secBtn.textContent = extra?.secondaryLabel ?? '';
+    secondaryAction = extra?.secondaryHandler ?? null;
     closeCallback = onClose ?? null;
     details.hidden = false;
     interact.hidden = true;
@@ -1455,6 +1462,8 @@ export function bindInterface(state, bears, places, actions) {
   by('detail-action').onclick = () => action?.();
   const detailExtraBtn = by('detail-extra');
   if (detailExtraBtn) detailExtraBtn.onclick = () => extraAction?.();
+  const detailSecondaryBtn = by('detail-secondary');
+  if (detailSecondaryBtn) detailSecondaryBtn.onclick = () => secondaryAction?.();
   by('close').onclick = close;
   let lbMode = 'track';
   const renderLeaderboard = () => {
