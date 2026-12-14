@@ -840,6 +840,14 @@ body[data-overlay=true] #touch-stick{
   border-radius:10px;padding:6px 12px;font-size:.83rem;font-weight:600;cursor:pointer;
 }
 .el-event-btn:hover{background:#f7e4c1;}
+.election-schedule-box{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#faf5e8;border:1px solid #d9c8a3;display:grid;gap:4px;}
+.election-schedule-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;color:#4a3c2d;}
+.election-stage-pill{font-size:.72rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#e4e8dc;color:#385443;white-space:nowrap;}
+.election-stage-pill[data-stage=platform],.election-stage-pill[data-stage=canvass]{background:#f3dfc2;color:#734218;}
+.election-stage-pill[data-stage=voting],.election-stage-pill[data-stage=counting]{background:#f0d4ca;color:#7a3026;}
+.election-stage-pill[data-stage=inauguration]{background:#4f7a5f;color:#fffaf0;}
+#notebook .election-schedule-summary{margin:0;font-size:.78rem;color:#3d4d3e;line-height:1.45;}
+#notebook .election-schedule-note{margin:0;font-size:.73rem;color:#6b5c49;line-height:1.4;}
 #political-current{margin:0 0 8px;font-size:.82rem;color:#4f5f4b;line-height:1.45;background:#f8f4e8;border:1px solid rgba(124,104,76,.18);border-radius:10px;padding:8px 10px;}
 .policy-effects-box{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#f4f7ef;border:1px solid #c7d5be;display:grid;gap:5px;}
 .policy-effects-title{margin:0;font-size:.79rem;font-weight:750;color:#355642;}

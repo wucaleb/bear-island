@@ -3362,7 +3362,226 @@ export function buildMayorHistoryRecords(state = {}, campaignOverride) {
   };
 }
 
-export function hallNoticeLines(baseText, state) {
+/** Derive read-only approximate next-election timing from existing island season & term history without countdown pressure. */
+function deriveNextElectionEstimate(state, currentDay) {
+  const safeDay = Number.isInteger(currentDay) && currentDay >= 1 ? currentDay : 1;
+  const curSeason = seasonForDay(safeDay);
+  const daysToNextSeason = SEASON_LENGTH_DAYS - curSeason.dayOfSeason + 1;
+  const nextSeasonStartDay = safeDay + daysToNextSeason;
+  const nextSeason = seasonForDay(nextSeasonStartDay);
+
+  const rawHistory = Array.isArray(state?.electionHistory) ? state.electionHistory : [];
+  const validHistory = rawHistory
+    .filter(e => e && typeof e === 'object' && !Array.isArray(e) && Number.isInteger(e.electedDay) && e.electedDay >= 1)
+    .map(e => ({
+      term: Number.isInteger(e.term) && e.term >= 2 ? e.term : 2,
+      electedDay: e.electedDay
+    }))
+    .sort((a, b) => (a.term - b.term) || (a.electedDay - b.electedDay));
+
+  if (validHistory.length >= 2) {
+    const first = validHistory[0];
+    const last = validHistory[validHistory.length - 1];
+    const span = last.electedDay - first.electedDay;
+    if (span > 0) {
+      const avgInterval = Math.max(1, Math.round(span / (validHistory.length - 1)));
+      const approxDay = last.electedDay + avgInterval;
+      if (approxDay > safeDay) {
+        return {
+          shortApprox: '大約第 ' + approxDay + ' 天前後',
+          detail: '依過往每約 ' + avgInterval + ' 天舉辦一屆推估，大約第 ' + approxDay + ' 天前後（亦可依心意隨時於市政廳開選，無時間壓力）'
+        };
+      }
+      return {
+        shortApprox: '約換季「' + nextSeason.icon + ' ' + nextSeason.label + '」前後或隨時自由開選',
+        detail: '已屆過往約每 ' + avgInterval + ' 天舉辦一屆的節奏，約可在換季（' + nextSeason.icon + ' ' + nextSeason.label + '）前後或依心意隨時自由舉辦，沒有時間壓力'
+      };
+    }
+  }
+
+  return {
+    shortApprox: '約下個季節（' + nextSeason.icon + ' ' + nextSeason.label + '・第 ' + nextSeasonStartDay + ' 天前後）',
+    detail: '約下個季節交替時（' + nextSeason.icon + ' ' + nextSeason.label + '・約第 ' + nextSeasonStartDay + ' 天前後）或隨時至市政廳展開 3 天選戰慶典，完全沒有期限壓力'
+  };
+}
+
+/**
+ * Build a read-only election schedule & phase summary from existing save and election state.
+ * Maps existing 3-day campaign + voting/result/inauguration flow into:
+ * 政見發表 / 拉票 / 投票日 / 開票 / 就職 / 非選戰期間.
+ */
+export function buildElectionScheduleStatus(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const currentDay = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const elState = options?.electionState && typeof options.electionState === 'object' && !Array.isArray(options.electionState)
+    ? options.electionState
+    : null;
+
+  const totalDays = Number.isInteger(elState?.totalDays) && elState.totalDays >= 1
+    ? elState.totalDays
+    : (Number.isInteger(campaign?.totalDays) && campaign.totalDays >= 1 ? campaign.totalDays : 3);
+
+  const mayorId = currentMayorId(safeState);
+  const rawMayorName = typeof safeState.election?.mayorName === 'string' ? safeState.election.mayorName.trim() : '';
+  const mayorName = (safeState.election && rawMayorName && VALID_BEAR_IDS.has(safeState.election.mayorId))
+    ? rawMayorName
+    : (DEFAULT_MAYOR_NAMES[mayorId] ?? '胖胖');
+  const term = (safeState.election && Number.isInteger(safeState.election.term) && safeState.election.term >= 2)
+    ? safeState.election.term
+    : 1;
+
+  const ongoingRaw = Number.isInteger(safeState.ongoingElectionDay) && safeState.ongoingElectionDay >= 1
+    ? safeState.ongoingElectionDay
+    : 0;
+  const elPhase = typeof elState?.phase === 'string' ? elState.phase : null;
+  const festivalNote = '選戰是島上的溫暖節慶，沒有輸贏懲罰與數字焦慮，照自己喜歡的步調參與就好。';
+
+  if (elPhase === 'voting') {
+    return {
+      stageId: 'counting',
+      stageLabel: '開票',
+      isOngoing: true,
+      campaignDay: totalDays,
+      totalDays,
+      countdownDays: 0,
+      countdownLabel: '投票日倒數 0 天（開票唱票中）',
+      mayorId,
+      mayorName,
+      term,
+      currentDay,
+      shortApprox: '',
+      nextElectionText: '',
+      journalTitle: '🗳️ 選戰階段：開票',
+      journalSummary: '目前進入「開票」階段（投票日倒數 0 天），六位島民的選票正在一張張唱票揭曉新任島長。',
+      noticeLine: '🗳️ 選戰日程提示：目前為「開票」階段（投票日倒數 0 天），大家正聚在廣場聽唱票揭曉新任島長！',
+      festivalNote
+    };
+  }
+
+  const isCampaignActive = elPhase === 'campaign' || ongoingRaw >= 1;
+  if (isCampaignActive) {
+    const rawDay = elPhase === 'campaign' && Number.isInteger(elState?.day) && elState.day >= 1
+      ? elState.day
+      : Math.max(1, ongoingRaw);
+    const campaignDay = Math.min(totalDays, Math.max(1, rawDay));
+    const countdownDays = Math.max(0, totalDays - campaignDay);
+
+    if (campaignDay >= totalDays) {
+      return {
+        stageId: 'voting',
+        stageLabel: '投票日',
+        isOngoing: true,
+        campaignDay,
+        totalDays,
+        countdownDays: 0,
+        countdownLabel: '投票日倒數 0 天',
+        mayorId,
+        mayorName,
+        term,
+        currentDay,
+        shortApprox: '',
+        nextElectionText: '',
+        journalTitle: '🗳️ 選戰階段：投票日',
+        journalSummary: '目前是選戰第 ' + campaignDay + '／' + totalDays + ' 天「投票日」階段（投票日倒數 0 天），完成本日競選活動即進入開票揭曉。',
+        noticeLine: '📣 選戰日程提示：目前為「投票日」階段（第 ' + campaignDay + '／' + totalDays + ' 天，倒數 0 天），完成本日活動即進入開票！',
+        festivalNote
+      };
+    }
+
+    if (campaignDay >= 2) {
+      return {
+        stageId: 'canvass',
+        stageLabel: '拉票',
+        isOngoing: true,
+        campaignDay,
+        totalDays,
+        countdownDays,
+        countdownLabel: '投票日倒數 ' + countdownDays + ' 天',
+        mayorId,
+        mayorName,
+        term,
+        currentDay,
+        shortApprox: '',
+        nextElectionText: '',
+        journalTitle: '📣 選戰階段：拉票',
+        journalSummary: '目前是選戰第 ' + campaignDay + '／' + totalDays + ' 天「拉票」階段，距離投票日倒數 ' + countdownDays + ' 天；可以輕鬆拜訪島民聊聊政見。',
+        noticeLine: '📣 選戰日程提示：目前為「拉票」階段（第 ' + campaignDay + '／' + totalDays + ' 天），投票日倒數 ' + countdownDays + ' 天。',
+        festivalNote
+      };
+    }
+
+    return {
+      stageId: 'platform',
+      stageLabel: '政見發表',
+      isOngoing: true,
+      campaignDay,
+      totalDays,
+      countdownDays,
+      countdownLabel: '投票日倒數 ' + countdownDays + ' 天',
+      mayorId,
+      mayorName,
+      term,
+      currentDay,
+      shortApprox: '',
+      nextElectionText: '',
+      journalTitle: '📢 選戰階段：政見發表',
+      journalSummary: '目前是選戰第 ' + campaignDay + '／' + totalDays + ' 天「政見發表」階段，距離投票日倒數 ' + countdownDays + ' 天；聽聽大家對小島的期待吧。',
+      noticeLine: '📣 選戰日程提示：目前為「政見發表」階段（第 ' + campaignDay + '／' + totalDays + ' 天），投票日倒數 ' + countdownDays + ' 天。',
+      festivalNote
+    };
+  }
+
+  const estimate = deriveNextElectionEstimate(safeState, currentDay);
+  const electedToday = Boolean(
+    safeState.election
+    && Number.isInteger(safeState.election.electedDay)
+    && safeState.election.electedDay === currentDay
+  );
+  if (elPhase === 'result' || electedToday) {
+    return {
+      stageId: 'inauguration',
+      stageLabel: '就職',
+      isOngoing: false,
+      campaignDay: 0,
+      totalDays,
+      countdownDays: 0,
+      countdownLabel: '開票已圓滿落幕',
+      mayorId,
+      mayorName,
+      term,
+      currentDay,
+      shortApprox: estimate.shortApprox,
+      nextElectionText: estimate.detail,
+      journalTitle: '👑 選戰階段：就職',
+      journalSummary: '第 ' + term + ' 屆島長「' + mayorName + '」今日就職！新政見效果已同步生效，下次選舉' + estimate.shortApprox + '（無時間壓力）。',
+      noticeLine: '👑 選戰日程提示：目前為「就職」階段，第 ' + term + ' 屆島長「' + mayorName + '」今日上任並展開島嶼服務！',
+      festivalNote
+    };
+  }
+
+  return {
+    stageId: 'offseason',
+    stageLabel: '非選戰期間',
+    isOngoing: false,
+    campaignDay: 0,
+    totalDays,
+    countdownDays: null,
+    countdownLabel: '無固定倒數',
+    mayorId,
+    mayorName,
+    term,
+    currentDay,
+    shortApprox: estimate.shortApprox,
+    nextElectionText: estimate.detail,
+    journalTitle: '🗓️ 選戰階段：非選戰期間',
+    journalSummary: '現任島長：第 ' + term + ' 屆「' + mayorName + '」。下次選舉大約時間：' + estimate.detail + '。',
+    noticeLine: '🗓️ 選戰日程提示：目前為非選戰期間，現任第 ' + term + ' 屆島長「' + mayorName + '」服務中；下次選舉' + estimate.shortApprox + '（隨時可自由開選，無時間壓力）。',
+    festivalNote
+  };
+}
+
+export function hallNoticeLines(baseText, state, options = {}) {
   const el = state?.election;
   const lines = [baseText];
   const ongoing = ongoingCampaignNotice(state);
@@ -3376,6 +3595,10 @@ export function hallNoticeLines(baseText, state) {
     lines.push(
       '🗳️ 第 ' + el.term + ' 屆小熊島長選舉結果公告：恭喜「' + el.mayorName + '」以 ' + el.winnerVotes + ' 票（得票率 ' + el.winnerRate + '%、平均支持度 ' + el.avgSupport + '%）當選現任島長！' + summary
     );
+  }
+  const schedule = buildElectionScheduleStatus(state, options);
+  if (schedule?.noticeLine) {
+    lines.push(schedule.noticeLine);
   }
   const effects = activePolicyEffectSummaries(state).map(s => `${s.icon} ${s.title}：${s.journalHint}`);
   if (effects.length) {
