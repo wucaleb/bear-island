@@ -1769,7 +1769,10 @@ export function recordFishCatch(state, fishOrId, context = {}) {
 
   const wasCompleteBefore = isFishCatalogComplete(cleanCaught);
   const isNewFish = isValidFish && !cleanCaught.includes(fishId);
-  if (isNewFish) cleanCaught.push(fishId);
+  if (isNewFish) {
+    cleanCaught.push(fishId);
+    recordWeeklyMilestone(state, 'fishNew', context?.day ?? state.day);
+  }
 
   const complete = isFishCatalogComplete(cleanCaught);
   if (!complete) {
@@ -2397,6 +2400,7 @@ export function recordDailyWishCompletion(state, options = {}) {
     }
   };
   state.dailyWishRecord = nextRecord;
+  recordWeeklyMilestone(state, 'wishNew', day);
   return {
     recorded: true,
     day,
@@ -2558,6 +2562,7 @@ export function recordHiddenSpotDiscovery(state, spot) {
   if (!Array.isArray(state.hiddenSpots)) state.hiddenSpots = [];
   if (state.hiddenSpots.includes(spot.id)) return false;
   state.hiddenSpots.push(spot.id);
+  recordWeeklyMilestone(state, 'spotNew', state.day);
   return true;
 }
 
@@ -5381,6 +5386,9 @@ export function markEventLetterRead(state, letterId) {
   if (!state.lettersRead.includes(letterId)) {
     state.lettersRead.push(letterId);
     changed = true;
+    if (ISLAND_LETTERS.some(m => m.id === letterId)) {
+      recordWeeklyMilestone(state, 'letterNew', state.day);
+    }
   }
   if (Array.isArray(state.eventLetters)) {
     for (const mail of state.eventLetters) {
@@ -5515,4 +5523,431 @@ export function resolveGoalImage(goal, options = {}) {
   if (goal.id === 'bake') return resolveItemImage('honey-croissant', options);
   if (goal.id === 'gift') return resolveItemImage('sea-latte', options);
   return null;
+}
+
+export const MAX_WEEKLY_JOURNAL_WEEKS = 12;
+
+export const WEEKLY_MILESTONE_FIELDS = Object.freeze([
+  'wishNew',
+  'fishNew',
+  'treasureNew',
+  'spotNew',
+  'placeNew',
+  'keepsakeNew',
+  'letterNew'
+]);
+
+export const WEEKLY_CLOSING_LINES = Object.freeze({
+  'bear-01': Object.freeze({
+    name: '小濤',
+    rich: Object.freeze([
+      '這七天悄悄累積了不少新發現與小故事呢……雖然平常不愛張揚，但我其實一直有在替你記著。好我會在思考看看，下週要不要一起去看看沒注意過的角落！',
+      '原來這週已經慢慢收集了這麼多回憶呀……沒什麼好慌張的，能照著自己的節奏把島嶼逛熟最踏實了。好我會在思考看看，下週先去哪裡晃晃呢！'
+    ]),
+    cozy: Object.freeze([
+      '這一週平平穩穩地過去了……有時候低調散步、聽聽海風，就算沒有特別的安排也滿舒服的。下週再一起慢慢觀察島上的變化吧！',
+      '吹著這週的風晃了一圈，發現島上還是照常悠哉地轉動著呢……不急著趕什麼進度，好我會在思考看看下週想去看哪片海景。'
+    ])
+  }),
+  'bear-02': Object.freeze({
+    name: '胖胖',
+    rich: Object.freeze([
+      '這七天在島上走走停停，收穫了好多溫暖的小片段呀……你看，繞遠路果然是認識小熊島最快的捷徑，下週也慢慢來就好。',
+      '不知不覺又陪著你走過滿滿一週呢……那些釣上來的魚、收到的信和小物，都是不急不趕累積起來的寶藏，下週也繼續悠哉散步吧。'
+    ]),
+    cozy: Object.freeze([
+      '這一週安安穩穩地過去了呀……偶爾坐在長椅上看著遠山發呆，也是一段很棒的島嶼時光，慢慢來就好。',
+      '天色和海風都有自己的節奏呢……這週沒有趕行程也很好，下週想出發的時候再慢慢邁步就好。'
+    ])
+  }),
+  'bear-03': Object.freeze({
+    name: '紅毛熊美美',
+    rich: Object.freeze([
+      '這七天被水彩般的日光和這麼多閃亮亮的回憶填滿了呢……真想把這份溫柔節奏收進未來的醫學院筆記裡，下週也要一起綻放喔 ✿',
+      '看著這週的花瓣和微光，還有你收進手札裡的每個小收穫，整座島都像畫冊一樣充滿生命力呢……這就是我想守護的風景呀！'
+    ]),
+    cozy: Object.freeze([
+      '看著這週的風與花瓣緩緩飄落……不用刻意填滿每一頁，淡雅留白的風景本身就已經像溫柔的水彩畫了呢。',
+      '安靜散步的這一週，陽光依然溫柔地照著花圃呀……照顧好心情和腳步，也是成為好醫生的第一步呢。'
+    ])
+  }),
+  'bear-04': Object.freeze({
+    name: '哈瑞寶小熊',
+    rich: Object.freeze([
+      '……這七天你走過的路和收下的故事，我都安靜記在週記裡了。把每個小瞬間實踐出來……比書頁還要溫暖。',
+      '……海聲聽見了這週的每個腳步。不用張揚……只要回頭翻翻手札，就知道自己悄悄走過這麼多風景了。'
+    ]),
+    cozy: Object.freeze([
+      '……海聲和咖啡香陪著度過了這一週。話不用多……只要照著自己的心意自在生活，就已經很足夠了。',
+      '……翻了一週安靜的日子。沒有特別的事也沒關係……有風有海，就是很好的一週。'
+    ])
+  }),
+  'bear-05': Object.freeze({
+    name: 'zion',
+    rich: Object.freeze([
+      '哇！這七天在島上累積了超級多厲害的回憶耶！我從矮矮的視角一路仰望著你的冒險，下週不管去哪裡我也可以一起衝！',
+      '超級棒的一週！又是收信、又是發現新東西，整座島都亮晶晶的！下週的新章節，我也可以陪你繼續大冒險喔！'
+    ]),
+    cozy: Object.freeze([
+      '哇！這七天吹過好多舒服的海風！就算只是到處走走看看，對我來說也是超級好玩的散步，下週我也可以再陪你繞島一圈！',
+      '這週安安靜靜地走過每個路口，從我的小個子視角看過去還是超級有趣！下週想再去哪裡探險，我也可以馬上出發！'
+    ])
+  })
+});
+
+function clampWeeklyCount(value, max = 99) {
+  return Number.isInteger(value) && value > 0 ? Math.min(max, value) : 0;
+}
+
+/** Sanitize persisted per-week journal milestone counters with bounded history length. */
+export function sanitizeWeeklyJournal(raw) {
+  if (!Array.isArray(raw)) return [];
+  const byWeek = new Map();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const week = Number.isInteger(item.week) && item.week >= 1 ? item.week : 0;
+    if (!week) continue;
+    const prev = byWeek.get(week) ?? {
+      week,
+      wishNew: 0,
+      fishNew: 0,
+      treasureNew: 0,
+      spotNew: 0,
+      placeNew: 0,
+      keepsakeNew: 0,
+      letterNew: 0
+    };
+    const next = {
+      week,
+      wishNew: Math.min(7, prev.wishNew + clampWeeklyCount(item.wishNew, 7)),
+      fishNew: Math.min(99, prev.fishNew + clampWeeklyCount(item.fishNew)),
+      treasureNew: Math.min(99, prev.treasureNew + clampWeeklyCount(item.treasureNew)),
+      spotNew: Math.min(99, prev.spotNew + clampWeeklyCount(item.spotNew)),
+      placeNew: Math.min(99, prev.placeNew + clampWeeklyCount(item.placeNew)),
+      keepsakeNew: Math.min(99, prev.keepsakeNew + clampWeeklyCount(item.keepsakeNew)),
+      letterNew: Math.min(99, prev.letterNew + clampWeeklyCount(item.letterNew))
+    };
+    const total = WEEKLY_MILESTONE_FIELDS.reduce((sum, f) => sum + next[f], 0);
+    if (total > 0) byWeek.set(week, next);
+  }
+  return [...byWeek.values()]
+    .sort((a, b) => a.week - b.week)
+    .slice(-MAX_WEEKLY_JOURNAL_WEEKS);
+}
+
+/** Increment a milestone counter on the active week bucket while keeping save size bounded. */
+export function recordWeeklyMilestone(state, field, day = state?.day) {
+  if (!state || typeof state !== 'object' || !WEEKLY_MILESTONE_FIELDS.includes(field)) return null;
+  const safeDay = Number.isInteger(day) && day >= 1
+    ? day
+    : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1);
+  const week = Math.floor((safeDay - 1) / SEASON_LENGTH_DAYS) + 1;
+  const maxVal = field === 'wishNew' ? 7 : 99;
+  const list = sanitizeWeeklyJournal(state.weeklyJournal);
+  let bucket = list.find(entry => entry.week === week);
+  if (!bucket) {
+    bucket = {
+      week,
+      wishNew: 0,
+      fishNew: 0,
+      treasureNew: 0,
+      spotNew: 0,
+      placeNew: 0,
+      keepsakeNew: 0,
+      letterNew: 0
+    };
+    list.push(bucket);
+  }
+  bucket[field] = Math.min(maxVal, bucket[field] + 1);
+  state.weeklyJournal = sanitizeWeeklyJournal(list);
+  return state.weeklyJournal.find(entry => entry.week === week) ?? bucket;
+}
+
+/** Deterministically pick the duty bear for a 7-day journal week across all five bears. */
+export function pickWeeklyDutyBear(state = {}, weekNumber = 1, options = {}) {
+  const safeWeek = Number.isInteger(weekNumber) && weekNumber >= 1 ? weekNumber : 1;
+  const bearId = typeof options?.bearId === 'string' && VALID_BEAR_IDS.has(options.bearId)
+    ? options.bearId
+    : FORECAST_BEAR_ORDER[(safeWeek - 1) % FORECAST_BEAR_ORDER.length];
+  return {
+    bearId,
+    speakerName: LETTER_BEAR_NAMES[bearId] ?? '小濤',
+    roleLabel: '當週值日小熊',
+    week: safeWeek
+  };
+}
+
+function buildLegacyCollectionNote(counts) {
+  const parts = [];
+  if (counts.fishCaughtCount > 0) parts.push('釣獲 ' + counts.fishCaughtCount + ' 種海魚');
+  if (counts.treasureCount > 0) parts.push('收藏 ' + counts.treasureCount + ' 件島嶼小物');
+  if (counts.spotCount > 0) parts.push('發現 ' + counts.spotCount + ' 處秘密角落');
+  if (counts.discoveredCount > 0) parts.push('探訪 ' + counts.discoveredCount + ' 個島上地點');
+  if (counts.keepsakeCount > 0) parts.push('獲得 ' + counts.keepsakeCount + ' 份友誼紀念物');
+  if (counts.storyLettersReadCount > 0) parts.push('讀過 ' + counts.storyLettersReadCount + ' 封禮物信');
+  if (counts.totalWishCompleted > 0 && counts.wishDaysAll.length === 0) {
+    parts.push('完成過 ' + counts.totalWishCompleted + ' 次島嶼心願');
+  }
+  return parts.length ? '旅途累積已收錄：' + parts.join('、') : '';
+}
+
+/** Derive cozy 7-day weekly review entries from existing records with friendly empty fallback. */
+export function buildWeeklyJournalSummary(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' ? state : {};
+  const currentDay = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const currentWeek = Math.floor((currentDay - 1) / SEASON_LENGTH_DAYS) + 1;
+  const currentSeason = seasonForDay(currentDay);
+
+  const buckets = sanitizeWeeklyJournal(safeState.weeklyJournal);
+  const bucketByWeek = new Map(buckets.map(b => [b.week, b]));
+
+  const wishRecord = sanitizeDailyWishRecord(safeState.dailyWishRecord, currentDay);
+  const wishDaysSet = new Set(wishRecord.completedDays);
+  if (
+    Number.isInteger(safeState.dailyGoals?.day)
+    && safeState.dailyGoals.day >= 1
+    && safeState.dailyGoals.bonusClaimed
+    && Array.isArray(safeState.dailyGoals.done)
+    && safeState.dailyGoals.done.length >= 3
+  ) {
+    wishDaysSet.add(safeState.dailyGoals.day);
+  }
+  const wishDaysAll = [...wishDaysSet].sort((a, b) => a - b);
+
+  const eventLettersAll = sanitizeEventLetters(safeState.eventLetters, safeState.lettersRead);
+  const electionHistoryAll = Array.isArray(safeState.electionHistory)
+    ? safeState.electionHistory.filter(e => e && typeof e === 'object' && Number.isInteger(e.electedDay) && e.electedDay >= 1)
+    : [];
+  const fishReward = safeState.fishCatalogReward && typeof safeState.fishCatalogReward === 'object' && !safeState.fishCatalogReward.legacy
+    && Number.isInteger(safeState.fishCatalogReward.completedDay) && safeState.fishCatalogReward.completedDay >= 1
+    ? safeState.fishCatalogReward
+    : null;
+
+  const fishCaughtCount = countCaughtFish(safeState.fishCaught);
+  const treasureCount = countCollectedTreasures(safeState.treasures);
+  const discoveredCount = Array.isArray(safeState.discovered)
+    ? new Set(safeState.discovered.filter(x => typeof x === 'string' && x)).size
+    : 0;
+  const spotCount = Array.isArray(safeState.hiddenSpots)
+    ? new Set(safeState.hiddenSpots.filter(x => typeof x === 'string' && x)).size
+    : 0;
+  const keepsakeCount = Array.isArray(safeState.keepsakes)
+    ? new Set(safeState.keepsakes.filter(x => typeof x === 'string' && x)).size
+    : 0;
+  const storyLettersReadCount = Array.isArray(safeState.lettersRead)
+    ? ISLAND_LETTERS.filter(m => safeState.lettersRead.includes(m.id)).length
+    : 0;
+
+  const hasBucketRecords = buckets.length > 0;
+  const hasDatedRecords = wishDaysAll.length > 0
+    || eventLettersAll.length > 0
+    || electionHistoryAll.length > 0
+    || Boolean(fishReward);
+  const hasLegacyCollections = fishCaughtCount > 0
+    || treasureCount > 0
+    || discoveredCount > 0
+    || spotCount > 0
+    || keepsakeCount > 0
+    || storyLettersReadCount > 0
+    || wishRecord.totalCompleted > 0
+    || (Number.isInteger(safeState.badges) && safeState.badges > 0)
+    || (Number.isInteger(safeState.bestBeachScore) && safeState.bestBeachScore > 0)
+    || (Number.isFinite(safeState.bestRun) && safeState.bestRun > 0)
+    || (Number.isFinite(safeState.bestTrackRun) && safeState.bestTrackRun > 0);
+
+  if (!hasBucketRecords && !hasDatedRecords && !hasLegacyCollections) {
+    return {
+      currentDay,
+      currentWeek,
+      currentSeason,
+      hasRecords: false,
+      emptyMessage: '還沒有寫下週記的回憶……在島上散步、釣魚、許願完成心願或等第 7 天滿一週，這裡就會慢慢收錄溫柔的每週小結喔！',
+      entries: []
+    };
+  }
+
+  const minWindowWeek = Math.max(1, currentWeek - MAX_WEEKLY_JOURNAL_WEEKS + 1);
+  const candidateWeeks = new Set();
+
+  if (hasBucketRecords || hasDatedRecords) {
+    for (let w = minWindowWeek; w < currentWeek; w++) {
+      candidateWeeks.add(w);
+    }
+    for (const b of buckets) {
+      if (b.week >= minWindowWeek && b.week <= currentWeek) candidateWeeks.add(b.week);
+    }
+    for (const d of wishDaysAll) {
+      const w = Math.floor((d - 1) / SEASON_LENGTH_DAYS) + 1;
+      if (w >= minWindowWeek && w <= currentWeek) candidateWeeks.add(w);
+    }
+    for (const mail of eventLettersAll) {
+      const w = Math.floor((mail.day - 1) / SEASON_LENGTH_DAYS) + 1;
+      if (w >= minWindowWeek && w <= currentWeek) candidateWeeks.add(w);
+    }
+    for (const el of electionHistoryAll) {
+      const w = Math.floor((el.electedDay - 1) / SEASON_LENGTH_DAYS) + 1;
+      if (w >= minWindowWeek && w <= currentWeek) candidateWeeks.add(w);
+    }
+    if (fishReward) {
+      const w = Math.floor((fishReward.completedDay - 1) / SEASON_LENGTH_DAYS) + 1;
+      if (w >= minWindowWeek && w <= currentWeek) candidateWeeks.add(w);
+    }
+  } else {
+    // Legacy save with cumulative collections but no dated/weekly records yet
+    candidateWeeks.add(currentWeek > 1 ? Math.max(minWindowWeek, currentWeek - 1) : 1);
+  }
+
+  const legacyNoteText = !hasBucketRecords && hasLegacyCollections
+    ? buildLegacyCollectionNote({
+        fishCaughtCount,
+        treasureCount,
+        spotCount,
+        discoveredCount,
+        keepsakeCount,
+        storyLettersReadCount,
+        totalWishCompleted: wishRecord.totalCompleted,
+        wishDaysAll
+      })
+    : '';
+
+  const sortedWeeks = [...candidateWeeks].sort((a, b) => b - a).slice(0, MAX_WEEKLY_JOURNAL_WEEKS);
+  const entries = [];
+  let legacyAttached = false;
+
+  for (const week of sortedWeeks) {
+    const startDay = (week - 1) * SEASON_LENGTH_DAYS + 1;
+    const endDay = week * SEASON_LENGTH_DAYS;
+    const isCurrentWeek = week === currentWeek;
+    const isCompleted = currentDay > endDay;
+    const daysElapsed = isCurrentWeek ? ((currentDay - 1) % SEASON_LENGTH_DAYS) + 1 : SEASON_LENGTH_DAYS;
+
+    const bucket = bucketByWeek.get(week) ?? null;
+    const wishDays = wishDaysAll.filter(d => d >= startDay && d <= endDay);
+    const wishCount = Math.max(bucket?.wishNew ?? 0, wishDays.length);
+    const fishNew = bucket?.fishNew ?? 0;
+    const treasureNew = bucket?.treasureNew ?? 0;
+    const spotNew = bucket?.spotNew ?? 0;
+    const placeNew = bucket?.placeNew ?? 0;
+    const keepsakeNew = bucket?.keepsakeNew ?? 0;
+
+    const weekEventLetters = eventLettersAll.filter(m => m.day >= startDay && m.day <= endDay);
+    const letterCount = weekEventLetters.length + (bucket?.letterNew ?? 0);
+
+    const weekElections = electionHistoryAll.filter(e => e.electedDay >= startDay && e.electedDay <= endDay);
+    const latestElection = weekElections.length ? weekElections[weekElections.length - 1] : null;
+    const electionNote = latestElection
+      ? '選出第 ' + latestElection.term + ' 屆島長「' + latestElection.mayorName + '」'
+      : '';
+
+    const fishMemorialDoneThisWeek = Boolean(
+      fishReward && fishReward.completedDay >= startDay && fishReward.completedDay <= endDay
+    );
+    const fishMemorialNote = fishMemorialDoneThisWeek
+      ? '集滿港口全部 ' + FISH_CATALOG.length + ' 種海魚圖鑑'
+      : '';
+
+    const activityScore = wishCount + fishNew + treasureNew + spotNew + placeNew + keepsakeNew
+      + letterCount + weekElections.length + (fishMemorialDoneThisWeek ? 1 : 0);
+
+    // For current in-progress week (after week 1), only show it if something already happened this week
+    if (isCurrentWeek && currentWeek > 1 && activityScore === 0) {
+      continue;
+    }
+
+    const season = seasonForDay(startDay);
+    const prevSeason = week > 1 ? seasonForDay((week - 2) * SEASON_LENGTH_DAYS + 1) : null;
+    const nextSeason = isCompleted ? seasonForDay(endDay + 1) : null;
+    const seasonChangeNote = prevSeason
+      ? ('從 ' + prevSeason.icon + ' ' + prevSeason.label + '步入 ' + season.icon + ' ' + season.label
+        + (nextSeason ? '，並準備迎來 ' + nextSeason.icon + ' ' + nextSeason.label : ''))
+      : (season.icon + ' ' + season.label + '初見' + (nextSeason ? '，悄悄迎向 ' + nextSeason.icon + ' ' + nextSeason.label : ''));
+
+    const attachLegacy = Boolean(legacyNoteText && !legacyAttached);
+    if (attachLegacy) legacyAttached = true;
+    const legacyCollectionNote = attachLegacy ? legacyNoteText : '';
+
+    const highlights = [];
+    if (wishCount > 0) highlights.push('✿ 完成心願 ' + wishCount + ' 次');
+    if (fishNew > 0) highlights.push('🎣 新海魚 +' + fishNew);
+    if (treasureNew > 0) highlights.push('🧭 新小物 +' + treasureNew);
+    if (spotNew > 0) highlights.push('✨ 秘密角落 +' + spotNew);
+    if (placeNew > 0) highlights.push('🗺️ 新地點 +' + placeNew);
+    if (keepsakeNew > 0) highlights.push('🎁 紀念物 +' + keepsakeNew);
+    if (letterCount > 0) highlights.push('✉️ 來信 ' + letterCount + ' 封');
+    if (electionNote) highlights.push('🗳️ ' + electionNote);
+    if (fishMemorialDoneThisWeek) highlights.push('🏆 釣魚圖鑑全收集');
+
+    const summaryParts = [];
+    if (wishCount > 0) summaryParts.push('完成了 ' + wishCount + ' 次島嶼心願');
+    if (fishNew > 0) summaryParts.push('在南岸碼頭新釣獲 ' + fishNew + ' 種海魚');
+    if (treasureNew > 0) summaryParts.push('收集了 ' + treasureNew + ' 件島嶼小物');
+    if (spotNew > 0) summaryParts.push('發現了 ' + spotNew + ' 處秘密小角落');
+    if (placeNew > 0) summaryParts.push('走訪記下 ' + placeNew + ' 個新地點');
+    if (keepsakeNew > 0) summaryParts.push('收到 ' + keepsakeNew + ' 份小熊友誼紀念物');
+    if (letterCount > 0) summaryParts.push('收讀了 ' + letterCount + ' 封溫暖來信');
+    if (electionNote) summaryParts.push('大家一起' + electionNote);
+    if (fishMemorialNote) summaryParts.push(fishMemorialNote);
+
+    let summaryText;
+    if (summaryParts.length > 0) {
+      summaryText = '這週在' + season.label + '的海風裡，' + summaryParts.join('、') + '。';
+      if (legacyCollectionNote) summaryText += '（' + legacyCollectionNote + '）';
+    } else if (legacyCollectionNote) {
+      summaryText = '這週迎來' + season.label + '的微風，' + legacyCollectionNote + '。';
+    } else {
+      summaryText = '這週在' + season.label + '裡不急不趕地度過，沒有刻意追進度，只是安靜享受島上的日常步調。';
+    }
+
+    const duty = pickWeeklyDutyBear(safeState, week, options);
+    const tier = activityScore >= 2 ? 'rich' : 'cozy';
+    const quotePool = WEEKLY_CLOSING_LINES[duty.bearId]?.[tier] ?? WEEKLY_CLOSING_LINES['bear-01'][tier];
+    const line = quotePool[(week - 1) % quotePool.length];
+
+    const statusLabel = isCompleted
+      ? '已滿一週'
+      : (daysElapsed === SEASON_LENGTH_DAYS ? '第 7／7 天 · 滿週小結' : '本週進行中 · 第 ' + daysElapsed + '／' + SEASON_LENGTH_DAYS + ' 天');
+
+    entries.push({
+      week,
+      startDay,
+      endDay,
+      isCurrentWeek,
+      isCompleted,
+      daysElapsed,
+      statusLabel,
+      season,
+      prevSeason,
+      nextSeason,
+      seasonChangeNote,
+      wishCount,
+      wishDays,
+      fishNew,
+      treasureNew,
+      spotNew,
+      placeNew,
+      keepsakeNew,
+      letterCount,
+      electionCount: weekElections.length,
+      electionNote,
+      fishMemorialNote,
+      legacyCollectionNote,
+      highlights,
+      summaryText,
+      dutyBear: {
+        ...duty,
+        line
+      }
+    });
+  }
+
+  return {
+    currentDay,
+    currentWeek,
+    currentSeason,
+    hasRecords: entries.length > 0,
+    emptyMessage: entries.length > 0
+      ? ''
+      : '還沒有寫下週記的回憶……在島上散步、釣魚、許願完成心願或等第 7 天滿一週，這裡就會慢慢收錄溫柔的每週小結喔！',
+    entries
+  };
 }

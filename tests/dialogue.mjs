@@ -118,6 +118,10 @@ import {
   resolveTomorrowWeather,
   pickDutyBearForDay,
   getTomorrowWeatherForecast,
+  WEEKLY_CLOSING_LINES,
+  pickWeeklyDutyBear,
+  recordWeeklyMilestone,
+  buildWeeklyJournalSummary,
   SEASON_LENGTH_DAYS,
   SEASON_ORDER,
   SEASON_META,
@@ -2736,4 +2740,84 @@ const mayorCanvassLines = residentDialogue(residents.find(r => r.id === 'bear-03
 assert.match(mayorCanvassLines[0], /第 2 屆小熊島長 紅毛熊美美/, 'Mayor [0] priority stays intact during election');
 assert.ok(mayorCanvassLines.includes(canvassLineFor('bear-03', 3)), 'Mayor-candidate still speaks day-3 canvass line during election');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, and candidate canvass lines tests passed!');
+// 25. Weekly journal (#94): 7-day derivation, seasonal transitions, duty bear personalities, and legacy empty/collection fallback
+for (const bear of residents) {
+  const entry = WEEKLY_CLOSING_LINES[bear.id];
+  assert.ok(entry, `Missing WEEKLY_CLOSING_LINES for ${bear.id}`);
+  assert.ok(Array.isArray(entry.rich) && entry.rich.length >= 1);
+  assert.ok(Array.isArray(entry.cozy) && entry.cozy.length >= 1);
+  for (const line of [...entry.rich, ...entry.cozy]) {
+    assert.ok(typeof line === 'string' && line.trim().length > 0);
+    assert.doesNotMatch(line, /連續天數|扣分|懲罰|排行榜/);
+  }
+}
+
+const weekDutySeen = new Set();
+for (let w = 1; w <= 5; w++) {
+  const duty = pickWeeklyDutyBear(freshSave(), w);
+  weekDutySeen.add(duty.bearId);
+  assert.equal(duty.roleLabel, '當週值日小熊');
+}
+assert.equal(weekDutySeen.size, 5, 'All 5 bears rotate as weekly duty bear');
+
+// Fresh/empty save returns friendly empty state
+const emptyWeekly = buildWeeklyJournalSummary(freshSave());
+assert.equal(emptyWeekly.hasRecords, false);
+assert.equal(emptyWeekly.entries.length, 0);
+assert.match(emptyWeekly.emptyMessage, /週記/);
+
+// Multi-week state derives wishes, collections, letters, elections, and seasonal changes
+const multiWeekState = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 15,
+  dailyWishRecord: { totalCompleted: 3, completedDays: [2, 6, 10], lastCongrats: null },
+  electionHistory: [{ term: 2, electedDay: 9, mayorId: 'bear-02', mayorName: '胖胖', mayorPolicies: ['park'], activeEffects: [], winnerVotes: 4, winnerRate: 80, avgSupport: 75, playerId: 'bear-01', playerWon: false, standings: [] }]
+};
+recordFishCatch(multiWeekState, FISH_CATALOG[0].id, { day: 3 });
+recordWeeklyMilestone(multiWeekState, 'treasureNew', 4);
+triggerEventLetter(multiWeekState, 'daily-wish', { day: 6, bearId: 'bear-03', totalCompleted: 2 });
+triggerEventLetter(multiWeekState, 'rain-streak', { day: 11, rainDays: 2 });
+
+const multiSummary = buildWeeklyJournalSummary(multiWeekState);
+assert.equal(multiSummary.hasRecords, true);
+assert.equal(multiSummary.currentWeek, 3);
+assert.equal(multiSummary.currentSeason.id, 'autumn');
+assert.equal(multiSummary.entries.length, 2, 'Quiet in-progress week 3 omitted; completed weeks 2 & 1 shown');
+const w2 = multiSummary.entries[0];
+const w1 = multiSummary.entries[1];
+assert.equal(w2.week, 2);
+assert.equal(w2.isCompleted, true);
+assert.equal(w2.season.id, 'summer');
+assert.equal(w2.prevSeason.id, 'spring');
+assert.match(w2.seasonChangeNote, /春天.*夏天/);
+assert.equal(w2.wishCount, 1);
+assert.equal(w2.letterCount, 1);
+assert.match(w2.electionNote, /胖胖/);
+assert.equal(w1.week, 1);
+assert.equal(w1.isCompleted, true);
+assert.equal(w1.season.id, 'spring');
+assert.equal(w1.wishCount, 2);
+assert.equal(w1.fishNew, 1);
+assert.equal(w1.treasureNew, 1);
+assert.equal(w1.letterCount, 1);
+assert.ok(w1.dutyBear.line.length > 0 && w2.dutyBear.line.length > 0);
+
+// Legacy save with cumulative collections but no weeklyJournal still shows friendly collection summary
+const legacyCollectionSummary = buildWeeklyJournalSummary({
+  ...freshSave(),
+  day: 10,
+  fishCaught: [FISH_CATALOG[0].id, FISH_CATALOG[1].id],
+  treasures: ['pine-cone']
+});
+assert.equal(legacyCollectionSummary.hasRecords, true);
+assert.equal(legacyCollectionSummary.entries.length, 1);
+assert.match(legacyCollectionSummary.entries[0].legacyCollectionNote, /釣獲 2 種海魚/);
+assert.match(legacyCollectionSummary.entries[0].legacyCollectionNote, /收藏 1 件島嶼小物/);
+
+// Broken/invalid inputs never throw
+for (const badState of [null, undefined, {}, { day: -3, weeklyJournal: 'oops', dailyWishRecord: null }]) {
+  assert.doesNotThrow(() => buildWeeklyJournalSummary(badState));
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, and weekly journal tests passed!');

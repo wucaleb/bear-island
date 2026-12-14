@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, hasMayorPolicy, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -2885,6 +2885,7 @@ async function start() {
     discover(place) {
       if (state.discovered.includes(place.id)) return;
       state.discovered.push(place.id);
+      recordWeeklyMilestone(state, 'placeNew', state.day);
       this.ui.notify('手札已記下 · ' + place.name);
       this.save();
     }
@@ -2958,7 +2959,10 @@ async function start() {
         const t = item.treasure;
         this.ensureDailyGoals();
         const isNew = !state.treasures.includes(t.id);
-        if (isNew) state.treasures.push(t.id);
+        if (isNew) {
+          state.treasures.push(t.id);
+          recordWeeklyMilestone(state, 'treasureNew', state.day);
+        }
         if (!state.foundToday.includes(t.id)) state.foundToday.push(t.id);
         sound.play('collect');
         this.spawnFloatingEffect(item.point[0], item.point[1] * this.floorScale - 16, isNew ? 'star' : 'sparkle', t.icon, { targetPx: 28, life: 1.7 });
@@ -3615,6 +3619,7 @@ async function start() {
       let unlocked = null;
       if (ks && next >= 3 && !state.keepsakes.includes(ks.id)) {
         state.keepsakes.push(ks.id);
+        recordWeeklyMilestone(state, 'keepsakeNew', state.day);
         unlocked = ks;
       }
       sound.play(unlocked ? 'finish' : 'collect');
@@ -3928,7 +3933,15 @@ async function start() {
       this.publishMp(true);
       this.mp?.sendWorld({weather:state.weather,minutes:state.minutes});
       const hasMail = Boolean(nextMailboxLetter(state));
-      this.ui.notify('第 ' + state.day + ' 天清晨（' + weatherNames[state.weather] + '）！' + (hasMail ? '廣場郵筒好像有新來信喔 ✉️' : '小發現與商店街今日特選都更新囉！'));
+      const completedWeek = prevDay % 7 === 0 ? Math.floor((prevDay - 1) / 7) + 1 : 0;
+      const newSeason = seasonForDay(state.day);
+      const weekNotice = completedWeek
+        ? '第 ' + completedWeek + ' 週的「手札週記」已寫好（迎來 ' + newSeason.icon + ' ' + newSeason.label + '）！'
+        : '';
+      this.ui.notify(
+        '第 ' + state.day + ' 天清晨（' + weatherNames[state.weather] + '）！'
+        + (weekNotice || (hasMail ? '廣場郵筒好像有新來信喔 ✉️' : '小發現與商店街今日特選都更新囉！'))
+      );
     }
 
     seatSlots(item) {

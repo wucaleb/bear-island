@@ -1,4 +1,4 @@
-import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
+import { activeMayorPolicies, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -285,9 +285,118 @@ export function bindInterface(state, bears, places, actions) {
       ? dayText + '　·　主角 ' + player.name + '　·　島上小熊 ' + residents.join('、')
       : dayText;
   };
-  const openNotebook = () => {
+  const tabMainBtn = by('notebook-tab-main');
+  const tabWeeklyBtn = by('notebook-tab-weekly');
+  const mainPage = by('notebook-main-page');
+  const weeklyPage = by('notebook-weekly-page');
+  const setNotebookTab = (tab = 'main') => {
+    const isWeekly = tab === 'weekly';
+    if (mainPage) mainPage.hidden = isWeekly;
+    if (weeklyPage) weeklyPage.hidden = !isWeekly;
+    if (tabMainBtn) {
+      tabMainBtn.classList.toggle('active', !isWeekly);
+      tabMainBtn.setAttribute('aria-selected', String(!isWeekly));
+    }
+    if (tabWeeklyBtn) {
+      tabWeeklyBtn.classList.toggle('active', isWeekly);
+      tabWeeklyBtn.setAttribute('aria-selected', String(isWeekly));
+    }
+  };
+  if (tabMainBtn) {
+    tabMainBtn.onclick = () => {
+      actions.onPage?.();
+      setNotebookTab('main');
+    };
+  }
+  if (tabWeeklyBtn) {
+    tabWeeklyBtn.onclick = () => {
+      actions.onPage?.();
+      setNotebookTab('weekly');
+    };
+  }
+  const renderWeeklyJournal = () => {
+    const introEl = by('weekly-journal-intro');
+    const emptyEl = by('weekly-journal-empty');
+    const listEl = by('weekly-journal-list');
+    if (!introEl && !emptyEl && !listEl) return;
+    const summary = buildWeeklyJournalSummary(state);
+    if (introEl) {
+      introEl.textContent = '🗓️ 每 7 個遊戲天記下一頁島嶼時光（目前第 '
+        + summary.currentWeek + ' 週 · ' + summary.currentSeason.icon + ' ' + summary.currentSeason.label
+        + '，第 ' + summary.currentSeason.dayOfSeason + '／' + SEASON_LENGTH_DAYS + ' 天）。照自己的步調散步就好，中斷也不會歸零。';
+    }
+    if (!summary.hasRecords || !summary.entries.length) {
+      if (emptyEl) {
+        emptyEl.hidden = false;
+        emptyEl.textContent = summary.emptyMessage;
+      }
+      if (listEl) {
+        listEl.hidden = true;
+        listEl.replaceChildren();
+      }
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    if (!listEl) return;
+    listEl.hidden = false;
+    listEl.replaceChildren(...summary.entries.map(entry => {
+      const li = document.createElement('li');
+      li.className = 'weekly-card';
+      li.dataset.completed = String(entry.isCompleted);
+      li.dataset.current = String(entry.isCurrentWeek);
+
+      const head = document.createElement('div');
+      head.className = 'weekly-card-head';
+      const title = document.createElement('strong');
+      title.textContent = entry.season.icon + ' 第 ' + entry.week + ' 週回顧（第 ' + entry.startDay + '–' + entry.endDay + ' 天）';
+      const badge = document.createElement('span');
+      badge.className = 'weekly-card-badge';
+      badge.textContent = entry.statusLabel;
+      head.append(title, badge);
+
+      const seasonLine = document.createElement('div');
+      seasonLine.className = 'weekly-card-season';
+      seasonLine.textContent = '🍃 季節風景：' + entry.seasonChangeNote;
+
+      const body = document.createElement('p');
+      body.className = 'weekly-card-summary';
+      body.textContent = entry.summaryText;
+
+      li.append(head, seasonLine);
+
+      if (entry.highlights.length) {
+        const stats = document.createElement('div');
+        stats.className = 'weekly-card-stats';
+        for (const h of entry.highlights) {
+          const pill = document.createElement('span');
+          pill.className = 'weekly-stat-pill';
+          pill.textContent = h;
+          stats.appendChild(pill);
+        }
+        li.appendChild(stats);
+      }
+
+      li.appendChild(body);
+
+      const quote = document.createElement('div');
+      quote.className = 'weekly-card-quote';
+      const bear = bears.find(b => b.id === entry.dutyBear.bearId);
+      const avatar = makeVisualOrFallback(bear?.portrait, '🐻', 'friendship-avatar', entry.dutyBear.speakerName, img => {
+        img.style.setProperty('--portrait-scale', String(bearPortraitScaleFor(entry.dutyBear.bearId)));
+      });
+      const quoteText = document.createElement('span');
+      quoteText.textContent = entry.dutyBear.roleLabel + '「' + entry.dutyBear.speakerName + '」：「' + entry.dutyBear.line + '」';
+      quote.append(avatar, quoteText);
+      li.appendChild(quote);
+
+      return li;
+    }));
+  };
+  const openNotebook = (options = {}) => {
     notebookReturn = document.activeElement;
     actions.onPage?.();
+    renderWeeklyJournal();
+    setNotebookTab(options?.tab === 'weekly' ? 'weekly' : 'main');
     const seasonBox = by('season-note-box');
     if (seasonBox) {
       const season = seasonForDay(state.day);

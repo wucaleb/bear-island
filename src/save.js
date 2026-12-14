@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -232,6 +232,7 @@ export const freshSave = () => ({
   lettersRead: [], eventLetters: [], rainStreak: { count: 0, lastRainDay: 0 }, trackWinToday: false,
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
+  weeklyJournal: [],
   election: null, electionHistory: [],
   settings: { ...DEFAULT_SETTINGS }
 });
@@ -344,6 +345,7 @@ export function readSave(storage = globalThis.localStorage) {
     if (Number.isInteger(raw.libraryReadDay) && raw.libraryReadDay >= 0) state.libraryReadDay = raw.libraryReadDay;
     if (Number.isInteger(raw.dailyEventDay) && raw.dailyEventDay >= 0) state.dailyEventDay = raw.dailyEventDay;
     if (Number.isInteger(raw.ongoingElectionDay) && raw.ongoingElectionDay >= 0 && raw.ongoingElectionDay <= 3) state.ongoingElectionDay = raw.ongoingElectionDay;
+    state.weeklyJournal = sanitizeWeeklyJournal(raw.weeklyJournal);
     state.election = sanitizeElectionSave(raw.election);
     state.electionHistory = sanitizeElectionHistory(raw.electionHistory);
     if (!state.electionHistory.length && state.election) {
