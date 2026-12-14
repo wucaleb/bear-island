@@ -1,7 +1,7 @@
 import { walkable, findPath } from './collision.mjs?v=82';
-import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, planCompanionStroll } from './movement.mjs?v=032';
+import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, planCompanionStroll, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
-import { controls } from './controls.js?v=54';
+import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
 import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
@@ -432,7 +432,12 @@ async function start() {
         const minZ = this.minZoom();
         const maxZ = Math.max(2.35,minZ * 2.6,this.fit * 2.8);
         camera.setZoom(Phaser.Math.Clamp(camera.zoom * this.fit / previousFit,minZ,maxZ));
-        camera.centerOn(centerX,centerY);
+        if (this.inputState?.follow && this.position) {
+          camera.centerOn(...this.followCenter(this.position.x, this.position.y * (this.floorScale || 1)));
+        } else {
+          camera.centerOn(centerX,centerY);
+        }
+        this.clampCamera();
       });
       const weather = document.querySelector('#weather');
       const audio = document.querySelector('#audio');
@@ -579,26 +584,41 @@ async function start() {
     }
 
     minZoom() {
-      if (this.current === map && this.isMobileView()) return Math.max(this.fit,this.coverZoom());
+      if (this.current === map) return Math.max(this.fit,this.coverZoom());
       return this.fit * 0.92;
     }
 
     followCenter(x,y,deadZone=0) {
       const camera = this.cameras.main;
-      const width = this.current.size[0];
-      if (this.current === map) {
-        if (!this.isMobileView()) return [x,y];
-        const halfW = Math.min(width/2,camera.width/(2*camera.zoom));
-        const halfH = Math.min(this.sceneHeight/2,camera.height/(2*camera.zoom));
-        return [
-          Phaser.Math.Clamp(x,halfW,width-halfW),
-          Phaser.Math.Clamp(y,halfH,this.sceneHeight-halfH)
-        ];
-      }
-      const halfVisible = Math.min(width/2,camera.width/(2*camera.zoom));
-      const center = camera.scrollX+camera.width/2;
-      const target = Phaser.Math.Clamp(center,x-deadZone,x+deadZone);
-      return [Phaser.Math.Clamp(target,halfVisible,width-halfVisible),this.sceneHeight/2];
+      return computeFollowCenter({
+        x,
+        y,
+        worldWidth: this.current.size[0],
+        worldHeight: this.sceneHeight,
+        viewWidth: camera.width,
+        viewHeight: camera.height,
+        zoom: camera.zoom,
+        centerX: camera.scrollX + camera.width / 2,
+        centerY: camera.scrollY + camera.height / 2,
+        deadZone,
+        useDeadZone: this.current !== map
+      });
+    }
+
+    clampCamera() {
+      if (!this.current) return;
+      const camera = this.cameras.main;
+      const { scrollX, scrollY } = clampCameraScroll({
+        scrollX: camera.scrollX,
+        scrollY: camera.scrollY,
+        worldWidth: this.current.size[0],
+        worldHeight: this.sceneHeight,
+        viewWidth: camera.width,
+        viewHeight: camera.height,
+        zoom: camera.zoom
+      });
+      camera.scrollX = scrollX;
+      camera.scrollY = scrollY;
     }
 
     applyCharacter() {
@@ -1341,15 +1361,20 @@ async function start() {
       let initialZoom;
       if (separateArea) {
         initialZoom = this.fit * (portrait ? (outdoors ? 1.85 : 2.2) : mobile ? 1.24 : 1.18);
-      } else if (mobile) {
-        initialZoom = Math.max(this.coverZoom() * 1.08,this.fit * (portrait ? 1.65 : 1.55));
       } else {
-        initialZoom = this.fit;
+        initialZoom = islandInitialZoom({
+          fitZoom: this.fit,
+          coverZoom: this.coverZoom(),
+          mobile,
+          portrait
+        });
       }
-      const shouldFollow = separateArea || portrait || mobile;
-      camera.setZoom(initialZoom);
-      camera.centerOn(...(shouldFollow ? this.followCenter(...safe) : [width/2,height/2]));
-      this.inputState.setFollow(shouldFollow);
+      const minZ = this.minZoom();
+      const maxZ = Math.max(2.35, minZ * 2.6, this.fit * 2.8);
+      camera.setZoom(Phaser.Math.Clamp(initialZoom, minZ, maxZ));
+      camera.centerOn(...this.followCenter(safe[0], safe[1] * this.floorScale));
+      this.clampCamera();
+      this.inputState.setFollow(true);
       this.applyCharacter();
       this.refreshRemotePeersForRoom();
       this.renderPlayer(0,false);
@@ -2871,6 +2896,9 @@ async function start() {
       this.walkQueue = path.map(([px, py]) => ({ x: px, y: py }));
       this.walkTarget = this.walkQueue.shift() ?? null;
       this.walkStall = 0;
+      if (this.walkTarget && this.inputState && !this.inputState.follow) {
+        this.inputState.setFollow(true);
+      }
     }
 
     walkToPlace(place) {
@@ -4758,9 +4786,6 @@ async function start() {
       if (walkable(this.current, x, floorY)) {
         if (this.seat && this.seat.phase !== 'rise') this.leaveSeat();
         this.setWalkRoute(x, floorY);
-        if (window.matchMedia('(pointer: coarse)').matches && !this.inputState.follow) {
-          this.inputState.setFollow(true);
-        }
         return;
       }
       this.ui.close();
@@ -5869,6 +5894,9 @@ async function start() {
         this.walkQueue = [];
         this.walkStall = 0;
       }
+      if (!this.sleep && (mdx || mdy) && !this.inputState.follow) {
+        this.inputState.setFollow(true);
+      }
       let dx = mdx;
       let dy = mdy;
       if (!paused && !this.sleep && !this.seat && !raceHold && this.walkTarget) {
@@ -6028,27 +6056,13 @@ async function start() {
       const camera = this.cameras.main;
       if (this.inputState.follow) {
         const lerp = 1-Math.exp(-dt*8);
-        const [focusX,focusY] = this.followCenter(x,y,isIndoors(this.current) ? 26 : 0);
+        const [focusX,focusY] = this.followCenter(x,y * this.floorScale,isIndoors(this.current) ? 26 : 0);
         const centerX = camera.scrollX+camera.width/2;
         const centerY = camera.scrollY+camera.height/2;
         camera.centerOn(Math.abs(centerX-focusX)<.7 ? focusX : Phaser.Math.Linear(centerX,focusX,lerp),
           Math.abs(centerY-focusY)<.7 ? focusY : Phaser.Math.Linear(centerY,focusY,lerp));
       }
-      const width = this.current.size[0];
-      const mobile = this.isMobileView();
-      const halfW = camera.width / (2 * camera.zoom);
-      const halfH = camera.height / (2 * camera.zoom);
-      if (mobile && this.current === map) {
-        const minCX = halfW >= width / 2 ? width / 2 : halfW;
-        const maxCX = halfW >= width / 2 ? width / 2 : width - halfW;
-        const minCY = halfH >= this.sceneHeight / 2 ? this.sceneHeight / 2 : halfH;
-        const maxCY = halfH >= this.sceneHeight / 2 ? this.sceneHeight / 2 : this.sceneHeight - halfH;
-        camera.scrollX = Phaser.Math.Clamp(camera.scrollX,minCX - camera.width/2,maxCX - camera.width/2);
-        camera.scrollY = Phaser.Math.Clamp(camera.scrollY,minCY - camera.height/2,maxCY - camera.height/2);
-      } else {
-        camera.scrollX = Phaser.Math.Clamp(camera.scrollX,-140-camera.width/2,width+140-camera.width/2);
-        camera.scrollY = Phaser.Math.Clamp(camera.scrollY,-100-camera.height/2,this.sceneHeight+100-camera.height/2);
-      }
+      this.clampCamera();
       this.autosave += dt;
       if (this.autosave > 5) { this.save(); this.autosave = 0; }
     }

@@ -75,6 +75,7 @@ export function controls(scene) {
     const after = camera.getWorldPoint(x, y);
     camera.scrollX += before.x - after.x;
     camera.scrollY += before.y - after.y;
+    scene.clampCamera?.();
   };
   document.querySelector('#follow').onclick = () => {
     setFollow(!follow);
@@ -101,8 +102,9 @@ export function controls(scene) {
   });
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    setFollow(false);
-    zoom(camera.zoom * Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY);
+    const nextZoom = camera.zoom * Math.exp(-e.deltaY * 0.0015);
+    if (follow) zoom(nextZoom);
+    else zoom(nextZoom, e.offsetX, e.offsetY);
   }, {passive: false});
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || pointers.size >= 2) return;
@@ -120,13 +122,14 @@ export function controls(scene) {
       const before = Math.hypot(last.x - other.x, last.y - other.y);
       const after = Math.hypot(next.x - other.x, next.y - other.y);
       if (before > 5 && after > 5) zoom(camera.zoom * after / before, (last.x + other.x) / 2, (last.y + other.y) / 2);
-      moved = true;
-    } else if (moved || Math.hypot(next.x - last.startX, next.y - last.startY) > dragThreshold) {
+      pinching = true;
+    } else if (!pinching && (moved || Math.hypot(next.x - last.startX, next.y - last.startY) > dragThreshold)) {
       camera.scrollX -= (next.x - last.x) / camera.zoom;
       camera.scrollY -= (next.y - last.y) / camera.zoom;
+      scene.clampCamera?.();
       moved = true;
+      setFollow(false);
     }
-    if (moved) setFollow(false);
     pointers.set(e.pointerId, next);
   });
   for (const event of ['pointerup','pointercancel','lostpointercapture']) {

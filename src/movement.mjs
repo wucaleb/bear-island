@@ -233,3 +233,69 @@ export function planCompanionStroll(world, posA, posB, options = {}) {
 
   return null;
 }
+
+function clampValue(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Compute initial zoom for the main island so desktop and mobile both frame a dynamic follow viewport.
+ */
+export function islandInitialZoom({ fitZoom, coverZoom, mobile, portrait }) {
+  if (mobile) {
+    return Math.max(coverZoom * 1.08, fitZoom * (portrait ? 1.65 : 1.55));
+  }
+  return Math.max(coverZoom * 1.35, fitZoom * 1.45);
+}
+
+/**
+ * Compute the camera target center for following the local player while clamping within scene boundaries.
+ */
+export function computeFollowCenter({
+  x,
+  y,
+  worldWidth,
+  worldHeight,
+  viewWidth,
+  viewHeight,
+  zoom,
+  centerX = x,
+  centerY = y,
+  deadZone = 0,
+  useDeadZone = false
+}) {
+  const safeZoom = Math.max(0.01, zoom || 1);
+  const halfW = Math.min(worldWidth / 2, viewWidth / (2 * safeZoom));
+  const halfH = Math.min(worldHeight / 2, viewHeight / (2 * safeZoom));
+  const targetX = useDeadZone && deadZone > 0 ? clampValue(centerX, x - deadZone, x + deadZone) : x;
+  const targetY = useDeadZone && deadZone > 0 ? clampValue(centerY, y - deadZone, y + deadZone) : y;
+  return [
+    clampValue(targetX, halfW, worldWidth - halfW),
+    clampValue(targetY, halfH, worldHeight - halfH)
+  ];
+}
+
+/**
+ * Clamp Phaser camera scroll coordinates so the viewport stays inside the scene bounds without empty borders.
+ */
+export function clampCameraScroll({
+  scrollX,
+  scrollY,
+  worldWidth,
+  worldHeight,
+  viewWidth,
+  viewHeight,
+  zoom
+}) {
+  const safeZoom = Math.max(0.01, zoom || 1);
+  const halfW = viewWidth / (2 * safeZoom);
+  const halfH = viewHeight / (2 * safeZoom);
+  const minCX = halfW >= worldWidth / 2 ? worldWidth / 2 : halfW;
+  const maxCX = halfW >= worldWidth / 2 ? worldWidth / 2 : worldWidth - halfW;
+  const minCY = halfH >= worldHeight / 2 ? worldHeight / 2 : halfH;
+  const maxCY = halfH >= worldHeight / 2 ? worldHeight / 2 : worldHeight - halfH;
+  return {
+    scrollX: clampValue(scrollX, minCX - viewWidth / 2, maxCX - viewWidth / 2),
+    scrollY: clampValue(scrollY, minCY - viewHeight / 2, maxCY - viewHeight / 2)
+  };
+}
