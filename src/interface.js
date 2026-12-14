@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -804,9 +804,36 @@ export function bindInterface(state, bears, places, actions) {
         fishMemorial.replaceChildren();
       }
     }
+    const polScheduleBox = by('election-schedule-box');
     const polCurrent = by('political-current');
     const polEffects = by('political-effects');
     const polHistEl = by('election-history');
+    if (polScheduleBox) {
+      const schedule = buildElectionScheduleStatus(state, {
+        electionState: actions.getElectionState?.() ?? null
+      });
+      const head = document.createElement('div');
+      head.className = 'election-schedule-head';
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = schedule.journalTitle;
+      const badgeEl = document.createElement('span');
+      badgeEl.className = 'election-stage-pill';
+      badgeEl.dataset.stage = schedule.stageId;
+      badgeEl.textContent = schedule.isOngoing && Number.isInteger(schedule.countdownDays)
+        ? schedule.stageLabel + ' · 倒數 ' + schedule.countdownDays + ' 天'
+        : schedule.stageLabel;
+      head.append(titleEl, badgeEl);
+
+      const summaryEl = document.createElement('p');
+      summaryEl.className = 'election-schedule-summary';
+      summaryEl.textContent = schedule.journalSummary;
+
+      const noteEl = document.createElement('p');
+      noteEl.className = 'election-schedule-note';
+      noteEl.textContent = schedule.festivalNote;
+
+      polScheduleBox.replaceChildren(head, summaryEl, noteEl);
+    }
     if (polCurrent && polHistEl) {
       const el = state.election;
       const effectSummaries = activePolicyEffectSummaries(state);

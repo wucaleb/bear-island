@@ -315,6 +315,7 @@ async function start() {
         walkToPlace:place => this.walkToPlace(place),
         interact:() => this.interact(),
         openElection:() => this.election?.open(),
+        getElectionState:() => this.election?.getState?.() ?? null,
         takePhoto:() => this.takePhoto(),
         sendEmote:id => this.mp?.sendEmote(id),
         warpToPeer:peer => this.warpToPeer(peer),
@@ -3418,7 +3419,9 @@ async function start() {
           const electionExtra = item.name === '島嶼地圖公告板'
             ? { label: '🗳️ 島長選戰', handler: () => { this.ui.close(); this.election?.open(); } }
             : null;
-          const signBody = item.name === '島嶼地圖公告板' ? hallNoticeLines(item.text, state) : item.text;
+          const signBody = item.name === '島嶼地圖公告板'
+            ? hallNoticeLines(item.text, state, { electionState: this.election?.getState?.() ?? null })
+            : item.text;
           this.ui.show(this.current.area ?? '島嶼生活',item.name,signBody,
             this.marathon ? '結束散步挑戰' : '開始環島散步挑戰',() => { this.ui.close(); this.toggleMarathon(); }, null, electionExtra);
         } else if (item.name === '步道路標' && hasMayorPolicy(state, 'transit')) {

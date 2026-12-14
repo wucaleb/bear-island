@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -434,4 +434,111 @@ for (const badState of [
   assert.equal(buildMayorHistoryRecords(badState, campaign).isEmpty, true);
 }
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion & Past-Mayor Chronicle (#97) tests passed!');
+// 14. Election schedule & stage hints (#103): all 5 active stages + off-season estimate + Town Hall notice
+{
+  // Off-season with founding mayor (no election history yet)
+  const offStart = { ...freshSave(), day: 2 };
+  const offStartSnapshot = JSON.stringify(offStart);
+  const offStatus = buildElectionScheduleStatus(offStart, { campaign });
+  assert.equal(JSON.stringify(offStart), offStartSnapshot, 'buildElectionScheduleStatus must remain read-only');
+  assert.equal(offStatus.stageId, 'offseason');
+  assert.equal(offStatus.stageLabel, '非選戰期間');
+  assert.equal(offStatus.isOngoing, false);
+  assert.equal(offStatus.countdownDays, null);
+  assert.equal(offStatus.mayorName, '胖胖');
+  assert.match(offStatus.journalSummary, /胖胖/);
+  assert.match(offStatus.journalSummary, /第 8 天/);
+  assert.match(offStatus.journalSummary, /沒有期限壓力|無時間壓力/);
+  assert.ok(hallNoticeLines('基礎公告', offStart).some(l => l.includes('非選戰期間') && l.includes('胖胖')));
+
+  // Stage 1: 政見發表 (Day 1 / 3 -> countdown 2 days)
+  const d1State = { ...freshSave(), day: 4, ongoingElectionDay: 1 };
+  const d1Status = buildElectionScheduleStatus(d1State, { campaign });
+  assert.equal(d1Status.stageId, 'platform');
+  assert.equal(d1Status.stageLabel, '政見發表');
+  assert.equal(d1Status.isOngoing, true);
+  assert.equal(d1Status.countdownDays, 2);
+  assert.match(d1Status.journalSummary, /政見發表.*倒數 2 天/);
+  assert.ok(hallNoticeLines('基礎公告', d1State).some(l => l.includes('政見發表') && l.includes('倒數 2 天')));
+
+  // Stage 2: 拉票 (Day 2 / 3 -> countdown 1 day)
+  const d2State = { ...freshSave(), day: 4, ongoingElectionDay: 2 };
+  const d2Status = buildElectionScheduleStatus(d2State, { campaign });
+  assert.equal(d2Status.stageId, 'canvass');
+  assert.equal(d2Status.stageLabel, '拉票');
+  assert.equal(d2Status.countdownDays, 1);
+  assert.match(d2Status.journalSummary, /拉票.*倒數 1 天/);
+  assert.ok(hallNoticeLines('基礎公告', d2State).some(l => l.includes('拉票') && l.includes('倒數 1 天')));
+
+  // Stage 3: 投票日 (Day 3 / 3 -> countdown 0 days)
+  const d3State = { ...freshSave(), day: 4, ongoingElectionDay: 3 };
+  const d3Status = buildElectionScheduleStatus(d3State, { campaign });
+  assert.equal(d3Status.stageId, 'voting');
+  assert.equal(d3Status.stageLabel, '投票日');
+  assert.equal(d3Status.countdownDays, 0);
+  assert.match(d3Status.journalSummary, /投票日.*倒數 0 天/);
+  assert.ok(hallNoticeLines('基礎公告', d3State).some(l => l.includes('投票日') && l.includes('倒數 0 天')));
+
+  // Stage 4: 開票 (live voting reveal phase)
+  const countingStatus = buildElectionScheduleStatus(
+    { ...freshSave(), day: 4, ongoingElectionDay: 0 },
+    { campaign, electionState: { phase: 'voting', day: 3, totalDays: 3 } }
+  );
+  assert.equal(countingStatus.stageId, 'counting');
+  assert.equal(countingStatus.stageLabel, '開票');
+  assert.equal(countingStatus.isOngoing, true);
+  assert.equal(countingStatus.countdownDays, 0);
+  assert.ok(
+    hallNoticeLines('基礎公告', { ...freshSave(), day: 4 }, { electionState: { phase: 'voting', totalDays: 3 } })
+      .some(l => l.includes('開票'))
+  );
+
+  // Stage 5: 就職 (newly elected today)
+  const inaugState = {
+    ...freshSave(),
+    day: 9,
+    election: term3Rec,
+    electionHistory: [term2Rec, term3Rec]
+  };
+  const inaugStatus = buildElectionScheduleStatus(inaugState, { campaign });
+  assert.equal(inaugStatus.stageId, 'inauguration');
+  assert.equal(inaugStatus.stageLabel, '就職');
+  assert.equal(inaugStatus.mayorName, '紅毛熊美美');
+  assert.match(inaugStatus.journalSummary, /今日就職/);
+  assert.ok(hallNoticeLines('基礎公告', inaugState).some(l => l.includes('就職') && l.includes('紅毛熊美美')));
+
+  // Off-season with multi-term history derives approximate next election day (term2=day 6, term3=day 9 -> ~day 12)
+  const postInaugState = {
+    ...freshSave(),
+    day: 10,
+    election: term3Rec,
+    electionHistory: [term2Rec, term3Rec]
+  };
+  const postStatus = buildElectionScheduleStatus(postInaugState, { campaign });
+  assert.equal(postStatus.stageId, 'offseason');
+  assert.equal(postStatus.stageLabel, '非選戰期間');
+  assert.equal(postStatus.mayorName, '紅毛熊美美');
+  assert.match(postStatus.journalSummary, /第 12 天/);
+  assert.match(postStatus.journalSummary, /無時間壓力/);
+
+  // Same-day election history edge case falls back cleanly to season cadence without zero-day interval
+  const sameDayPost = buildElectionScheduleStatus({
+    ...freshSave(),
+    day: 6,
+    election: { ...term3Rec, electedDay: 5 },
+    electionHistory: [
+      { ...term2Rec, term: 2, electedDay: 5 },
+      { ...term3Rec, term: 3, electedDay: 5 }
+    ]
+  }, { campaign });
+  assert.equal(sameDayPost.stageId, 'offseason');
+  assert.match(sameDayPost.journalSummary, /第 8 天/);
+
+  // Corrupt inputs never throw
+  for (const bad of [null, undefined, [], { day: -9, ongoingElectionDay: 'bad', election: { mayorId: '__proto__' } }]) {
+    assert.doesNotThrow(() => buildElectionScheduleStatus(bad, { campaign: null, electionState: 'bad' }));
+    assert.doesNotThrow(() => hallNoticeLines('公告', bad));
+  }
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97) & Schedule Hints (#103) tests passed!');

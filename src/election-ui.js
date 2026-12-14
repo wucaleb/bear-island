@@ -41,7 +41,7 @@ export function mountElectionUi(modal, campaign, { asset, playSound, onResult, o
 
   const close = () => {
     stopReveal();
-    onDayChange?.(0);
+    syncDay();
     if (modal.open) modal.close();
     onClose?.();
   };
