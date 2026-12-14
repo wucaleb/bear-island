@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1137,4 +1137,79 @@ assert.deepEqual(dirtyEntriesSameTerm, {
   }
 });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, and candidate support tests passed.');
+// Opening-night election ceremony save round-trip, legacy default & corrupt cleanup (#106)
+assert.deepEqual(defaults.electionCeremony, { celebratedTerm: 0, summaries: [] });
+const cerStore = memStore();
+const cerSaveState = {
+  ...freshSave(),
+  day: 7,
+  election: {
+    term: 2,
+    electedDay: 7,
+    mayorId: 'bear-01',
+    mayorName: '小濤',
+    mayorPolicies: ['festival', 'cafe', 'transit'],
+    activeEffects: [],
+    winnerVotes: 4,
+    winnerRate: 67,
+    avgSupport: 72,
+    playerId: 'bear-01',
+    playerWon: true,
+    standings: []
+  },
+  electionCeremony: {
+    celebratedTerm: 2,
+    summaries: [{
+      term: 2,
+      islandDay: 7,
+      mayorId: 'bear-01',
+      mayorName: '小濤',
+      runnerUpIds: ['bear-03', 'bear-04']
+    }]
+  }
+};
+assert.equal(writeSave(cerSaveState, cerStore), true);
+const cerReloaded = readSave(cerStore);
+assert.equal(cerReloaded.electionCeremony.celebratedTerm, 2);
+assert.equal(cerReloaded.electionCeremony.summaries.length, 1);
+assert.deepEqual(cerReloaded.electionCeremony.summaries[0].runnerUpIds, ['bear-03', 'bear-04']);
+
+// Legacy save with an existing election (no electionCeremony field) safely marks that term celebrated
+const legacyWithElection = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    room: 'island',
+    day: 5,
+    election: { term: 2, mayorId: 'bear-03', mayorName: '紅毛熊美美', winnerVotes: 4, winnerRate: 67, avgSupport: 68, standings: [] }
+  })
+}));
+assert.deepEqual(legacyWithElection.electionCeremony, { celebratedTerm: 2, summaries: [] });
+
+// Legacy save without election loads clean defaults
+const legacyNoCeremony = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, room: 'island', day: 3 })
+}));
+assert.deepEqual(legacyNoCeremony.electionCeremony, { celebratedTerm: 0, summaries: [] });
+
+// Corrupt electionCeremony sanitization & bounds
+const dirtyCeremony = sanitizeElectionCeremony({
+  celebratedTerm: -5,
+  summaries: [
+    null,
+    { term: 1, mayorId: 'bear-01' },
+    { term: 2, mayorId: '__proto__' },
+    ...Array.from({ length: 6 }, (_, i) => ({
+      term: 2 + i,
+      islandDay: 4 + i,
+      mayorId: 'bear-01',
+      mayorName: '小濤',
+      runnerUpIds: ['bear-01', 'bear-03', '__proto__', 'bear-03', 'bear-04']
+    }))
+  ]
+});
+assert.equal(({}).polluted, undefined);
+assert.equal(dirtyCeremony.celebratedTerm, 0);
+assert.equal(dirtyCeremony.summaries.length, MAX_ELECTION_CEREMONY_SUMMARIES);
+assert.deepEqual(dirtyCeremony.summaries[0].runnerUpIds, ['bear-03', 'bear-04']);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, and election ceremony tests passed.');

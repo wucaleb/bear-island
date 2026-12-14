@@ -853,10 +853,12 @@ body[data-overlay=true] #touch-stick{
 .election-stage-pill[data-stage=inauguration]{background:#4f7a5f;color:#fffaf0;}
 #notebook .election-schedule-summary{margin:0;font-size:.78rem;color:#3d4d3e;line-height:1.45;}
 #notebook .election-schedule-note{margin:0;font-size:.73rem;color:#6b5c49;line-height:1.4;}
-.policy-rally-box{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#fdf8ee;border:1px solid #dcc79c;display:grid;gap:6px;}
-.policy-rally-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;color:#5a3e24;}
-.policy-rally-pill{font-size:.71rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#efe2c7;color:#6c461f;white-space:nowrap;}
-#notebook .policy-rally-note{margin:0;font-size:.74rem;color:#6a5946;line-height:1.42;}
+.policy-rally-box,.election-ceremony-box{margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#fdf8ee;border:1px solid #dcc79c;display:grid;gap:6px;}
+.election-ceremony-box{background:#fbf5e8;border-color:#d5b988;}
+.policy-rally-head,.election-ceremony-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;color:#5a3e24;}
+.policy-rally-pill,.election-ceremony-pill{font-size:.71rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#efe2c7;color:#6c461f;white-space:nowrap;}
+.election-ceremony-pill[data-watched=true]{background:#dfece0;color:#2f5941;}
+#notebook .policy-rally-note,#notebook .election-ceremony-note{margin:0;font-size:.74rem;color:#6a5946;line-height:1.42;}
 .policy-rally-round{display:grid;gap:4px;padding-top:4px;border-top:1px dashed rgba(168,132,78,.28);}
 .policy-rally-round-title{font-size:.76rem;font-weight:750;color:#4a3c2d;}
 .policy-rally-list{list-style:none;margin:0;padding:0;display:grid;gap:4px;}

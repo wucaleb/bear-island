@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor, CANDIDATE_SUPPORT_LABEL, isElectionCandidate, canSupportCandidate, pickCandidateSupportLine, expressCandidateSupport } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, buildElectionScheduleStatus, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS, POLICY_RALLY_MAX_PER_CAMPAIGN, POLICY_RALLY_COOLDOWN_MINUTES, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_WINDOWS, policyRallyWindowFor, isNearTownHallPlaza, canStartPolicyRally, pickPolicyRallyReaction, buildPolicyRallyScript, evaluatePolicyRally, recordPolicyRally, buildPolicyRallyJournalSummary, canvassLineFor, CANDIDATE_SUPPORT_LABEL, isElectionCandidate, canSupportCandidate, pickCandidateSupportLine, expressCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, resolveCeremonyStandings, pickCeremonyWinnerLine, pickCeremonyRunnerUpLine, pickCeremonyAudienceLine, canStartElectionCeremony, buildElectionCeremonyScript, evaluateElectionCeremony, recordElectionCeremony, buildElectionCeremonyJournalSummary, triggerEventLetter, setCampaignData } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -763,4 +763,137 @@ for (const badState of [
   assert.equal(pickCandidateSupportLine('bear-02', supState, { campaign }), null);
 }
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103), Policy Rally (#104) & Candidate Support (#105) tests passed!');
+// 17. Opening-night election result ceremony (#106): plaza gathering, winner/runner-up/audience personality voices, no-repeat, missed journal/mail fallback
+{
+  const islandMap = JSON.parse(fs.readFileSync(new URL('../assets/maps/island.json', import.meta.url), 'utf8'));
+  const plazaPos = [431, 304];
+  const beachPos = [720, 440];
+  setCampaignData(campaign);
+
+  // Campaign data checks for ceremony voices
+  for (const c of campaign.candidates) {
+    assert.ok(typeof c.ceremonyWin === 'string' && c.ceremonyWin.length > 0, `${c.id} has ceremonyWin`);
+    assert.ok(typeof c.ceremonyConcede === 'string' && c.ceremonyConcede.includes('{winner}'), `${c.id} has ceremonyConcede`);
+  }
+  for (const id of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
+    assert.ok(typeof campaign.ceremonyAudience?.[id] === 'string' && campaign.ceremonyAudience[id].length > 0, `${id} has ceremonyAudience`);
+  }
+
+  // Before any election: no ceremony triggers and notebook hides ceremony box
+  const preState = { ...freshSave(), player: 'bear-02', day: 4, minutes: 1180 };
+  assert.equal(evaluateElectionCeremony(preState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null);
+  assert.equal(buildElectionCeremonyJournalSummary(preState, { campaign }).shouldShow, false);
+
+  // Finish term 2 election (bear-01 小濤 wins, bear-03 美美 & bear-04 哈瑞寶 run as runners-up)
+  const cerState = { ...freshSave(), player: 'bear-02', day: 6, minutes: 1200 };
+  const rec2 = recordElectionOutcome(cerState, smartState.results, 'bear-01', campaign);
+  assert.equal(rec2.term, 2);
+  assert.equal(rec2.electedDay, 6);
+
+  // Blocked while election modal is still open, outside island, far from plaza, or during another activity/ongoing election
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, isElectionModalOpen: true, campaign }), null);
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'hall', playerPos: plazaPos, campaign }), null);
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: beachPos, campaign }), null);
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, isPaused: true, campaign }), null);
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, isRallyActive: true, campaign }), null);
+  assert.equal(evaluateElectionCeremony({ ...cerState, ongoingElectionDay: 1 }, { currentRoom: 'island', playerPos: plazaPos, campaign }), null);
+
+  // Valid trigger on electedDay at Town Hall plaza (works evening or daytime without time-pressure lockouts)
+  const script2 = evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(script2, 'Ceremony should trigger once modal closes on electedDay at plaza');
+  assert.equal(script2.term, 2);
+  assert.equal(script2.mayorId, 'bear-01');
+  assert.equal(script2.stageSlots.length, 3);
+  assert.equal(script2.stageSlots[0].bearId, 'bear-01');
+  assert.equal(script2.stageSlots[0].role, 'winner');
+  assert.ok(script2.runnerUpIds.includes('bear-03') && script2.runnerUpIds.includes('bear-04'));
+
+  for (const s of [...script2.stageSlots, ...script2.audienceSlots]) {
+    assert.equal(walkable(islandMap, ...s.point), true, `Ceremony spot ${s.point} must be walkable`);
+  }
+  assert.equal(walkable(islandMap, ...script2.entryPoint), true, 'Ceremony entryPoint must be walkable');
+
+  const winTurn = script2.turns.find(t => t.role === 'winner');
+  const runnerTurns = script2.turns.filter(t => t.role === 'runnerUp');
+  const audTurns = script2.turns.filter(t => t.role === 'audience');
+  assert.equal(winTurn?.speaker, 'bear-01');
+  assert.equal(runnerTurns.length, 2);
+  assert.ok(audTurns.length >= 1);
+  // Check personality-matched reactions & zero percentage anxiety
+  const meimeiConcede = runnerTurns.find(t => t.speaker === 'bear-03');
+  const hariboConcede = runnerTurns.find(t => t.speaker === 'bear-04');
+  assert.match(meimeiConcede.text, /楓葉|水彩|花/);
+  assert.match(meimeiConcede.text, /小濤/);
+  assert.match(hariboConcede.text, /聽見|安靜/);
+  assert.match(hariboConcede.text, /小濤/);
+  for (const t of script2.turns) {
+    assert.equal(t.text.includes('%'), false, 'Ceremony speeches must avoid support-% anxiety');
+  }
+
+  // Also test Xiaotao losing when Meimei wins (小濤慌張後釋懷)
+  const meimeiWinState = { ...freshSave(), player: 'bear-05', day: 7, minutes: 580 };
+  const recMeimei = recordElectionOutcome(meimeiWinState, meimeiRun.results, 'bear-03', campaign);
+  assert.equal(recMeimei.mayorId, 'bear-03');
+  const scriptMeimei = evaluateElectionCeremony(meimeiWinState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(scriptMeimei, 'Daytime ceremony also triggers without time-pressure gate');
+  const taoConcede = scriptMeimei.turns.find(t => t.role === 'runnerUp' && t.speaker === 'bear-01');
+  assert.ok(taoConcede, 'Xiaotao appears as runner-up when Meimei wins');
+  assert.match(taoConcede.text, /慌.*放心|慌/);
+  assert.match(taoConcede.text, /紅毛熊美美/);
+
+  // Missed ceremony fallback: BEFORE recording live trigger, notebook & election-result letter both expose summary
+  const missedCerJournal = buildElectionCeremonyJournalSummary(cerState, { campaign });
+  assert.equal(missedCerJournal.shouldShow, true);
+  assert.equal(missedCerJournal.watchedLive, false);
+  assert.equal(missedCerJournal.term, 2);
+  assert.equal(missedCerJournal.winnerSpeech.bearId, 'bear-01');
+  assert.equal(missedCerJournal.runnerUpReactions.length, 2);
+  assert.ok(missedCerJournal.cheerNote?.line);
+
+  const cerMail = triggerEventLetter(cerState, 'election-result', {
+    day: 6,
+    term: rec2.term,
+    mayorId: rec2.mayorId,
+    mayorName: rec2.mayorName,
+    winnerRate: rec2.winnerRate,
+    standings: rec2.standings,
+    campaign
+  });
+  assert.equal(cerMail.triggered, true);
+  assert.ok(cerMail.letter.pages.length >= 3 && cerMail.letter.pages.length <= 4);
+  assert.ok(cerMail.letter.pages.join('\n').includes('開票之夜感言'));
+  assert.ok(cerMail.letter.pages.join('\n').includes('候選人溫暖回應'));
+
+  // Recording ceremony prevents repeating for same term (same day or later day)
+  recordElectionCeremony(cerState, script2);
+  assert.equal(cerState.electionCeremony.celebratedTerm, 2);
+  assert.equal(evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, campaign }), null, 'Same term must not re-trigger');
+  const watchedCerJournal = buildElectionCeremonyJournalSummary(cerState, { campaign });
+  assert.equal(watchedCerJournal.watchedLive, true);
+
+  // Moving to next day also does not trigger old missed ceremony
+  const nextDayMissed = { ...meimeiWinState, day: 8 };
+  assert.equal(evaluateElectionCeremony(nextDayMissed, { currentRoom: 'island', playerPos: plazaPos, campaign }), null);
+  assert.equal(buildElectionCeremonyJournalSummary(nextDayMissed, { campaign }).shouldShow, true);
+
+  // Completing term 3 unlocks ceremony again for term 3
+  cerState.day = 10;
+  recordElectionOutcome(cerState, meimeiRun.results, 'bear-03', campaign);
+  const script3 = evaluateElectionCeremony(cerState, { currentRoom: 'island', playerPos: plazaPos, campaign });
+  assert.ok(script3 && script3.term === 3 && script3.mayorId === 'bear-03');
+
+  // Preserve residentDialogue(...)[0] priority order (mayor & campaign [0] unchanged)
+  assert.match(residentDialogue(xiaotao, { ...cerState, election: rec2 })[0], /第 2 屆小熊島長 小濤/);
+  assert.match(residentDialogue(xiaotao, { ...cerState, ongoingElectionDay: 1 })[0], /選戰第 1 天開始了/);
+
+  // Summary cap & corrupt input safety
+  for (let k = 0; k < 5; k++) {
+    recordElectionCeremony(cerState, { term: 10 + k, islandDay: 20 + k, mayorId: 'bear-01', mayorName: '小濤', runnerUpIds: ['bear-03', 'bear-04'] });
+  }
+  assert.equal(cerState.electionCeremony.summaries.length, MAX_ELECTION_CEREMONY_SUMMARIES);
+  assert.doesNotThrow(() => canStartElectionCeremony(null, {}));
+  assert.doesNotThrow(() => buildElectionCeremonyJournalSummary({ election: { mayorId: '__proto__' }, electionCeremony: 'bad' }, { campaign: null }));
+  assert.deepEqual(resolveCeremonyStandings({ mayorId: 'bear-01', standings: [] }, campaign).runnersUp.map(r => r.bearId), ['bear-03', 'bear-04']);
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion, Past-Mayor Chronicle (#97), Schedule Hints (#103), Policy Rally (#104), Candidate Support (#105) & Opening-Night Ceremony (#106) tests passed!');

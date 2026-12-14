@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -204,6 +204,7 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
     lastCampaignDay: 0
   }, nextTerm);
   state.candidateSupport = sanitizeCandidateSupport(null, nextTerm);
+  state.electionCeremony = sanitizeElectionCeremony(state.electionCeremony);
   return record;
 }
 
@@ -245,6 +246,7 @@ export const freshSave = () => ({
   weeklyJournal: [],
   policyRally: sanitizePolicyRally(null),
   candidateSupport: sanitizeCandidateSupport(null),
+  electionCeremony: sanitizeElectionCeremony(null),
   election: null, electionHistory: [],
   settings: { ...DEFAULT_SETTINGS }
 });
@@ -368,6 +370,13 @@ export function readSave(storage = globalThis.localStorage) {
     }
     state.policyRally = sanitizePolicyRally(raw.policyRally, expectedCampaignTerm(state));
     state.candidateSupport = sanitizeCandidateSupport(raw.candidateSupport, expectedCampaignTerm(state));
+    if (raw.electionCeremony !== undefined) {
+      state.electionCeremony = sanitizeElectionCeremony(raw.electionCeremony);
+    } else if (state.election) {
+      state.electionCeremony = sanitizeElectionCeremony({ celebratedTerm: state.election.term, summaries: [] });
+    } else {
+      state.electionCeremony = sanitizeElectionCeremony(null);
+    }
     state.settings = sanitizeSettings(raw.settings);
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.

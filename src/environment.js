@@ -229,7 +229,8 @@ export function environment(scene, config, state, save, onAdvance) {
 
     // Plaza fountain shimmer & festival bunting / lanterns
     const festPolicy = hasMayorPolicy(state, 'festival');
-    if (isIsland && festPolicy) {
+    const ceremonyActive = Boolean(scene.electionCeremony);
+    if (isIsland && (festPolicy || ceremonyActive)) {
       const breeze = Math.sin(time * 0.0022) * 1.4;
       const flags = [
         [348, 266, 0xe88a7d], [372, 274, 0xf2c14e], [396, 278, 0x7cb89d],
@@ -243,8 +244,10 @@ export function environment(scene, config, state, save, onAdvance) {
         lights.fillStyle(col, 0.72).fillTriangle(fx - 3.5, fy, fx + 3.5, fy, fx + breeze * 0.3, fy + 6);
       }
     }
-    if (isIsland && dark > (festPolicy ? 0.06 : 0.18)) {
-      const festAlpha = Math.min(1, (dark - (festPolicy ? 0.06 : 0.18)) / 0.45);
+    if (isIsland && (ceremonyActive || dark > (festPolicy ? 0.06 : 0.18))) {
+      const festAlpha = ceremonyActive
+        ? Math.max(0.75, Math.min(1, (dark - 0.06) / 0.45))
+        : Math.min(1, (dark - (festPolicy ? 0.06 : 0.18)) / 0.45);
       const pulse = 0.5 + 0.5 * Math.sin(time * 0.0028);
       lights.lineStyle(1.1, 0x9ce8f5, 0.35 * festAlpha * (0.6 + 0.4 * pulse)).strokeEllipse(430, 336, 36 + pulse * 6, 18 + pulse * 3);
       const bulbs = [

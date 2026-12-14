@@ -553,6 +553,7 @@ assert.match(mainSrc, /this\.activeEncounters = \[\]/, 'openWorld must reset act
 assert.match(mainSrc, /this\.activeStrolls = \[\]/, 'openWorld must reset activeStrolls');
 assert.match(mainSrc, /this\.mayorPetition = null/, 'openWorld must reset mayorPetition');
 assert.match(mainSrc, /this\.policyRally = null/, 'openWorld must reset policyRally');
+assert.match(mainSrc, /this\.electionCeremony = null/, 'openWorld must reset electionCeremony');
 assert.match(mainSrc, /this\.clearCozyHearts\(\)/, 'openWorld must clear cozyHearts');
 
 const interfaceSrc = readSrc('src/interface.js');
