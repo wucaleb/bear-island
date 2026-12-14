@@ -5821,7 +5821,31 @@ export function triggerEventLetter(state, scenario, context = {}) {
   }
 
   const pages = rawPages.map(p => formatLetterTemplate(p, vars)).filter(Boolean);
-  if (!pages.length) return { triggered: false, reason: 'empty-template', letter: null };
+  if (scenario === 'election-result') {
+    const campaign = context?.campaign !== undefined ? context.campaign : getCampaignData();
+    const standingsSrc = Array.isArray(context?.standings)
+      ? context.standings
+      : (state.election?.term === term ? state.election?.standings : []);
+    const { winner, runnersUp } = resolveCeremonyStandings(
+      { mayorId, mayorName, standings: standingsSrc },
+      campaign
+    );
+    const winLine = pickCeremonyWinnerLine(winner.bearId, { term, winnerName: winner.name }, { campaign });
+    if (winLine) {
+      pages.push(('🎊 開票之夜感言：' + winner.name + '「' + winLine + '」').slice(0, 320));
+    }
+    if (runnersUp.length) {
+      const reactions = runnersUp.map(r => {
+        const line = pickCeremonyRunnerUpLine(r.bearId, { term, winnerName: winner.name }, { campaign });
+        return line ? r.name + '「' + line + '」' : null;
+      }).filter(Boolean);
+      if (reactions.length) {
+        pages.push(('💐 候選人溫暖回應：' + reactions.join('；')).slice(0, 320));
+      }
+    }
+  }
+  const boundedPages = pages.slice(0, 4);
+  if (!boundedPages.length) return { triggered: false, reason: 'empty-template', letter: null };
 
   const letter = {
     id,
@@ -5832,7 +5856,7 @@ export function triggerEventLetter(state, scenario, context = {}) {
     sender: senderName + ' · ' + meta.title,
     title: meta.title,
     icon: meta.icon,
-    pages,
+    pages: boundedPages,
     read: false
   };
   state.eventLetters.push(letter);
@@ -7698,5 +7722,412 @@ export function expressCandidateSupport(state, bearId, options = {}) {
     islandDay: ctx.islandDay,
     term: ctx.term,
     line
+  };
+}
+
+export const MAX_ELECTION_CEREMONY_SUMMARIES = 3;
+
+const SAFE_CEREMONY_WIN_LINES = Object.freeze({
+  'bear-01': '咦、真的是我當選嗎……？站上廣場這瞬間手心還熱熱的呢！大家的心意我收到了，好我會在思考看看怎麼把島上顧得更妥當！',
+  'bear-02': '謝謝大家呀～慢慢來就好，接下來我會繼續守著廣場與山海的悠閒步調，陪大家走過每一天。',
+  'bear-03': '謝謝大家把這份星光般的心意交給我呢！明天清晨我想帶著花苗與筆記去海邊巡禮，把小熊島點綴得像水彩畫一樣柔和喔 ✿',
+  'bear-04': '……嗯，我聽見大家的掌聲了。站在這麼多目光前還是會有一點緊張……但我會安靜而堅定地把圖書館、咖啡廳和小路顧好。',
+  'bear-05': '哇！！超級感謝大家！！我個子雖然只有大家三分之二高，但冒險和照顧小島我也可以衝在最前面喔！'
+});
+
+const SAFE_CEREMONY_CONCEDE_LINES = Object.freeze({
+  'bear-01': '咦、票數都揭曉了呀……剛才聽唱票的時候心裡還有點慌呢，不過看到{winner}當選就放心了！我也可以繼續到處逛逛、觀察島上的新鮮事，好我會在思考看看怎麼幫忙！',
+  'bear-02': '呵呵，慢慢來就好～看到{winner}這麼有心意，我就完全放心啦，待會兒去長椅吹吹風喝杯熱茶吧。',
+  'bear-03': '今年的楓葉緩緩的飄落……開票夜的燈光也像水彩一樣柔和呢。恭喜{winner}！我剛好可以回花圃溫室多讀幾本醫學與植物筆記，把浪漫留給下一場花開呀 ✿',
+  'bear-04': '……嗯，我聽見結果了。其實不用站在太多目光中間，心裡反而靜了下來……恭喜{winner}，我會繼續安靜地和大家一起守護這座島。',
+  'bear-05': '哇！雖然沒當選，但站在台上看大家投票超級熱鬧的！恭喜{winner}，下次有什麼好玩的活動我也可以第一個舉手參加！'
+});
+
+const SAFE_CEREMONY_AUDIENCE_LINES = Object.freeze({
+  'bear-01': '看著大家一起聚在市政廳前開票，真的滿有儀式感的……恭喜{winner}，接下來小熊島一定會更熱鬧！',
+  'bear-02': '第 {term} 屆開票圓滿落幕囉～恭喜{winner}！每位候選人對小熊島的心意都很珍貴，大家慢慢來就好，今晚一起散散步慶祝吧。',
+  'bear-03': '開票夜的廣場暖光襯著大家的笑臉，簡直像會發光的水彩畫呢！恭喜{winner}，真期待新政見帶來的風景 ✿',
+  'bear-04': '……嗯，結果出爐了。看到大家都開心地聚在一起，很溫暖。恭喜{winner}。',
+  'bear-05': '哇！！第 {term} 屆新島長誕生了！恭喜{winner}，落選的哥哥姊姊也超級帥氣！大家聚在廣場看開票真的超級溫暖！'
+});
+
+/** Sanitize and bound persisted opening-night election ceremony state for backward-compatible saves. */
+export function sanitizeElectionCeremony(raw) {
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const celebratedTerm = Number.isInteger(src.celebratedTerm) && src.celebratedTerm >= 0 && src.celebratedTerm <= 999999
+    ? src.celebratedTerm
+    : 0;
+  const seenTerms = new Set();
+  const summaries = [];
+  if (Array.isArray(src.summaries)) {
+    for (const item of src.summaries) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const term = Number.isInteger(item.term) && item.term >= 2 && item.term <= 999999 ? item.term : null;
+      const mayorId = typeof item.mayorId === 'string' && VALID_BEAR_IDS.has(item.mayorId) ? item.mayorId : null;
+      if (!term || !mayorId || seenTerms.has(term)) continue;
+      seenTerms.add(term);
+      const islandDay = Number.isInteger(item.islandDay) && item.islandDay >= 1 ? item.islandDay : 1;
+      const mayorName = typeof item.mayorName === 'string' && item.mayorName.trim()
+        ? item.mayorName.trim().slice(0, 24)
+        : (DEFAULT_MAYOR_NAMES[mayorId] ?? mayorId);
+      const runnerUpIds = Array.isArray(item.runnerUpIds)
+        ? [...new Set(item.runnerUpIds.filter(id => typeof id === 'string' && VALID_BEAR_IDS.has(id) && id !== mayorId))].slice(0, 4)
+        : [];
+      summaries.push({ term, islandDay, mayorId, mayorName, runnerUpIds });
+    }
+  }
+  return {
+    celebratedTerm,
+    summaries: summaries.slice(-MAX_ELECTION_CEREMONY_SUMMARIES)
+  };
+}
+
+/** Resolve actual winner & runner-up candidates from election standings and/or campaign candidates. */
+export function resolveCeremonyStandings(election = {}, campaignOverride) {
+  const campaign = campaignOverride !== undefined ? campaignOverride : getCampaignData();
+  const candidates = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.filter(c => c && VALID_BEAR_IDS.has(c.id))
+    : [];
+  const candById = new Map(candidates.map(c => [c.id, c]));
+
+  const mayorId = typeof election?.mayorId === 'string' && VALID_BEAR_IDS.has(election.mayorId)
+    ? election.mayorId
+    : (candidates[0]?.id ?? 'bear-01');
+  const mayorName = typeof election?.mayorName === 'string' && election.mayorName.trim()
+    ? election.mayorName.trim()
+    : (candById.get(mayorId)?.name ?? DEFAULT_MAYOR_NAMES[mayorId] ?? mayorId);
+  const winner = {
+    bearId: mayorId,
+    name: mayorName,
+    portrait: candById.get(mayorId)?.portrait || ('assets/characters/' + mayorId + '-portrait.webp')
+  };
+
+  const runnersUp = [];
+  const seen = new Set([mayorId]);
+  if (Array.isArray(election?.standings)) {
+    for (const s of election.standings) {
+      const id = s?.id;
+      if (typeof id !== 'string' || !VALID_BEAR_IDS.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      const cand = candById.get(id);
+      const name = typeof s?.name === 'string' && s.name.trim()
+        ? s.name.trim()
+        : (cand?.name ?? DEFAULT_MAYOR_NAMES[id] ?? id);
+      runnersUp.push({
+        bearId: id,
+        name,
+        portrait: cand?.portrait || ('assets/characters/' + id + '-portrait.webp')
+      });
+    }
+  }
+  if (!runnersUp.length && candidates.length) {
+    for (const cand of candidates) {
+      if (seen.has(cand.id)) continue;
+      seen.add(cand.id);
+      runnersUp.push({
+        bearId: cand.id,
+        name: cand.name || DEFAULT_MAYOR_NAMES[cand.id] || cand.id,
+        portrait: cand.portrait || ('assets/characters/' + cand.id + '-portrait.webp')
+      });
+    }
+  }
+  return { winner, runnersUp };
+}
+
+function formatCeremonyText(tpl, context = {}) {
+  const winnerName = typeof context?.winnerName === 'string' && context.winnerName.trim()
+    ? context.winnerName.trim()
+    : '新任島長';
+  const term = Number.isInteger(context?.term) && context.term >= 1 ? context.term : 2;
+  return String(tpl ?? '')
+    .replace(/\{winner\}/g, winnerName)
+    .replace(/\{term\}/g, String(term));
+}
+
+/** Pick a personality-matched acceptance speech for the winning mayor candidate. */
+export function pickCeremonyWinnerLine(bearId, context = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const cand = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.find(c => c && c.id === bearId)
+    : null;
+  const raw = (typeof cand?.ceremonyWin === 'string' && cand.ceremonyWin.trim())
+    ? cand.ceremonyWin.trim()
+    : ((typeof cand?.victoryLine === 'string' && cand.victoryLine.trim())
+      ? cand.victoryLine.trim()
+      : SAFE_CEREMONY_WIN_LINES[bearId]);
+  return raw ? formatCeremonyText(raw, context) : null;
+}
+
+/** Pick a personality-matched warm concession / release reaction for a non-winning candidate. */
+export function pickCeremonyRunnerUpLine(bearId, context = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const cand = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.find(c => c && c.id === bearId)
+    : null;
+  const raw = (typeof cand?.ceremonyConcede === 'string' && cand.ceremonyConcede.trim())
+    ? cand.ceremonyConcede.trim()
+    : SAFE_CEREMONY_CONCEDE_LINES[bearId];
+  return raw ? formatCeremonyText(raw, context) : null;
+}
+
+/** Pick a personality-matched celebratory cheer line for a watching resident at the opening-night plaza. */
+export function pickCeremonyAudienceLine(bearId, context = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const map = campaign?.ceremonyAudience;
+  const raw = (map && typeof map === 'object' && Object.hasOwn(map, bearId) && typeof map[bearId] === 'string' && map[bearId].trim())
+    ? map[bearId].trim()
+    : SAFE_CEREMONY_AUDIENCE_LINES[bearId];
+  return raw ? formatCeremonyText(raw, context) : null;
+}
+
+/** Check whether the opening-night Town Hall plaza ceremony can trigger once for the current election term. */
+export function canStartElectionCeremony(state, context = {}) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+  if (Number.isInteger(state.ongoingElectionDay) && state.ongoingElectionDay >= 1) return false;
+  const el = state.election;
+  if (!el || typeof el !== 'object' || Array.isArray(el)) return false;
+  if (!VALID_BEAR_IDS.has(el.mayorId)) return false;
+  const term = Number.isInteger(el.term) && el.term >= 2 ? el.term : 0;
+  const electedDay = Number.isInteger(el.electedDay) && el.electedDay >= 1 ? el.electedDay : 0;
+  if (term < 2 || electedDay < 1) return false;
+
+  const islandDay = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  if (islandDay !== electedDay) return false;
+
+  const ceremonyState = sanitizeElectionCeremony(state.electionCeremony);
+  if (ceremonyState.celebratedTerm >= term) return false;
+
+  if (context.isElectionModalOpen) return false;
+  if (context.currentRoom && context.currentRoom !== 'island') return false;
+  if (context.playerPos && !isNearTownHallPlaza(context.playerPos)) return false;
+  if (
+    context.isPaused
+    || context.detailsOpen
+    || context.isSleeping
+    || context.isFishing
+    || context.isSeated
+    || context.isRacing
+    || context.isMiniGame
+    || context.isRallyActive
+  ) {
+    return false;
+  }
+  if (context.talkingBearId) return false;
+
+  return true;
+}
+
+/** Build the Town Hall plaza gathering & turn script for the election result ceremony. */
+export function buildElectionCeremonyScript(state = {}, options = {}) {
+  const el = state?.election;
+  if (!el || typeof el !== 'object' || !VALID_BEAR_IDS.has(el.mayorId)) return null;
+  const term = Number.isInteger(el.term) && el.term >= 2 ? el.term : 2;
+  const islandDay = Number.isInteger(state?.day) && state.day >= 1
+    ? state.day
+    : (Number.isInteger(el.electedDay) && el.electedDay >= 1 ? el.electedDay : 1);
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const { winner, runnersUp } = resolveCeremonyStandings(el, campaign);
+
+  const excludeSet = new Set(
+    [
+      options?.playerBearId ?? state?.player,
+      options?.companionBearId,
+      ...(Array.isArray(options?.excludeBearIds) ? options.excludeBearIds : [])
+    ].filter(id => VALID_BEAR_IDS.has(id))
+  );
+
+  // Winner stands at center podium ([431, 288]); runners-up stand at left & right stage points
+  const stageMembers = [winner, ...runnersUp];
+  const stagePointOrder = stageMembers.length >= 2
+    ? [POLICY_RALLY_STAGE_POINTS[1], POLICY_RALLY_STAGE_POINTS[0], POLICY_RALLY_STAGE_POINTS[2]]
+    : [POLICY_RALLY_STAGE_POINTS[1]];
+  const stageSlots = stageMembers.slice(0, 3).map((m, idx) => ({
+    bearId: m.bearId,
+    name: m.name,
+    role: idx === 0 ? 'winner' : 'runnerUp',
+    point: [...stagePointOrder[idx % stagePointOrder.length]],
+    facing: 'down',
+    isPlayer: m.bearId === (options?.playerBearId ?? state?.player)
+  }));
+
+  const stageIds = new Set(stageMembers.map(m => m.bearId));
+  const audiencePool = ['bear-02', 'bear-05', 'bear-01', 'bear-03', 'bear-04'].filter(
+    id => !stageIds.has(id) && !excludeSet.has(id)
+  );
+  const audienceSlots = audiencePool.slice(0, POLICY_RALLY_AUDIENCE_POINTS.length).map((bearId, idx) => ({
+    bearId,
+    name: DEFAULT_MAYOR_NAMES[bearId] || bearId,
+    point: [...POLICY_RALLY_AUDIENCE_POINTS[idx % POLICY_RALLY_AUDIENCE_POINTS.length]],
+    facing: 'up'
+  }));
+
+  const ctx = { term, winnerName: winner.name };
+  const turns = [];
+  const winLine = pickCeremonyWinnerLine(winner.bearId, ctx, { campaign });
+  if (winLine) {
+    turns.push({
+      speaker: winner.bearId,
+      speakerName: winner.name,
+      role: 'winner',
+      text: winLine,
+      duration: 3.8
+    });
+  }
+  for (const r of runnersUp) {
+    const concedeLine = pickCeremonyRunnerUpLine(r.bearId, ctx, { campaign });
+    if (concedeLine) {
+      turns.push({
+        speaker: r.bearId,
+        speakerName: r.name,
+        role: 'runnerUp',
+        text: concedeLine,
+        duration: 3.4
+      });
+    }
+  }
+  for (const aud of audienceSlots) {
+    const cheerLine = pickCeremonyAudienceLine(aud.bearId, ctx, { campaign });
+    if (cheerLine) {
+      turns.push({
+        speaker: aud.bearId,
+        speakerName: aud.name,
+        role: 'audience',
+        text: cheerLine,
+        duration: 2.8
+      });
+    }
+  }
+
+  return {
+    term,
+    islandDay,
+    mayorId: winner.bearId,
+    mayorName: winner.name,
+    runnerUpIds: runnersUp.map(r => r.bearId),
+    entryPoint: [...POLICY_RALLY_HALL_DOOR],
+    stageSlots,
+    audienceSlots,
+    turns
+  };
+}
+
+/** Evaluate whether the opening-night ceremony should start right now at Town Hall plaza. */
+export function evaluateElectionCeremony(state, context = {}) {
+  if (!canStartElectionCeremony(state, context)) return null;
+  return buildElectionCeremonyScript(state, context);
+}
+
+/** Record that the opening-night ceremony for a given election term has been triggered so it does not repeat. */
+export function recordElectionCeremony(state, ceremony, options = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const prev = sanitizeElectionCeremony(state.electionCeremony);
+  const term = Number.isInteger(options?.term) && options.term >= 2
+    ? options.term
+    : (Number.isInteger(ceremony?.term) && ceremony.term >= 2
+      ? ceremony.term
+      : (Number.isInteger(state.election?.term) && state.election.term >= 2 ? state.election.term : 0));
+  if (term < 2) {
+    state.electionCeremony = prev;
+    return state.electionCeremony;
+  }
+
+  const mayorId = VALID_BEAR_IDS.has(ceremony?.mayorId)
+    ? ceremony.mayorId
+    : (VALID_BEAR_IDS.has(state.election?.mayorId) ? state.election.mayorId : 'bear-01');
+  const mayorName = typeof ceremony?.mayorName === 'string' && ceremony.mayorName.trim()
+    ? ceremony.mayorName.trim()
+    : (typeof state.election?.mayorName === 'string' && state.election.mayorName.trim()
+      ? state.election.mayorName.trim()
+      : (DEFAULT_MAYOR_NAMES[mayorId] ?? mayorId));
+  const islandDay = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(ceremony?.islandDay) && ceremony.islandDay >= 1
+      ? ceremony.islandDay
+      : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1));
+  const runnerUpIds = Array.isArray(ceremony?.runnerUpIds)
+    ? [...new Set(ceremony.runnerUpIds.filter(id => VALID_BEAR_IDS.has(id) && id !== mayorId))]
+    : [];
+
+  const filtered = prev.summaries.filter(s => s.term !== term);
+  filtered.push({ term, islandDay, mayorId, mayorName, runnerUpIds });
+
+  state.electionCeremony = sanitizeElectionCeremony({
+    celebratedTerm: Math.max(prev.celebratedTerm, term),
+    summaries: filtered
+  });
+  return state.electionCeremony;
+}
+
+/** Build a read-only opening-night result ceremony digest for the island notebook (including missed ceremonies). */
+export function buildElectionCeremonyJournalSummary(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const ceremonyState = sanitizeElectionCeremony(safeState.electionCeremony);
+  const el = safeState.election && typeof safeState.election === 'object' && VALID_BEAR_IDS.has(safeState.election.mayorId)
+    ? safeState.election
+    : null;
+
+  if (!el && !ceremonyState.summaries.length) {
+    return { shouldShow: false, term: 1, watchedLive: false, winnerSpeech: null, runnerUpReactions: [], cheerNote: null };
+  }
+
+  const latestSummary = ceremonyState.summaries[ceremonyState.summaries.length - 1] ?? null;
+  const activeElection = el ?? {
+    term: latestSummary.term,
+    electedDay: latestSummary.islandDay,
+    mayorId: latestSummary.mayorId,
+    mayorName: latestSummary.mayorName,
+    standings: [
+      { id: latestSummary.mayorId, name: latestSummary.mayorName },
+      ...latestSummary.runnerUpIds.map(id => ({ id, name: DEFAULT_MAYOR_NAMES[id] ?? id }))
+    ]
+  };
+  const term = Number.isInteger(activeElection.term) && activeElection.term >= 2 ? activeElection.term : 2;
+  const { winner, runnersUp } = resolveCeremonyStandings(activeElection, campaign);
+  const ctx = { term, winnerName: winner.name };
+
+  const winnerSpeech = {
+    bearId: winner.bearId,
+    name: winner.name,
+    portrait: winner.portrait,
+    roleLabel: '👑 新任島長感言',
+    line: pickCeremonyWinnerLine(winner.bearId, ctx, { campaign }) || ''
+  };
+
+  const runnerUpReactions = runnersUp.map(r => ({
+    bearId: r.bearId,
+    name: r.name,
+    portrait: r.portrait,
+    roleLabel: '💐 候選人回應',
+    line: pickCeremonyRunnerUpLine(r.bearId, ctx, { campaign }) || ''
+  })).filter(r => r.line);
+
+  const stageIds = new Set([winner.bearId, ...runnersUp.map(r => r.bearId)]);
+  const cheerBearId = ['bear-02', 'bear-05', 'bear-01', 'bear-03', 'bear-04'].find(id => !stageIds.has(id)) ?? 'bear-02';
+  const cheerLine = pickCeremonyAudienceLine(cheerBearId, ctx, { campaign });
+  const cheerNote = cheerLine ? {
+    bearId: cheerBearId,
+    name: DEFAULT_MAYOR_NAMES[cheerBearId] || cheerBearId,
+    portrait: 'assets/characters/' + cheerBearId + '-portrait.webp',
+    roleLabel: '🎈 島民祝賀',
+    line: cheerLine
+  } : null;
+
+  const watchedLive = Boolean(
+    ceremonyState.celebratedTerm >= term
+    || ceremonyState.summaries.some(s => s.term === term)
+  );
+
+  return {
+    shouldShow: true,
+    term,
+    electedDay: Number.isInteger(activeElection.electedDay) && activeElection.electedDay >= 1 ? activeElection.electedDay : 1,
+    watchedLive,
+    winnerSpeech,
+    runnerUpReactions,
+    cheerNote
   };
 }

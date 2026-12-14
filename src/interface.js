@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -813,6 +813,7 @@ export function bindInterface(state, bears, places, actions) {
     }
     const polScheduleBox = by('election-schedule-box');
     const polRallyBox = by('policy-rally-box');
+    const polCeremonyBox = by('election-ceremony-box');
     const polCurrent = by('political-current');
     const polEffects = by('political-effects');
     const polHistEl = by('election-history');
@@ -919,6 +920,57 @@ export function bindInterface(state, bears, places, actions) {
         }
 
         polRallyBox.replaceChildren(...nodes);
+      }
+    }
+    if (polCeremonyBox) {
+      const ceremonySummary = buildElectionCeremonyJournalSummary(state);
+      if (!ceremonySummary.shouldShow) {
+        polCeremonyBox.hidden = true;
+        polCeremonyBox.replaceChildren();
+      } else {
+        polCeremonyBox.hidden = false;
+        const nodes = [];
+        const head = document.createElement('div');
+        head.className = 'election-ceremony-head';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = '🎊 第 ' + ceremonySummary.term + ' 屆開票之夜結果摘要';
+        const pill = document.createElement('span');
+        pill.className = 'election-ceremony-pill';
+        pill.dataset.watched = ceremonySummary.watchedLive ? 'true' : 'false';
+        pill.textContent = ceremonySummary.watchedLive ? '✨ 廣場已觀禮' : '📜 錯過現場 · 摘要回顧';
+        head.append(titleEl, pill);
+        nodes.push(head);
+
+        const note = document.createElement('p');
+        note.className = 'election-ceremony-note';
+        note.textContent = ceremonySummary.watchedLive
+          ? '第 ' + ceremonySummary.term + ' 屆開票之夜已在市政廳前圓滿慶祝，以下記錄當選感言與大家溫暖的回應。'
+          : '就算錯過市政廳前的開票小儀式，也能在這裡和「✉️ 小熊來信匣」回顧當選感言與候選人們的溫暖回應。';
+        nodes.push(note);
+
+        const ul = document.createElement('ul');
+        ul.className = 'policy-rally-list';
+        const entries = [
+          ceremonySummary.winnerSpeech,
+          ...ceremonySummary.runnerUpReactions,
+          ceremonySummary.cheerNote
+        ].filter(Boolean);
+        for (const entry of entries) {
+          const li = document.createElement('li');
+          li.className = 'policy-rally-item';
+          const avatar = makeVisualOrFallback(entry.portrait, '🐻', 'friendship-avatar', entry.name);
+          const textWrap = document.createElement('div');
+          textWrap.className = 'policy-rally-text';
+          const heading = document.createElement('strong');
+          heading.textContent = entry.name + ' · ' + entry.roleLabel;
+          const quote = document.createElement('span');
+          quote.textContent = '「' + entry.line + '」';
+          textWrap.append(heading, quote);
+          li.append(avatar, textWrap);
+          ul.appendChild(li);
+        }
+        nodes.push(ul);
+        polCeremonyBox.replaceChildren(...nodes);
       }
     }
     if (polCurrent && polHistEl) {
