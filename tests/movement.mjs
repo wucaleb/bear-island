@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,planCompanionStroll,islandInitialZoom,computeFollowCenter,clampCameraScroll} from '../src/movement.mjs';
-import {findPath,invalidatePathCache,getPathCacheStats,resetPathCacheStats,walkable} from '../src/collision.mjs';
+import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,clearWalkerRoute,stepWalkerRoute,rescueStuckWalker,MAX_STUCK_RESCUE_ATTEMPTS,planCompanionStroll,islandInitialZoom,computeFollowCenter,clampCameraScroll} from '../src/movement.mjs';
+import {findPath,findRoadPath,isRouteClear,invalidatePathCache,getPathCacheStats,resetPathCacheStats,walkable,clearSegment} from '../src/collision.mjs';
 
 const land = [[[0,0],[300,0],[300,300],[0,300]]];
 const map = {land,blocks:[]};
@@ -248,4 +248,176 @@ const roomEnterFocus = computeFollowCenter({
 });
 assert.ok(roomEnterFocus[0] > 450 && Math.abs(roomEnterFocus[1] - 150) < 1e-6, 'Room transition ignores old camera center and centers vertically');
 
-console.log('Movement, collision, gait, planted feet, path cache, route reuse, companion stroll, and camera follow passed.');
+// Island road-network routing around buildings and tree trunks (never entering collision blocks)
+const roadVertexKeys = new Set(
+  islandMap.roads.flatMap(poly => poly.map(([x, y]) => `${x},${y}`))
+);
+const obstacleCases = [
+  { name: 'home-to-bakery-buildings', start: [147, 273], goal: [587, 296], expectRoadNodes: true },
+  { name: 'around-fountain', start: [410, 310], goal: [455, 360], expectRoadNodes: true },
+  { name: 'around-town-hall', start: [540, 140], goal: [340, 270], expectRoadNodes: true },
+  { name: 'around-tree-trunk', start: [520, 110], goal: [562, 110], expectRoadNodes: true }
+];
+
+for (const tc of obstacleCases) {
+  assert.equal(clearSegment(islandMap, tc.start, tc.goal), false, `${tc.name} straight line must be blocked by obstacle`);
+  const roadRoute = findRoadPath(islandMap, tc.start, tc.goal);
+  assert.ok(roadRoute.length >= 2, `${tc.name} must detour around obstacle`);
+  assert.equal(isRouteClear(islandMap, tc.start, roadRoute), true, `${tc.name} roadRoute must stay walkable`);
+  if (tc.expectRoadNodes) {
+    assert.ok(
+      roadRoute.some(([x, y]) => roadVertexKeys.has(`${x},${y}`)),
+      `${tc.name} should prioritize island road network nodes`
+    );
+  }
+
+  const w = {
+    pos: { x: tc.start[0], y: tc.start[1] },
+    vel: { x: 0, y: 0 },
+    facing: 'down',
+    walkDistance: 0,
+    stall: 0,
+    route: [],
+    routeGoal: null
+  };
+  const planned = planWalkerRoute(w, islandMap, tc.goal, { floorScale: 1 });
+  assert.equal(planned.reachable, true, `${tc.name} must be reachable`);
+  let arrived = false;
+  for (let frame = 0; frame < 2400; frame++) {
+    const step = stepWalkerRoute(w, islandMap, tc.goal, dt, 42, { floorScale: 1 });
+    assert.equal(walkable(islandMap, w.pos.x, w.pos.y), true, `${tc.name} left walkable area on frame ${frame}`);
+    if (step.arrived) {
+      arrived = true;
+      break;
+    }
+  }
+  assert.equal(arrived, true, `${tc.name} walker must reach destination without getting stuck`);
+  assert.ok(Math.hypot(w.pos.x - tc.goal[0], w.pos.y - tc.goal[1]) < 6.5, `${tc.name} final position must be near goal`);
+}
+
+// Stuck detection & self-rescue: walker pinned against fountain or jittering triggers replanning (including road backtrack) and recovers
+{
+  const stuckWalker = {
+    pos: { x: 442, y: 315 },
+    vel: { x: 0, y: 0 },
+    facing: 'down',
+    walkDistance: 0,
+    stall: 0,
+    route: [[442, 336], [455, 360]], // Straight down into the fountain collision block
+    routeGoal: { map: islandMap, sig: '', point: [455, 360] }
+  };
+  let sawRescue = false;
+  let arrived = false;
+  for (let frame = 0; frame < 900; frame++) {
+    const step = stepWalkerRoute(stuckWalker, islandMap, [455, 360], dt, 42, { floorScale: 1 });
+    assert.equal(walkable(islandMap, stuckWalker.pos.x, stuckWalker.pos.y), true, 'Stuck walker must never enter collision block');
+    if (step.rescued) sawRescue = true;
+    if (step.arrived) {
+      arrived = true;
+      break;
+    }
+  }
+  assert.equal(sawRescue, true, 'Stuck walker must trigger self-rescue replanning');
+  assert.equal(arrived, true, 'Rescued walker must recover and reach destination');
+  assert.equal(stuckWalker.stuckWaitingSlot, false);
+}
+
+// Micro-jittering (< 4px net displacement) still triggers stuck detection instead of resetting stall forever
+{
+  const jitterBox = {
+    size: [200, 200],
+    land: [[[0, 0], [200, 0], [200, 200], [0, 200]]],
+    blocks: [[[90, 0], [110, 0], [110, 200], [90, 200]]],
+    roads: []
+  };
+  const jitterWalker = {
+    pos: { x: 83, y: 100 },
+    vel: { x: 0, y: 0 },
+    facing: 'right',
+    walkDistance: 0,
+    stall: 0,
+    route: [[150, 100]], // Across sealed wall
+    routeGoal: null
+  };
+  let rescuedOrCounted = false;
+  for (let frame = 0; frame < 45; frame++) {
+    // Artificial micro-jitter +/- 0.5px along the wall before stepping
+    jitterWalker.pos.y = 100 + (frame % 2 === 0 ? 0.5 : -0.5);
+    const step = stepWalkerRoute(jitterWalker, jitterBox, [150, 100], dt, 42, { floorScale: 1 });
+    if (step.rescued || jitterWalker.rescueAttempts >= 1) {
+      rescuedOrCounted = true;
+      break;
+    }
+  }
+  assert.equal(rescuedOrCounted, true, 'Sub-threshold jittering must still trigger stuck detection');
+}
+
+// Retry limit exhaustion: unreachable goal stops safely on walkable ground without wall clipping or infinite jitter
+{
+  const sealedMap = {
+    size: [200, 200],
+    land: [[[0, 0], [200, 0], [200, 200], [0, 200]]],
+    blocks: [[[90, 0], [110, 0], [110, 200], [90, 200]]],
+    roads: []
+  };
+  const trapped = {
+    pos: { x: 50, y: 100 },
+    vel: { x: 0, y: 0 },
+    facing: 'right',
+    walkDistance: 0,
+    stall: 0,
+    route: [],
+    routeGoal: null
+  };
+  let stopped = false;
+  for (let frame = 0; frame < 240; frame++) {
+    const step = stepWalkerRoute(trapped, sealedMap, [160, 100], dt, 42, { floorScale: 1 });
+    assert.equal(walkable(sealedMap, trapped.pos.x, trapped.pos.y), true, 'Walker must stay walkable during failed retries');
+    assert.ok(trapped.pos.x < 90, 'Walker must never teleport or clip through sealed wall');
+    if (step.stopped) {
+      stopped = true;
+      break;
+    }
+  }
+  assert.equal(stopped, true, 'Walker must stop safely once max rescue attempts are exhausted');
+  assert.equal(trapped.rescueAttempts, MAX_STUCK_RESCUE_ATTEMPTS);
+  assert.equal(trapped.stuckWaitingSlot, true);
+  assert.equal(trapped.route.length, 0);
+  assert.equal(trapped.vel.x, 0);
+  assert.equal(trapped.vel.y, 0);
+
+  const settledPos = { ...trapped.pos };
+  for (let frame = 0; frame < 60; frame++) {
+    const step = stepWalkerRoute(trapped, sealedMap, [160, 100], dt, 42, { floorScale: 1 });
+    assert.equal(step.stopped, true);
+    assert.equal(step.moving, false);
+    assert.deepEqual(trapped.pos, settledPos, 'Settled walker must not jitter while waiting for next schedule');
+  }
+
+  // Next schedule slot clears stuckWaitingSlot and allows walking again
+  clearWalkerRoute(trapped);
+  assert.equal(trapped.stuckWaitingSlot, false);
+  const nextPlanned = planWalkerRoute(trapped, sealedMap, [30, 100], { floorScale: 1 });
+  assert.equal(nextPlanned.reachable, true);
+  assert.ok(trapped.route.length >= 1);
+}
+
+// Direct rescueStuckWalker road-backtrack test when pinned off-road near a tree/building corner
+{
+  const pinned = {
+    pos: { x: 390, y: 318 },
+    vel: { x: 0, y: 0 },
+    facing: 'down',
+    walkDistance: 0,
+    stall: 0.6,
+    rescueAttempts: 1, // Force attempt 2 (road-backtrack)
+    route: [[420, 330], [455, 360]],
+    routeGoal: null
+  };
+  const rescueRes = rescueStuckWalker(pinned, islandMap, [455, 360], { floorScale: 1 });
+  assert.equal(rescueRes.rescued, true);
+  assert.equal(rescueRes.strategy, 'road-backtrack');
+  assert.equal(isRouteClear(islandMap, [pinned.pos.x, pinned.pos.y], pinned.route), true);
+}
+
+console.log('Movement, collision, gait, planted feet, path cache, route reuse, companion stroll, camera follow, road pathfinding, and stuck recovery passed.');
