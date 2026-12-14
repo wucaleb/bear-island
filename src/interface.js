@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -814,6 +814,7 @@ export function bindInterface(state, bears, places, actions) {
     const polScheduleBox = by('election-schedule-box');
     const polRallyBox = by('policy-rally-box');
     const polCeremonyBox = by('election-ceremony-box');
+    const polInaugBox = by('mayor-inauguration-box');
     const polCurrent = by('political-current');
     const polEffects = by('political-effects');
     const polHistEl = by('election-history');
@@ -973,6 +974,59 @@ export function bindInterface(state, bears, places, actions) {
         polCeremonyBox.replaceChildren(...nodes);
       }
     }
+    const inaugSummary = polInaugBox ? buildMayorInaugurationJournalSummary(state) : null;
+    if (polInaugBox && inaugSummary) {
+      if (!inaugSummary.shouldShow) {
+        polInaugBox.hidden = true;
+        polInaugBox.replaceChildren();
+      } else {
+        polInaugBox.hidden = false;
+        const nodes = [];
+        const head = document.createElement('div');
+        head.className = 'election-ceremony-head';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = '🏛️ 第 ' + inaugSummary.term + ' 屆市長就職第一天';
+        const pill = document.createElement('span');
+        pill.className = 'election-ceremony-pill';
+        pill.dataset.watched = inaugSummary.watchedLive ? 'true' : 'false';
+        pill.textContent = inaugSummary.watchedLive ? '✨ 市政廳已觀禮' : '📜 錯過現場 · 就職摘要';
+        head.append(titleEl, pill);
+        nodes.push(head);
+
+        const note = document.createElement('p');
+        note.className = 'election-ceremony-note';
+        note.textContent = inaugSummary.watchedLive
+          ? '已在市政廳 3F 市長辦公室見證第 ' + inaugSummary.term + ' 屆市長上任！新政見效果已同步展開（傍晚與夜晚作息維持既有步調）。'
+          : '就算錯過就職當天在市政廳 3F 的上任小事件，也能在此回顧市長就職台詞、居民祝賀，並查看已經開始生效的新政見效果。';
+        nodes.push(note);
+
+        const ul = document.createElement('ul');
+        ul.className = 'policy-rally-list';
+        for (const entry of [inaugSummary.mayorSpeech, inaugSummary.congratsReaction].filter(Boolean)) {
+          const li = document.createElement('li');
+          li.className = 'policy-rally-item';
+          const avatar = makeVisualOrFallback(entry.portrait, '🐻', 'friendship-avatar', entry.name);
+          const textWrap = document.createElement('div');
+          textWrap.className = 'policy-rally-text';
+          const heading = document.createElement('strong');
+          heading.textContent = entry.name + ' · ' + entry.roleLabel;
+          const quote = document.createElement('span');
+          quote.textContent = '「' + entry.line + '」';
+          textWrap.append(heading, quote);
+          li.append(avatar, textWrap);
+          ul.appendChild(li);
+        }
+        nodes.push(ul);
+
+        if (inaugSummary.policyKickoffLine) {
+          const kickoff = document.createElement('p');
+          kickoff.className = 'mayor-inauguration-kickoff';
+          kickoff.textContent = inaugSummary.policyKickoffLine;
+          nodes.push(kickoff);
+        }
+        polInaugBox.replaceChildren(...nodes);
+      }
+    }
     if (polCurrent && polHistEl) {
       const el = state.election;
       const effectSummaries = activePolicyEffectSummaries(state);
@@ -993,7 +1047,9 @@ export function bindInterface(state, bears, places, actions) {
           polEffects.hidden = false;
           const head = document.createElement('p');
           head.className = 'policy-effects-title';
-          head.textContent = '📜 現任島長政見效果提示（依島長政見即時更新）';
+          head.textContent = inaugSummary?.isInaugurationDay
+            ? '📜 新任島長政見效果已開始生效（依島長政見即時更新）'
+            : '📜 現任島長政見效果提示（依島長政見即時更新）';
           const ul = document.createElement('ul');
           ul.className = 'policy-effects-list';
           for (const eff of effectSummaries) {

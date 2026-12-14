@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, sanitizeMayorInauguration, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -205,6 +205,7 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
   }, nextTerm);
   state.candidateSupport = sanitizeCandidateSupport(null, nextTerm);
   state.electionCeremony = sanitizeElectionCeremony(state.electionCeremony);
+  state.mayorInauguration = sanitizeMayorInauguration(state.mayorInauguration);
   return record;
 }
 
@@ -247,6 +248,7 @@ export const freshSave = () => ({
   policyRally: sanitizePolicyRally(null),
   candidateSupport: sanitizeCandidateSupport(null),
   electionCeremony: sanitizeElectionCeremony(null),
+  mayorInauguration: sanitizeMayorInauguration(null),
   election: null, electionHistory: [],
   settings: { ...DEFAULT_SETTINGS }
 });
@@ -376,6 +378,13 @@ export function readSave(storage = globalThis.localStorage) {
       state.electionCeremony = sanitizeElectionCeremony({ celebratedTerm: state.election.term, summaries: [] });
     } else {
       state.electionCeremony = sanitizeElectionCeremony(null);
+    }
+    if (raw.mayorInauguration !== undefined) {
+      state.mayorInauguration = sanitizeMayorInauguration(raw.mayorInauguration);
+    } else if (state.election) {
+      state.mayorInauguration = sanitizeMayorInauguration({ celebratedTerm: state.election.term, summaries: [] });
+    } else {
+      state.mayorInauguration = sanitizeMayorInauguration(null);
     }
     state.settings = sanitizeSettings(raw.settings);
   } catch {
