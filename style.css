@@ -854,7 +854,17 @@ body[data-overlay=true] #touch-stick{
 .policy-effect-item{display:flex;align-items:baseline;gap:6px;font-size:.78rem;line-height:1.42;color:#3d4d3e;background:#fffcf4;border:1px solid rgba(124,142,110,.22);border-radius:8px;padding:5px 8px;}
 .policy-effect-tag{font-weight:700;color:#2f5941;white-space:nowrap;}
 #election-history{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;}
-#election-history li{font-size:.8rem;color:#4a3c2d;background:#fffaf0;border:1px solid rgba(130,104,70,.2);border-radius:8px;padding:6px 9px;line-height:1.4;}
+#election-history li{font-size:.8rem;color:#4a3c2d;background:#fffaf0;border:1px solid rgba(130,104,70,.2);border-radius:8px;padding:7px 9px;line-height:1.42;}
+.political-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 4px;}
+.political-head h3{margin:0;}
+.mayor-history-card{display:grid;gap:3px;}
+.mayor-history-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.mayor-history-head strong{font-size:.82rem;color:#3d2e1f;}
+.mayor-history-meta{font-size:.75rem;color:#6c5a46;}
+.mayor-history-policy{font-size:.77rem;color:#375542;}
+.mayor-history-empty{color:#5e4e3d;}
+.mayor-status-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:.69rem;font-weight:700;background:#ece3ce;color:#5d4b37;}
+.mayor-status-pill.is-current{background:#4f7a5f;color:#fffaf0;}
 .daily-wish-record{margin:7px 0 0;padding-top:7px;border-top:1px dashed rgba(130,104,70,.22);display:grid;gap:4px;font-size:.77rem;color:#3d5347;line-height:1.42;}
 .daily-wish-record p{margin:0;font-size:.77rem;}
 .daily-wish-quote{padding:5px 8px;border-radius:8px;background:#fffaf0b8;border-left:3px solid #6c8d71;color:#344c3f;font-size:.76rem;line-height:1.44;}
@@ -980,5 +990,32 @@ body[data-overlay=true] #touch-stick{
   background:#385c4e;color:#fff4dc;font-size:.86rem;font-weight:700;
 }
 .settings-done:hover{background:#466e5c}
+
+/* Town Hall Past-Mayor Chronicle (#mayor-hall-modal) */
+#mayor-hall-modal{
+  position:relative;width:min(540px,92vw);max-height:84vh;padding:20px 22px;border-radius:20px;
+  border:1.5px solid rgba(124,96,65,.32);background:linear-gradient(180deg,#fffaf0,#f7eedc);
+  color:#423326;box-shadow:0 18px 48px rgba(38,27,16,.28);overflow:auto;
+}
+#mayor-hall-modal::backdrop{background:rgba(28,36,34,.52);backdrop-filter:blur(3px);}
+#mayor-hall-title{margin:0 28px 4px 0;font-size:1.16rem;color:#5c3d22;font-family:Georgia,"Noto Serif CJK TC",serif;}
+.mayor-hall-sub{margin:0 0 10px;font-size:.82rem;color:#6c5c4b;line-height:1.45;}
+.mayor-hall-founding{margin:0 0 12px;padding:8px 11px;border-radius:10px;font-size:.8rem;font-weight:650;background:#f4ead5;color:#5d4126;border:1px solid rgba(154,116,66,.22);}
+.mayor-hall-empty{display:flex;align-items:flex-start;gap:12px;margin:0 0 14px;padding:12px;border-radius:12px;background:#fffdf7;border:1px dashed #cbb78f;}
+.mayor-hall-empty-body{display:grid;gap:4px;}
+.mayor-hall-empty-body strong{font-size:.9rem;color:#4a3c2d;}
+.mayor-hall-empty-body p{margin:0;font-size:.8rem;color:#635443;line-height:1.48;}
+.mayor-hall-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:9px;}
+.mayor-hall-card{display:flex;align-items:flex-start;gap:11px;padding:10px 12px;border-radius:12px;background:#fffdf7;border:1px solid rgba(132,102,68,.22);}
+.mayor-hall-card.is-current{background:linear-gradient(135deg,#f1f9eb,#fff9e6);border-color:rgba(79,122,95,.46);}
+.mayor-hall-avatar{width:44px;height:44px;border-radius:12px;object-fit:contain;flex:none;background:#f6efe0;border:1px solid rgba(120,90,60,.2);padding:2px;}
+.mayor-hall-info{flex:1;min-width:0;display:grid;gap:4px;}
+.mayor-hall-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.mayor-hall-card-head strong{font-size:.92rem;color:#3d2f22;}
+.mayor-hall-pills{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.mayor-vote-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:.7rem;font-weight:650;background:#f3ebda;color:#6e5033;}
+.mayor-hall-tenure{font-size:.77rem;color:#6c5a46;}
+.mayor-hall-policy{margin:0;font-size:.8rem;color:#355642;line-height:1.45;}
+
 
 

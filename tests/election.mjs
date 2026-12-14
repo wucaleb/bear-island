@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElectionState, runCampaignActivity, playerPollSummary, getCampaignEventForDay, resolveCampaignEvent } from '../src/election.js';
 import { readSave, writeSave, buildElectionSaveRecord, recordElectionOutcome, freshSave } from '../src/save.js';
-import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
+import { currentMayorId, indoorVisitForBear, residentLocationFor, residentDialogue, hallNoticeLines, ongoingCampaignNotice, hasMayorPolicy, activePolicyEffectSummaries, scenePolicyEffectHints, getPolicySceneEffects, pickPolicyFishingLine, buildMayorHistoryRecords, MAYOR_SEAT, DAILY_ISLAND_EVENTS, dailyEventForDay, POLICY_DIALOGUES, LIBRARY_EXCERPTS, recordLeaderboardRun, buildRaceLeaderboard, BEAR_KEEPSAKES, TRACK_RIVALS } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const residents = JSON.parse(fs.readFileSync(new URL('../assets/characters/residents.json', import.meta.url), 'utf8'));
@@ -375,4 +375,63 @@ assert.notEqual(
 assert.doesNotThrow(() => activePolicyEffectSummaries({ election: { mayorPolicies: ['__proto__', 'unknown'] } }, { policySceneEffects: null }));
 assert.deepEqual(scenePolicyEffectHints('__proto__', bear01PolicyState, campaign), []);
 
-console.log('Election V2, V2.1, Leaderboard, Haribo sizing & 5th Bear zion (2/3 Pangpang) tests passed!');
+// 13. Past-mayor chronicle (#97): friendly empty state, tenure calculation, one-line policy, and corrupt-data safety
+const emptyChronicle = buildMayorHistoryRecords(freshSave(), campaign);
+assert.equal(emptyChronicle.isEmpty, true);
+assert.equal(emptyChronicle.totalTerms, 0);
+assert.equal(emptyChronicle.records.length, 0);
+assert.ok(emptyChronicle.emptyMessage.includes('胖胖'), 'Empty state greets player with founding Mayor Pangpang');
+assert.ok(hallNoticeLines('基礎公告', freshSave()).some(l => l.includes('歷任市長展示')), 'Hall notice shows friendly empty state');
+
+const multiTermChronicle = buildMayorHistoryRecords({
+  ...freshSave(),
+  day: 11,
+  election: term3Rec,
+  electionHistory: [term3Rec, term2Rec] // intentionally unsorted to test chronological sorting
+}, campaign);
+assert.equal(multiTermChronicle.isEmpty, false);
+assert.equal(multiTermChronicle.totalTerms, 2);
+assert.equal(multiTermChronicle.records[0].term, 3, 'Records ordered newest term first');
+assert.equal(multiTermChronicle.records[0].mayorName, '紅毛熊美美');
+assert.equal(multiTermChronicle.records[0].isCurrent, true);
+assert.equal(multiTermChronicle.records[0].tenureDays, 3, 'Current mayor tenure counts inclusive from day 9 to day 11');
+assert.match(multiTermChronicle.records[0].tenureLabel, /已任職 3 天/);
+assert.match(multiTermChronicle.records[0].oneLinePolicy, /公園改善/);
+assert.equal(multiTermChronicle.records[1].term, 2);
+assert.equal(multiTermChronicle.records[1].mayorName, '小濤');
+assert.equal(multiTermChronicle.records[1].isCurrent, false);
+assert.equal(multiTermChronicle.records[1].tenureDays, 3, 'Former mayor tenure covers day 6 to day 9');
+assert.match(multiTermChronicle.records[1].tenureLabel, /任期 3 天（第 6～9 天）/);
+assert.match(multiTermChronicle.records[1].oneLinePolicy, /島嶼節慶/);
+
+const sameDayChronicle = buildMayorHistoryRecords({
+  ...freshSave(),
+  day: 6,
+  electionHistory: [
+    { ...term2Rec, term: 2, electedDay: 6 },
+    { ...term3Rec, term: 3, electedDay: 6 }
+  ]
+}, campaign);
+assert.equal(sameDayChronicle.records[1].tenureDays, 1, 'Same-day handover clamps former tenure to at least 1 day');
+
+const legacyOnlyElectionChronicle = buildMayorHistoryRecords({
+  ...freshSave(),
+  day: 4,
+  election: { term: 2, electedDay: 2, mayorId: 'bear-04', mayorName: '哈瑞寶小熊', mayorPolicies: [] },
+  electionHistory: []
+}, campaign);
+assert.equal(legacyOnlyElectionChronicle.totalTerms, 1);
+assert.equal(legacyOnlyElectionChronicle.records[0].tenureDays, 3);
+assert.ok(legacyOnlyElectionChronicle.records[0].oneLinePolicy.length > 0, 'Empty mayorPolicies falls back to candidate slogan');
+
+for (const badState of [
+  null,
+  undefined,
+  { electionHistory: 'oops', day: -2 },
+  { electionHistory: [{ mayorId: '__proto__', mayorName: 'bad' }, { mayorId: 'bear-01', mayorName: '' }, null] }
+]) {
+  assert.doesNotThrow(() => buildMayorHistoryRecords(badState, campaign));
+  assert.equal(buildMayorHistoryRecords(badState, campaign).isEmpty, true);
+}
+
+console.log('Election V2, V2.1, Leaderboard, Haribo sizing, 5th Bear zion & Past-Mayor Chronicle (#97) tests passed!');

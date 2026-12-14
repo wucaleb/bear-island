@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, bearPortraitScaleFor } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -60,6 +60,8 @@ export function bindInterface(state, bears, places, actions) {
   const electionBtn = by('election-btn');
   const electionModal = by('election-modal');
   const leaderboardModal = by('leaderboard-modal');
+  const mayorHallModal = by('mayor-hall-modal');
+  const mayorHallOpenBtn = by('mayor-hall-open');
   const settingsModal = by('settings-modal');
   const settingsBtn = by('settings-btn');
   const settingsClose = by('settings-close');
@@ -850,20 +852,35 @@ export function bindInterface(state, bears, places, actions) {
           polEffects.replaceChildren(head, ul);
         }
       }
-      const hist = Array.isArray(state.electionHistory) ? state.electionHistory : [];
-      if (!hist.length) {
+      const chronicle = buildMayorHistoryRecords(state);
+      if (chronicle.isEmpty) {
         const li = document.createElement('li');
-        li.textContent = '尚無已完成之選舉紀錄，到市政廳前「島嶼地圖公告板」參加選戰後就會保留在這裡！';
+        li.className = 'mayor-history-empty';
+        li.textContent = chronicle.emptyMessage;
         polHistEl.replaceChildren(li);
       } else {
-        polHistEl.replaceChildren(...hist.slice().reverse().map(rec => {
+        polHistEl.replaceChildren(...chronicle.records.map(rec => {
           const li = document.createElement('li');
-          const pols = (rec.mayorPolicies ?? []).map(pid => POLICY_SHORT_LABELS[pid] ?? pid).join('、');
-          const eff = (rec.activeEffects ?? []).join('；');
-          li.textContent = '🗳️ 第 ' + rec.term + ' 屆（第 ' + (rec.electedDay ?? 1) + ' 天）：'
-            + rec.mayorName + '（' + rec.winnerVotes + ' 票 / ' + rec.winnerRate + '%）'
-            + (pols ? ' · 政見：' + pols : '')
-            + (eff ? ' · 島嶼變化：' + eff : '');
+          li.className = 'mayor-history-card';
+
+          const head = document.createElement('div');
+          head.className = 'mayor-history-head';
+          const nameEl = document.createElement('strong');
+          nameEl.textContent = '🗳️ 第 ' + rec.term + ' 屆 · ' + rec.mayorName;
+          const badge = document.createElement('span');
+          badge.className = 'mayor-status-pill' + (rec.isCurrent ? ' is-current' : '');
+          badge.textContent = rec.statusLabel;
+          head.append(nameEl, badge);
+
+          const meta = document.createElement('span');
+          meta.className = 'mayor-history-meta';
+          meta.textContent = '⏳ ' + rec.tenureLabel + ' · ' + rec.winnerVotes + ' 票（' + rec.winnerRate + '%）';
+
+          const policy = document.createElement('span');
+          policy.className = 'mayor-history-policy';
+          policy.textContent = '📜 政見：' + rec.oneLinePolicy;
+
+          li.append(head, meta, policy);
           return li;
         }));
       }
@@ -1457,6 +1474,122 @@ export function bindInterface(state, bears, places, actions) {
     openLeaderboard('track');
   };
 
+  const renderMayorHall = () => {
+    if (!mayorHallModal) return;
+    const chronicle = buildMayorHistoryRecords(state);
+    const wrap = document.createElement('div');
+
+    const closeTop = document.createElement('button');
+    closeTop.type = 'button';
+    closeTop.className = 'dismiss';
+    closeTop.setAttribute('aria-label', '關閉歷任市長展示');
+    closeTop.textContent = '×';
+    closeTop.onclick = () => mayorHallModal.close();
+
+    const title = document.createElement('h2');
+    title.id = 'mayor-hall-title';
+    title.textContent = '🏛️ 市政廳 · 歷任市長紀錄展示';
+
+    const sub = document.createElement('p');
+    sub.className = 'mayor-hall-sub';
+    sub.textContent = chronicle.isEmpty
+      ? '記錄每位曾守護小熊島的島長與政見足跡（自由參觀・無競爭壓力）'
+      : '共收錄 ' + chronicle.totalTerms + ' 屆民選市長任期與主打政見，見證小熊島的溫暖歷史';
+
+    const founding = document.createElement('div');
+    founding.className = 'mayor-hall-founding';
+    founding.textContent = chronicle.foundingNote;
+
+    wrap.append(closeTop, title, sub, founding);
+
+    if (chronicle.isEmpty) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'mayor-hall-empty';
+      const avatar = makeVisualOrFallback('assets/characters/bear-02-portrait.webp', '🐻', 'mayor-hall-avatar', '胖胖');
+      const body = document.createElement('div');
+      body.className = 'mayor-hall-empty-body';
+      const heading = document.createElement('strong');
+      heading.textContent = chronicle.emptyTitle;
+      const msg = document.createElement('p');
+      msg.textContent = chronicle.emptyMessage;
+      body.append(heading, msg);
+      emptyBox.append(avatar, body);
+      wrap.appendChild(emptyBox);
+    } else {
+      const listEl = document.createElement('ol');
+      listEl.className = 'mayor-hall-list';
+      for (const rec of chronicle.records) {
+        const li = document.createElement('li');
+        li.className = 'mayor-hall-card' + (rec.isCurrent ? ' is-current' : '');
+
+        const avatar = makeVisualOrFallback(rec.portrait, '🐻', 'mayor-hall-avatar', rec.mayorName);
+        const info = document.createElement('div');
+        info.className = 'mayor-hall-info';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'mayor-hall-card-head';
+        const strong = document.createElement('strong');
+        strong.textContent = '第 ' + rec.term + ' 屆 · ' + rec.mayorName;
+        const pills = document.createElement('div');
+        pills.className = 'mayor-hall-pills';
+        const statusBadge = document.createElement('span');
+        statusBadge.className = 'mayor-status-pill' + (rec.isCurrent ? ' is-current' : '');
+        statusBadge.textContent = rec.statusLabel;
+        const votePill = document.createElement('span');
+        votePill.className = 'mayor-vote-pill';
+        votePill.textContent = rec.winnerVotes + ' 票 · ' + rec.winnerRate + '%';
+        pills.append(statusBadge, votePill);
+        topRow.append(strong, pills);
+
+        const tenure = document.createElement('span');
+        tenure.className = 'mayor-hall-tenure';
+        tenure.textContent = '⏳ ' + rec.tenureLabel;
+
+        const policy = document.createElement('p');
+        policy.className = 'mayor-hall-policy';
+        policy.textContent = '📜 ' + rec.oneLinePolicy;
+
+        info.append(topRow, tenure, policy);
+        li.append(avatar, info);
+        listEl.appendChild(li);
+      }
+      wrap.appendChild(listEl);
+    }
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'lb-actions';
+    const electionGoBtn = document.createElement('button');
+    electionGoBtn.type = 'button';
+    electionGoBtn.className = 'lb-go';
+    electionGoBtn.textContent = '🗳️ 島長選戰';
+    electionGoBtn.onclick = () => {
+      mayorHallModal.close();
+      actions.openElection?.();
+    };
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lb-close-btn';
+    closeBtn.textContent = '關閉';
+    closeBtn.onclick = () => mayorHallModal.close();
+    actionsRow.append(electionGoBtn, closeBtn);
+
+    wrap.appendChild(actionsRow);
+    mayorHallModal.replaceChildren(wrap);
+  };
+  const openMayorHall = () => {
+    if (!mayorHallModal) return;
+    setMenu(false);
+    renderMayorHall();
+    if (!mayorHallModal.open) mayorHallModal.showModal();
+  };
+  mayorHallModal?.addEventListener('click', e => {
+    if (e.target === mayorHallModal) mayorHallModal.close();
+  });
+  if (mayorHallOpenBtn) mayorHallOpenBtn.onclick = () => {
+    hideNotebook();
+    openMayorHall();
+  };
+
   state.settings = sanitizeSettings(state.settings);
   const syncSettingsUi = () => {
     state.settings = sanitizeSettings(state.settings);
@@ -1526,7 +1659,7 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || settingsModal?.open) return;
+    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || mayorHallModal?.open || settingsModal?.open) return;
     if (e.key === 'Escape') {
       if (ovenHud && !ovenHud.hidden) { e.preventDefault(); actions.closeOvenGame?.(); return; }
       if (chatPanel && !chatPanel.hidden) { e.preventDefault(); closeChat(); return; }
@@ -1571,13 +1704,13 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, updateMultiplayer, pushChatLine,
+    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, updateMultiplayer, pushChatLine,
     prompt(label) {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const display = coarse ? label : label + '  [Space]';
       if (interact.textContent !== display) interact.textContent = display;
       interact.hidden = !details.hidden || (label === '互動' && !action);
-      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(settingsModal?.open);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(settingsModal?.open);
       if (document.body.dataset.overlay !== String(overlay)) {
         document.body.dataset.overlay = String(overlay);
       }
@@ -1598,7 +1731,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     },
     get paused() {
-      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
     },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
