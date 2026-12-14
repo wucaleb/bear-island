@@ -2577,13 +2577,32 @@ for (const [fxKey, fxPath] of Object.entries(EFFECT_ASSETS)) {
   assert.ok(fs.existsSync(new URL('../' + fxPath, import.meta.url)), `Missing effect asset for ${fxKey}: ${fxPath}`);
 }
 
-// Four updated watercolor bear portraits + zion untouched portrait must all exist & preserve confirmed relative sizes
+// Four updated watercolor bear portraits + zion untouched portrait must all exist, be referenced, & preserve confirmed relative sizes
+const mainSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const interfaceSrc = fs.readFileSync(new URL('../src/interface.js', import.meta.url), 'utf8');
+const styleCss = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+
+assert.match(mainSrc, /kind:\s*'portrait'/, 'Dialogue UI calls in src/main.js must pass portrait art');
+assert.match(interfaceSrc, /detailArt\.onerror\s*=/, 'Dialogue UI portrait must safely handle load failure');
+
 for (const bearId of ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']) {
   const res = residents.find(r => r.id === bearId);
   assert.ok(res?.portrait, `Resident ${bearId} missing portrait`);
+  assert.equal(res.portrait, `assets/characters/${bearId}-portrait.webp`, `Unexpected portrait path for ${bearId}`);
   assert.equal(res.portrait.includes('incoming/'), false, `Resident ${bearId} portrait must not reference incoming/`);
-  assert.ok(fs.existsSync(new URL('../' + res.portrait, import.meta.url)), `Missing portrait file: ${res.portrait}`);
+  const fileUrl = new URL('../' + res.portrait, import.meta.url);
+  assert.ok(fs.existsSync(fileUrl), `Missing portrait file: ${res.portrait}`);
+  const bytes = fs.readFileSync(fileUrl);
+  assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', `${res.portrait} must be valid WebP`);
+  assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', `${res.portrait} must be valid WebP`);
+  assert.ok(bytes.length > 1024 && bytes.length < 100 * 1024, `${res.portrait} size (${bytes.length}B) must be compressed`);
 }
+assert.equal(campaignData.host?.portrait, 'assets/characters/bear-02-portrait.webp');
+for (const bearId of ['bear-01', 'bear-03', 'bear-04']) {
+  const cand = campaignData.candidates.find(c => c.id === bearId);
+  assert.equal(cand?.portrait, `assets/characters/${bearId}-portrait.webp`);
+}
+assert.equal(BEAR_PORTRAIT_SCALES['bear-05'], 0.66, 'zion portrait scale must remain untouched');
 assert.ok(
   BEAR_PORTRAIT_SCALES['bear-02'] > BEAR_PORTRAIT_SCALES['bear-03']
   && BEAR_PORTRAIT_SCALES['bear-03'] > BEAR_PORTRAIT_SCALES['bear-01']
@@ -2592,6 +2611,16 @@ assert.ok(
   'Portrait scale order must match Wu 2026-12-14 confirmation: Pangpang > Meimei > Xiaotao > Haribo > zion'
 );
 assert.equal(bearPortraitScaleFor('unknown-bear'), 0.90);
+const portraitBoxMatch = styleCss.match(/\.rpg-art-box\[data-kind="portrait"\]\{[^}]*height:(\d+)px;padding:(\d+)px\s+(\d+)px\s+(\d+)px/);
+assert.ok(portraitBoxMatch, 'Dialogue portrait box rule must exist in style.css');
+{
+  const boxH = Number(portraitBoxMatch[1]);
+  const padTop = Number(portraitBoxMatch[2]);
+  const padBottom = Number(portraitBoxMatch[4]);
+  const innerH = boxH - 3 - padTop - padBottom;
+  const maxScale = Math.max(...Object.values(BEAR_PORTRAIT_SCALES));
+  assert.ok(innerH * (maxScale - 1) <= padTop, 'Largest portrait scale must not clip above portrait box top padding');
+}
 
 // Missing, unmatched, or unsafe asset paths must safely fall back to null without throwing
 for (const missingCase of [

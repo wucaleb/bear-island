@@ -134,7 +134,7 @@ aside #close:hover{background:#e3e5d6;color:#283c34}
   background:#f4e6ca;border:1.5px solid #cbb78f;overflow:hidden;
 }
 .rpg-art-box[data-kind="portrait"]{
-  width:76px;height:78px;padding:4px 4px 2px;align-items:end;
+  width:76px;height:78px;padding:8px 4px 2px;align-items:end;
   background:radial-gradient(circle at 50% 62%,#fffaf0,#efe0c2);
 }
 #detail-art{width:100%;height:100%;object-fit:contain;display:block}
