@@ -18,7 +18,10 @@ import {
   BEAR_KEEPSAKES,
   setResidentSchedules,
   setResidentInteractions,
-  setMayorPetitions
+  setMayorPetitions,
+  buildPolicyRallyScript,
+  recordPolicyRally,
+  MAX_POLICY_RALLY_SUMMARIES
 } from '../src/activities.js';
 import { walkable, findPath, getPathCacheStats, resetPathCacheStats } from '../src/collision.mjs';
 import { freshSave, readSave, writeSave, recordElectionOutcome } from '../src/save.js';
@@ -493,6 +496,8 @@ for (let day = 1; day <= 240; day++) {
   });
 
   if (day % 3 === 0) {
+    const rallyScript = buildPolicyRallyScript(saveState, { campaign: campaignData, campaignDay: 1 });
+    recordPolicyRally(saveState, rallyScript, { day, minutes: 560 });
     const winnerId = mayors[(day / 3) % mayors.length];
     recordElectionOutcome(saveState, {
       winner: { id: winnerId, name: winnerId, policies: ['park', 'cafe', 'eco'] },
@@ -529,6 +534,7 @@ const reloadedSave = readSave(memStorage);
 assert.ok(reloadedSave.trackRuns.length <= 5, 'trackRuns must stay capped at 5');
 assert.ok(reloadedSave.marathonRuns.length <= 5, 'marathonRuns must stay capped at 5');
 assert.ok(reloadedSave.electionHistory.length <= 24, `electionHistory must stay capped (${reloadedSave.electionHistory.length})`);
+assert.ok(reloadedSave.policyRally.summaries.length <= MAX_POLICY_RALLY_SUMMARIES, 'policyRally.summaries must stay capped');
 assert.equal(reloadedSave.dailyWishRecord.totalCompleted, 240, 'dailyWishRecord.totalCompleted should preserve cumulative count');
 assert.equal(
   reloadedSave.dailyWishRecord.completedDays.length,
@@ -546,6 +552,7 @@ assert.match(mainSrc, /this\.transitPuffs = \[\]/, 'openWorld must reset transit
 assert.match(mainSrc, /this\.activeEncounters = \[\]/, 'openWorld must reset activeEncounters');
 assert.match(mainSrc, /this\.activeStrolls = \[\]/, 'openWorld must reset activeStrolls');
 assert.match(mainSrc, /this\.mayorPetition = null/, 'openWorld must reset mayorPetition');
+assert.match(mainSrc, /this\.policyRally = null/, 'openWorld must reset policyRally');
 assert.match(mainSrc, /this\.clearCozyHearts\(\)/, 'openWorld must clear cozyHearts');
 
 const interfaceSrc = readSrc('src/interface.js');

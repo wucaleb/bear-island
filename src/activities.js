@@ -3600,6 +3600,13 @@ export function hallNoticeLines(baseText, state, options = {}) {
   if (schedule?.noticeLine) {
     lines.push(schedule.noticeLine);
   }
+  if (Number.isInteger(state?.ongoingElectionDay) && state.ongoingElectionDay >= 1) {
+    const rallyInfo = buildPolicyRallyJournalSummary(state, options);
+    lines.push(
+      '📢 政見發表會時刻表：選戰期間每日 ' + rallyInfo.windowsText
+      + ' 在市政廳前廣場舉辦短暫政見發表（已舉行 ' + rallyInfo.triggeredCount + '／' + rallyInfo.maxPerCampaign + ' 場，自由旁觀、錯過亦可於手札回顧摘要）。'
+    );
+  }
   const effects = activePolicyEffectSummaries(state).map(s => `${s.icon} ${s.title}：${s.journalHint}`);
   if (effects.length) {
     lines.push('📜 現任島長施政亮點：' + effects.join(' ／ '));
@@ -7112,4 +7119,447 @@ export function deliverDuePostcardReplies(state, options = {}) {
   state.postcards = postcards;
 
   return { delivered, remainingPending: stillPending.length };
+}
+
+export const POLICY_RALLY_MAX_PER_CAMPAIGN = 2;
+export const POLICY_RALLY_COOLDOWN_MINUTES = 90;
+export const MAX_POLICY_RALLY_SUMMARIES = 3;
+
+export const POLICY_RALLY_WINDOWS = Object.freeze([
+  Object.freeze({ id: 'morning', label: '上午場', start: 540, end: 720, rangeText: '09:00–12:00' }),
+  Object.freeze({ id: 'afternoon', label: '下午場', start: 840, end: 1110, rangeText: '14:00–18:30' })
+]);
+
+export const POLICY_RALLY_PLAZA_BOUNDS = Object.freeze({
+  minX: 310,
+  maxX: 555,
+  minY: 245,
+  maxY: 415
+});
+
+export const POLICY_RALLY_HALL_DOOR = Object.freeze([431, 277]);
+export const POLICY_RALLY_STAGE_POINTS = Object.freeze([
+  Object.freeze([392, 288]),
+  Object.freeze([431, 288]),
+  Object.freeze([470, 288])
+]);
+export const POLICY_RALLY_AUDIENCE_POINTS = Object.freeze([
+  Object.freeze([385, 326]),
+  Object.freeze([478, 326]),
+  Object.freeze([395, 355]),
+  Object.freeze([472, 355])
+]);
+
+const SAFE_RALLY_REACTION_FALLBACK = Object.freeze({
+  'bear-01': '大家的政見都滿有想法的……好我會在思考看看！',
+  'bear-02': '慢慢來就好，每位候選人對小島的心意都聽見囉～',
+  'bear-03': '今年的楓葉緩緩的飄落……每位候選人的願景都帶著溫柔的光呢。',
+  'bear-04': '……嗯，我聽見了。大家都在為這座島想著更好的樣子。',
+  'bear-05': '哇！聽起來超級棒的，不管誰當選我都可以一起去探險！'
+});
+
+/** Compute the upcoming/active election term number from saved mayor & history records. */
+export function expectedCampaignTerm(state = {}) {
+  const safe = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  let maxTerm = 1;
+  if (Number.isInteger(safe.election?.term) && safe.election.term >= 1) {
+    maxTerm = Math.max(maxTerm, safe.election.term);
+  }
+  if (Array.isArray(safe.electionHistory)) {
+    for (const h of safe.electionHistory) {
+      if (Number.isInteger(h?.term) && h.term >= 1) {
+        maxTerm = Math.max(maxTerm, h.term);
+      }
+    }
+  }
+  return maxTerm + 1;
+}
+
+/** Sanitize and bound persisted Town Hall policy-rally state for backward-compatible saves. */
+export function sanitizePolicyRally(raw, fallbackTerm = 2) {
+  const safeFallbackTerm = Number.isInteger(fallbackTerm) && fallbackTerm >= 2 ? fallbackTerm : 2;
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const term = Number.isInteger(src.term) && src.term >= safeFallbackTerm ? src.term : safeFallbackTerm;
+  const sameTerm = term === safeFallbackTerm;
+  const count = sameTerm && Number.isInteger(src.count) && src.count >= 0
+    ? Math.min(POLICY_RALLY_MAX_PER_CAMPAIGN, src.count)
+    : 0;
+  const lastDay = Number.isInteger(src.lastDay) && src.lastDay >= 0 ? src.lastDay : 0;
+  const lastMinutes = Number.isFinite(src.lastMinutes) && src.lastMinutes >= 0 && src.lastMinutes < 1440
+    ? src.lastMinutes
+    : null;
+  const lastCampaignDay = sameTerm && Number.isInteger(src.lastCampaignDay) && src.lastCampaignDay >= 0 && src.lastCampaignDay <= 3
+    ? src.lastCampaignDay
+    : 0;
+  const summaries = [];
+  if (Array.isArray(src.summaries)) {
+    for (const item of src.summaries) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const sTerm = Number.isInteger(item.term) && item.term >= 2 ? item.term : safeFallbackTerm;
+      const campaignDay = Number.isInteger(item.campaignDay) && item.campaignDay >= 1 && item.campaignDay <= 3 ? item.campaignDay : 1;
+      const islandDay = Number.isInteger(item.islandDay) && item.islandDay >= 1 ? item.islandDay : 1;
+      const windowId = item.windowId === 'afternoon' ? 'afternoon' : 'morning';
+      const speeches = Array.isArray(item.speeches)
+        ? item.speeches
+            .filter(sp => sp && typeof sp === 'object' && VALID_BEAR_IDS.has(sp.bearId) && VALID_POLICY_IDS.has(sp.policyId))
+            .slice(0, 3)
+            .map(sp => ({ bearId: sp.bearId, policyId: sp.policyId }))
+        : [];
+      if (!speeches.length) continue;
+      summaries.push({ term: sTerm, campaignDay, islandDay, windowId, speeches });
+    }
+  }
+  return {
+    term,
+    count,
+    lastDay,
+    lastMinutes,
+    lastCampaignDay,
+    summaries: summaries.slice(-MAX_POLICY_RALLY_SUMMARIES)
+  };
+}
+
+/** Return the active designated Town Hall rally time window, or null outside hours / during rain. */
+export function policyRallyWindowFor(state = {}) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
+  if (state.weather === 'rain') return null;
+  if (!Number.isFinite(state.minutes)) return null;
+  const m = normalizeScheduleMinutes(state.minutes);
+  for (const w of POLICY_RALLY_WINDOWS) {
+    if (m >= w.start && m < w.end) return w;
+  }
+  return null;
+}
+
+/** Return true when a world coordinate lies inside the Town Hall front / central plaza area. */
+export function isNearTownHallPlaza(pos, bounds = POLICY_RALLY_PLAZA_BOUNDS) {
+  const x = Array.isArray(pos) ? pos[0] : pos?.x;
+  const y = Array.isArray(pos) ? pos[1] : pos?.y;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  return x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
+}
+
+/** Return true when the Town Hall policy rally is still inside its cooldown window. */
+export function isPolicyRallyOnCooldown(state, cooldownMinutes = POLICY_RALLY_COOLDOWN_MINUTES) {
+  const rec = state?.policyRally;
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return false;
+  if (!Number.isInteger(rec.lastDay) || rec.lastDay < 1 || !Number.isFinite(rec.lastMinutes)) return false;
+  return isWithinCooldownWindow({ day: rec.lastDay, minutes: rec.lastMinutes }, state, cooldownMinutes);
+}
+
+/** Check whether a Town Hall policy rally can start right now without disrupting modals or exceeding limits. */
+export function canStartPolicyRally(state, context = {}) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+  const campaignDay = Number.isInteger(state.ongoingElectionDay) ? state.ongoingElectionDay : 0;
+  if (campaignDay < 1 || campaignDay > 3) return false;
+  if (state.weather === 'rain') return false;
+  if (!policyRallyWindowFor(state)) return false;
+  if (context.currentRoom && context.currentRoom !== 'island') return false;
+  if (context.playerPos && !isNearTownHallPlaza(context.playerPos)) return false;
+  if (context.isPaused || context.detailsOpen || context.isSleeping || context.isFishing || context.isSeated || context.isRacing || context.isMiniGame) {
+    return false;
+  }
+  if (context.talkingBearId) return false;
+
+  const term = expectedCampaignTerm(state);
+  const rallyState = sanitizePolicyRally(state.policyRally, term);
+  const maxPerCampaign = Number.isInteger(context.maxPerCampaign) && context.maxPerCampaign >= 1
+    ? context.maxPerCampaign
+    : POLICY_RALLY_MAX_PER_CAMPAIGN;
+  if (rallyState.count >= maxPerCampaign) return false;
+
+  const cooldownMinutes = Number.isFinite(context.cooldownMinutes) && context.cooldownMinutes >= 0
+    ? context.cooldownMinutes
+    : POLICY_RALLY_COOLDOWN_MINUTES;
+  if (isPolicyRallyOnCooldown(state, cooldownMinutes)) return false;
+
+  return true;
+}
+
+/** Pick a personality-matched audience reaction line for a bear listening to a policy speech. */
+export function pickPolicyRallyReaction(bearId, policyId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const reactions = campaign?.rallyReactions;
+  if (reactions && typeof reactions === 'object' && Object.hasOwn(reactions, bearId)) {
+    const byBear = reactions[bearId];
+    if (byBear && typeof byBear === 'object' && !Array.isArray(byBear)) {
+      const policyLine = VALID_POLICY_IDS.has(policyId) && Object.hasOwn(byBear, policyId)
+        ? byBear[policyId]
+        : null;
+      if (typeof policyLine === 'string' && policyLine.trim()) return policyLine.trim();
+      if (typeof byBear.general === 'string' && byBear.general.trim()) return byBear.general.trim();
+    } else if (typeof byBear === 'string' && byBear.trim()) {
+      return byBear.trim();
+    }
+  }
+  return SAFE_RALLY_REACTION_FALLBACK[bearId] ?? null;
+}
+
+/**
+ * Build a deterministic 3-candidate policy rally script & plaza choreography reusing existing
+ * campaign.json candidates, policies, and canvass lines without duplicating campaign data.
+ */
+export function buildPolicyRallyScript(state = {}, options = {}) {
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const rawCandidates = Array.isArray(campaign?.candidates)
+    ? campaign.candidates.filter(c => c && VALID_BEAR_IDS.has(c.id))
+    : [];
+  if (!rawCandidates.length) return null;
+
+  const campaignDay = Number.isInteger(options?.campaignDay) && options.campaignDay >= 1
+    ? options.campaignDay
+    : (Number.isInteger(state?.ongoingElectionDay) && state.ongoingElectionDay >= 1 ? state.ongoingElectionDay : 1);
+  const totalDays = Number.isInteger(campaign?.totalDays) && campaign.totalDays >= 1 ? campaign.totalDays : 3;
+  const safeCampaignDay = Math.min(totalDays, Math.max(1, campaignDay));
+  const term = expectedCampaignTerm(state);
+  const rallyState = sanitizePolicyRally(state?.policyRally, term);
+  const windowInfo = options?.window ?? policyRallyWindowFor(state) ?? POLICY_RALLY_WINDOWS[0];
+  const policyById = new Map(
+    (Array.isArray(campaign?.policies) ? campaign.policies : [])
+      .filter(p => p && typeof p.id === 'string')
+      .map(p => [p.id, p])
+  );
+
+  const rotation = (safeCampaignDay - 1 + rallyState.count) % rawCandidates.length;
+  const orderedCandidates = rawCandidates.map((_, idx) => rawCandidates[(idx + rotation) % rawCandidates.length]);
+
+  const excludeSet = new Set(
+    [
+      options?.playerBearId ?? state?.player,
+      options?.companionBearId,
+      ...(Array.isArray(options?.excludeBearIds) ? options.excludeBearIds : [])
+    ].filter(id => VALID_BEAR_IDS.has(id))
+  );
+
+  const candidateIds = new Set(orderedCandidates.map(c => c.id));
+  const audiencePool = ['bear-02', 'bear-05', 'bear-01', 'bear-03', 'bear-04'].filter(
+    id => !candidateIds.has(id) && !excludeSet.has(id)
+  );
+  const audienceNpcIds = audiencePool.slice(0, POLICY_RALLY_AUDIENCE_POINTS.length);
+
+  const stageSlots = orderedCandidates.map((cand, idx) => ({
+    bearId: cand.id,
+    name: cand.name || DEFAULT_MAYOR_NAMES[cand.id] || cand.id,
+    point: [...POLICY_RALLY_STAGE_POINTS[idx % POLICY_RALLY_STAGE_POINTS.length]],
+    facing: 'down',
+    isPlayer: cand.id === (options?.playerBearId ?? state?.player)
+  }));
+
+  const audienceSlots = audienceNpcIds.map((bearId, idx) => ({
+    bearId,
+    name: DEFAULT_MAYOR_NAMES[bearId] || bearId,
+    point: [...POLICY_RALLY_AUDIENCE_POINTS[idx % POLICY_RALLY_AUDIENCE_POINTS.length]],
+    facing: 'up'
+  }));
+
+  const speeches = [];
+  const turns = [];
+  for (let i = 0; i < orderedCandidates.length; i++) {
+    const cand = orderedCandidates[i];
+    const policies = Array.isArray(cand.policies)
+      ? cand.policies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p))
+      : [];
+    const policyId = policies.length ? policies[(safeCampaignDay - 1) % policies.length] : 'park';
+    const pol = policyById.get(policyId);
+    const speechText = canvassLineFor(cand.id, safeCampaignDay, campaign)
+      || (typeof cand.slogan === 'string' && cand.slogan.trim())
+      || ('大家一起守護小熊島！');
+
+    speeches.push({
+      bearId: cand.id,
+      name: cand.name || DEFAULT_MAYOR_NAMES[cand.id] || cand.id,
+      policyId,
+      policyIcon: pol?.icon || '📢',
+      policyName: pol?.name || policyId,
+      line: speechText
+    });
+
+    turns.push({
+      speaker: cand.id,
+      speakerName: cand.name || DEFAULT_MAYOR_NAMES[cand.id] || cand.id,
+      role: 'candidate',
+      policyId,
+      policyIcon: pol?.icon || '📢',
+      policyName: pol?.name || policyId,
+      text: speechText,
+      duration: 3.6
+    });
+
+    const reactorId = audienceNpcIds.length
+      ? audienceNpcIds[i % audienceNpcIds.length]
+      : orderedCandidates.find(c => c.id !== cand.id && !excludeSet.has(c.id))?.id ?? null;
+
+    if (reactorId) {
+      const reactionLine = pickPolicyRallyReaction(reactorId, policyId, state, { campaign });
+      if (reactionLine) {
+        turns.push({
+          speaker: reactorId,
+          speakerName: DEFAULT_MAYOR_NAMES[reactorId] || reactorId,
+          role: 'audience',
+          policyId,
+          policyIcon: pol?.icon || '💬',
+          policyName: pol?.name || policyId,
+          text: reactionLine,
+          duration: 2.6
+        });
+      }
+    }
+  }
+
+  return {
+    term,
+    campaignDay: safeCampaignDay,
+    islandDay: Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1,
+    minutes: Number.isFinite(state?.minutes) ? normalizeScheduleMinutes(state.minutes) : 540,
+    windowId: windowInfo.id,
+    windowLabel: windowInfo.label,
+    entryPoint: [...POLICY_RALLY_HALL_DOOR],
+    stageSlots,
+    audienceSlots,
+    speeches,
+    turns
+  };
+}
+
+/** Evaluate whether a Town Hall policy rally should start in the island plaza right now. */
+export function evaluatePolicyRally(state, context = {}) {
+  if (!canStartPolicyRally(state, context)) return null;
+  return buildPolicyRallyScript(state, context);
+}
+
+/** Record a triggered Town Hall policy rally into bounded save state with cooldown metadata. */
+export function recordPolicyRally(state, rally, options = {}) {
+  if (!state || typeof state !== 'object') return null;
+  const term = expectedCampaignTerm(state);
+  const prev = sanitizePolicyRally(state.policyRally, term);
+  const day = Number.isInteger(options?.day) && options.day >= 1
+    ? options.day
+    : (Number.isInteger(rally?.islandDay) && rally.islandDay >= 1
+      ? rally.islandDay
+      : (Number.isInteger(state.day) && state.day >= 1 ? state.day : 1));
+  const minutes = normalizeScheduleMinutes(
+    Number.isFinite(options?.minutes)
+      ? options.minutes
+      : (Number.isFinite(rally?.minutes) ? rally.minutes : state.minutes)
+  );
+  const campaignDay = Number.isInteger(rally?.campaignDay) && rally.campaignDay >= 1 && rally.campaignDay <= 3
+    ? rally.campaignDay
+    : (Number.isInteger(state.ongoingElectionDay) && state.ongoingElectionDay >= 1 && state.ongoingElectionDay <= 3
+      ? state.ongoingElectionDay
+      : 1);
+  const windowId = rally?.windowId === 'afternoon' ? 'afternoon' : 'morning';
+  const speeches = Array.isArray(rally?.speeches)
+    ? rally.speeches
+        .filter(sp => sp && VALID_BEAR_IDS.has(sp.bearId) && VALID_POLICY_IDS.has(sp.policyId))
+        .slice(0, 3)
+        .map(sp => ({ bearId: sp.bearId, policyId: sp.policyId }))
+    : [];
+
+  const nextSummaries = speeches.length
+    ? [...prev.summaries, { term, campaignDay, islandDay: day, windowId, speeches }].slice(-MAX_POLICY_RALLY_SUMMARIES)
+    : prev.summaries;
+
+  state.policyRally = sanitizePolicyRally({
+    term,
+    count: Math.min(POLICY_RALLY_MAX_PER_CAMPAIGN, prev.count + 1),
+    lastDay: day,
+    lastMinutes: minutes,
+    lastCampaignDay: campaignDay,
+    summaries: nextSummaries
+  }, term);
+  return state.policyRally;
+}
+
+/** Build a read-only Town Hall rally recap & candidate policy digest for the island notebook. */
+export function buildPolicyRallyJournalSummary(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const campaign = options?.campaign !== undefined ? options.campaign : getCampaignData();
+  const term = expectedCampaignTerm(safeState);
+  const rallyState = sanitizePolicyRally(safeState.policyRally, term);
+  const ongoingDay = Number.isInteger(safeState.ongoingElectionDay) && safeState.ongoingElectionDay >= 1
+    ? Math.min(3, safeState.ongoingElectionDay)
+    : 0;
+  const isOngoing = ongoingDay >= 1;
+  const currentWindow = policyRallyWindowFor(safeState);
+  const windowsText = POLICY_RALLY_WINDOWS.map(w => w.label + ' ' + w.rangeText).join('、');
+
+  const policyById = new Map(
+    (Array.isArray(campaign?.policies) ? campaign.policies : [])
+      .filter(p => p && typeof p.id === 'string')
+      .map(p => [p.id, p])
+  );
+  const candidateById = new Map(
+    (Array.isArray(campaign?.candidates) ? campaign.candidates : [])
+      .filter(c => c && typeof c.id === 'string')
+      .map(c => [c.id, c])
+  );
+
+  const recordedSummaries = rallyState.summaries.slice().reverse().map(item => {
+    const winMeta = POLICY_RALLY_WINDOWS.find(w => w.id === item.windowId) ?? POLICY_RALLY_WINDOWS[0];
+    return {
+      term: item.term,
+      campaignDay: item.campaignDay,
+      islandDay: item.islandDay,
+      windowId: item.windowId,
+      windowLabel: winMeta.label,
+      speeches: item.speeches.map(sp => {
+        const cand = candidateById.get(sp.bearId);
+        const pol = policyById.get(sp.policyId);
+        const line = canvassLineFor(sp.bearId, item.campaignDay, campaign)
+          || (typeof cand?.slogan === 'string' ? cand.slogan.trim() : '')
+          || '';
+        return {
+          bearId: sp.bearId,
+          name: cand?.name || DEFAULT_MAYOR_NAMES[sp.bearId] || sp.bearId,
+          portrait: cand?.portrait || ('assets/characters/' + sp.bearId + '-portrait.webp'),
+          policyId: sp.policyId,
+          policyIcon: pol?.icon || '📢',
+          policyName: pol?.name || sp.policyId,
+          line
+        };
+      })
+    };
+  });
+
+  const digestDay = ongoingDay >= 1 ? ongoingDay : 1;
+  const candidateDigest = (Array.isArray(campaign?.candidates) ? campaign.candidates : [])
+    .filter(c => c && VALID_BEAR_IDS.has(c.id))
+    .map(cand => {
+      const policies = Array.isArray(cand.policies)
+        ? cand.policies.filter(p => typeof p === 'string' && VALID_POLICY_IDS.has(p))
+        : [];
+      const focusPolicyId = policies.length ? policies[(digestDay - 1) % policies.length] : null;
+      const focusPol = focusPolicyId ? policyById.get(focusPolicyId) : null;
+      const line = canvassLineFor(cand.id, digestDay, campaign)
+        || (typeof cand.slogan === 'string' ? cand.slogan.trim() : '')
+        || '';
+      return {
+        bearId: cand.id,
+        name: cand.name || DEFAULT_MAYOR_NAMES[cand.id] || cand.id,
+        portrait: cand.portrait || ('assets/characters/' + cand.id + '-portrait.webp'),
+        focusPolicyId,
+        focusPolicyIcon: focusPol?.icon || '📢',
+        focusPolicyName: focusPol?.name || focusPolicyId || '',
+        line,
+        allPolicies: policies.map(pid => {
+          const p = policyById.get(pid);
+          return { id: pid, icon: p?.icon || '✿', name: p?.name || pid };
+        })
+      };
+    });
+
+  return {
+    shouldShow: isOngoing || recordedSummaries.length > 0,
+    isOngoing,
+    campaignDay: ongoingDay,
+    term,
+    triggeredCount: rallyState.count,
+    maxPerCampaign: POLICY_RALLY_MAX_PER_CAMPAIGN,
+    remainingCount: Math.max(0, POLICY_RALLY_MAX_PER_CAMPAIGN - rallyState.count),
+    currentWindow,
+    windowsText,
+    recordedSummaries,
+    candidateDigest
+  };
 }

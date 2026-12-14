@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -222,6 +222,8 @@ async function start() {
       this.residentEncounterCooldowns = new Map();
       this.mayorPetition = null;
       this.mayorPetitionCooldown = null;
+      this.policyRally = null;
+      this.policyRallyCheckAt = 0;
       this.residentApproach = null;
       this.residentApproachCooldownAt = 0;
       this.residentApproachCheckAt = 0;
@@ -688,12 +690,21 @@ async function start() {
             this.cancelResidentEncounter(resident);
             this.cancelCompanionStroll(resident, false);
             if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
+            if (resident.policyRally) {
+              resident.policyRally = null;
+              resident.bubble?.setVisible(false);
+            }
             resident.enteringRoom = null;
             clearWalkerRoute(resident);
             resident.targetRoom = act.room;
             resident.slotKey = nextKey;
             resident.sprite.setVisible(false);
             resident.shadow?.setVisible(false);
+            continue;
+          }
+          if (resident.policyRally && this.policyRally === resident.policyRally) {
+            resident.sprite.setVisible(true);
+            resident.shadow?.setVisible(true);
             continue;
           }
           if (updatedSet && !updatedSet.has(resident.data.id) && resident.slotKey === nextKey && resident.targetRoom === act.room) {
@@ -1219,6 +1230,7 @@ async function start() {
       this.activeEncounters = [];
       this.activeStrolls = [];
       this.mayorPetition = null;
+      this.policyRally = null;
       this.residentApproach = null;
       this.route.setVisible((this.showRoute || Boolean(this.marathon)) && destination === map);
       const [width,height] = destination.size;
@@ -5170,6 +5182,239 @@ async function start() {
       this.mayorPetition = petition;
     }
 
+    endPolicyRally(restoreSchedule = true) {
+      const rally = this.policyRally;
+      if (!rally) return;
+      for (const part of rally.participants ?? []) {
+        const w = part.walker;
+        if (!w) continue;
+        w.bubble?.setVisible(false);
+        if (w.policyRally === rally) w.policyRally = null;
+        w.slotKey = '';
+      }
+      this.policyRally = null;
+      if (restoreSchedule && this.current === map) {
+        this.syncResidentVisibility(true);
+      }
+    }
+
+    startPolicyRally(script) {
+      if (!script || this.current !== map || this.policyRally) return false;
+      const remoteOnIsland = new Set();
+      if (this.remotePeers) {
+        for (const peer of this.remotePeers.values()) {
+          if (peer.data.room === 'island' && peer.data.bear) remoteOnIsland.add(peer.data.bear);
+        }
+      }
+      const exclude = new Set(
+        [state.player, this.companion?.bear?.id, ...remoteOnIsland].filter(Boolean)
+      );
+      const allSlots = [
+        ...(script.stageSlots ?? []).map(s => ({ ...s, role: 'stage' })),
+        ...(script.audienceSlots ?? []).map(s => ({ ...s, role: 'audience' }))
+      ];
+      const rally = {
+        ...script,
+        phase: 'gather',
+        gatherElapsed: 0,
+        turnIndex: 0,
+        elapsed: 0,
+        announcedTurn: -1,
+        participants: []
+      };
+
+      const entryPt = walkable(map, ...script.entryPoint) ? script.entryPoint : map.spawn;
+      for (const slot of allSlots) {
+        if (exclude.has(slot.bearId)) continue;
+        const walker = this.walkers?.find(w => w.data.id === slot.bearId) ?? null;
+        if (!walker) continue;
+        const targetPt = walkable(map, ...slot.point) ? slot.point : map.spawn;
+        this.cancelResidentEncounter(walker);
+        this.cancelCompanionStroll(walker, false);
+        if (this.residentApproach?.walker === walker) this.cancelResidentApproach(false);
+        if (!this.isWalkerVisible(walker)) {
+          const spawnPt = slot.role === 'stage' ? entryPt : targetPt;
+          walker.pos.x = spawnPt[0];
+          walker.pos.y = spawnPt[1];
+          walker.sprite.setPosition(spawnPt[0], spawnPt[1]).setDepth(spawnPt[1]).setAlpha(1).setVisible(true);
+          walker.shadow?.setPosition(spawnPt[0], spawnPt[1]).setDepth(spawnPt[1] - 0.1).setAlpha(1).setVisible(true);
+        }
+        walker.enteringRoom = null;
+        walker.leaving = false;
+        walker.patrol = null;
+        walker.vel.x = 0;
+        walker.vel.y = 0;
+        walker.walkDistance = 0;
+        walker.stall = 0;
+        walker.slotKey = 'policy-rally';
+        walker.policyRally = rally;
+        planWalkerRoute(walker, map, targetPt, { floorScale: this.floorScale });
+        rally.participants.push({
+          walker,
+          targetPoint: [...targetPt],
+          facing: slot.facing,
+          role: slot.role
+        });
+      }
+
+      if (!rally.participants.length) return false;
+      recordPolicyRally(state, script);
+      this.save();
+      this.policyRally = rally;
+      this.ui.notify('📢 市政廳前政見發表會開始啦！可留在廣場旁觀，或自由散步離開。', 3600);
+      return true;
+    }
+
+    updatePolicyRally(time, dt) {
+      if (this.current !== map) {
+        if (this.policyRally) this.endPolicyRally(false);
+        return;
+      }
+      const busyModal = Boolean(this.ui?.paused || this.ui?.detailsOpen || this.talkingResident);
+      const remoteOnIsland = new Set();
+      if (this.remotePeers) {
+        for (const peer of this.remotePeers.values()) {
+          if (peer.data.room === 'island' && peer.data.bear) remoteOnIsland.add(peer.data.bear);
+        }
+      }
+
+      if (this.policyRally) {
+        const rally = this.policyRally;
+        if (state.weather === 'rain' || !policyRallyWindowFor(state) || (state.ongoingElectionDay ?? 0) < 1) {
+          this.endPolicyRally(true);
+          return;
+        }
+        for (let i = rally.participants.length - 1; i >= 0; i--) {
+          const w = rally.participants[i].walker;
+          const invalid = !w
+            || !this.walkers?.includes(w)
+            || w.data.id === state.player
+            || w.data.id === this.companion?.bear?.id
+            || remoteOnIsland.has(w.data.id);
+          if (invalid) {
+            if (w) {
+              w.bubble?.setVisible(false);
+              w.policyRally = null;
+              clearWalkerRoute(w);
+            }
+            rally.participants.splice(i, 1);
+          }
+        }
+        if (!rally.participants.length) {
+          this.endPolicyRally(true);
+          return;
+        }
+
+        if (busyModal) {
+          for (const part of rally.participants) part.walker.bubble?.setVisible(false);
+        }
+
+        if (rally.phase === 'gather') {
+          if (dt > 0) rally.gatherElapsed += dt;
+          let allArrived = true;
+          for (const part of rally.participants) {
+            const w = part.walker;
+            const dist = Math.hypot(part.targetPoint[0] - w.pos.x, (part.targetPoint[1] - w.pos.y) * this.floorScale);
+            const settled = dist < 8 || (!w.route?.length && (w.stall ?? 0) > 0.35);
+            if (!settled) {
+              allArrived = false;
+              break;
+            }
+          }
+          if ((allArrived || rally.gatherElapsed >= 4.2) && !busyModal) {
+            for (const part of rally.participants) {
+              const w = part.walker;
+              clearWalkerRoute(w);
+              w.vel.x = 0;
+              w.vel.y = 0;
+              w.walkDistance = 0;
+              w.stall = 0;
+              w.facing = part.facing;
+            }
+            rally.phase = 'speech';
+            rally.turnIndex = 0;
+            rally.elapsed = 0;
+            rally.announcedTurn = -1;
+          }
+          return;
+        }
+
+        if (rally.phase === 'speech') {
+          for (const part of rally.participants) {
+            if (part.walker !== this.talkingResident) part.walker.facing = part.facing;
+          }
+          if (busyModal || dt <= 0) return;
+          const turns = rally.turns ?? [];
+          let activeTurn = turns[rally.turnIndex];
+          if (!activeTurn) {
+            this.endPolicyRally(true);
+            return;
+          }
+          rally.elapsed += dt;
+          if (rally.elapsed >= activeTurn.duration) {
+            rally.elapsed = 0;
+            rally.turnIndex += 1;
+            activeTurn = turns[rally.turnIndex];
+            if (!activeTurn) {
+              if (isNearTownHallPlaza(this.position)) {
+                this.spawnFloatingEffect(431, 290, 'sparkle', '✨', { targetPx: 26, life: 1.8 });
+              }
+              this.endPolicyRally(true);
+              return;
+            }
+          }
+
+          for (const part of rally.participants) {
+            if (part.walker.data.id !== activeTurn.speaker) {
+              part.walker.bubble?.setVisible(false);
+            }
+          }
+          if (activeTurn.speaker === state.player) {
+            if (rally.announcedTurn !== rally.turnIndex) {
+              rally.announcedTurn = rally.turnIndex;
+              if (isNearTownHallPlaza(this.position)) {
+                this.showPlayerBubble(activeTurn.text);
+                this.playerBubbleUntil = performance.now() + Math.ceil((activeTurn.duration + 0.5) * 1000);
+              }
+            }
+          } else {
+            const speakerPart = rally.participants.find(p => p.walker.data.id === activeTurn.speaker);
+            if (speakerPart && this.isWalkerVisible(speakerPart.walker)) {
+              this.positionWalkerBubble(speakerPart.walker, activeTurn.text);
+            } else if (rally.announcedTurn !== rally.turnIndex && isNearTownHallPlaza(this.position)) {
+              rally.announcedTurn = rally.turnIndex;
+              this.ui.notify(activeTurn.speakerName + '：「' + activeTurn.text + '」', 3200);
+            }
+          }
+          return;
+        }
+        return;
+      }
+
+      if (dt <= 0 || busyModal || this.sleep || this.seat || this.fishing || this.trackRace || this.marathon) return;
+      if (time < (this.policyRallyCheckAt ?? 0)) return;
+      this.policyRallyCheckAt = time + 1200;
+
+      const excludeBearIds = [state.player, this.companion?.bear?.id, ...remoteOnIsland].filter(Boolean);
+      const match = evaluatePolicyRally(state, {
+        currentRoom: 'island',
+        playerPos: [this.position.x, this.position.y],
+        playerBearId: state.player,
+        companionBearId: this.companion?.bear?.id ?? null,
+        excludeBearIds,
+        talkingBearId: this.talkingResident?.data?.id ?? null,
+        isPaused: Boolean(this.ui?.paused),
+        detailsOpen: Boolean(this.ui?.detailsOpen),
+        isSleeping: Boolean(this.sleep),
+        isFishing: Boolean(this.fishing),
+        isSeated: Boolean(this.seat),
+        isRacing: Boolean(this.trackRace),
+        isMiniGame: Boolean(this.ovenGame)
+      });
+      if (!match) return;
+      this.startPolicyRally(match);
+    }
+
     updateResidentEncounters(time, dt) {
       if (!this.activeEncounters) this.activeEncounters = [];
       for (let i = this.activeEncounters.length - 1; i >= 0; i--) {
@@ -5225,7 +5470,7 @@ async function start() {
       if (this.talkingResident?.data?.id) busyIds.add(this.talkingResident.data.id);
       const candidates = [];
       for (const w of this.walkers ?? []) {
-        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || busyIds.has(w.data.id)) continue;
+        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || w.policyRally || busyIds.has(w.data.id)) continue;
         candidates.push({
           bearId: w.data.id,
           room: this.current.id,
@@ -5469,7 +5714,7 @@ async function start() {
 
       const candidates = [];
       for (const w of this.walkers ?? []) {
-        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || w.approach) continue;
+        if (!w.pos || !this.isWalkerVisible(w) || w.encounter || w.stroll || w.mayorPetition || w.policyRally || w.approach) continue;
         candidates.push({
           bearId: w.data.id,
           room: this.current.id,
@@ -5514,6 +5759,7 @@ async function start() {
 
     animateResidents(time, dt = 0) {
       this.updateMayorPetition(time, dt);
+      this.updatePolicyRally(time, dt);
       this.updateResidentEncounters(time, dt);
       this.updateCompanionStrolls(time, dt);
       this.updateResidentApproach(time, dt);

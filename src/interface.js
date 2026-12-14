@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -805,6 +805,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     }
     const polScheduleBox = by('election-schedule-box');
+    const polRallyBox = by('policy-rally-box');
     const polCurrent = by('political-current');
     const polEffects = by('political-effects');
     const polHistEl = by('election-history');
@@ -833,6 +834,85 @@ export function bindInterface(state, bears, places, actions) {
       noteEl.textContent = schedule.festivalNote;
 
       polScheduleBox.replaceChildren(head, summaryEl, noteEl);
+    }
+    if (polRallyBox) {
+      const rallySummary = buildPolicyRallyJournalSummary(state);
+      if (!rallySummary.shouldShow) {
+        polRallyBox.hidden = true;
+        polRallyBox.replaceChildren();
+      } else {
+        polRallyBox.hidden = false;
+        const nodes = [];
+        const head = document.createElement('div');
+        head.className = 'policy-rally-head';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = '📢 市政廳政見發表會摘要';
+        const pill = document.createElement('span');
+        pill.className = 'policy-rally-pill';
+        pill.textContent = rallySummary.isOngoing
+          ? '已舉辦 ' + rallySummary.triggeredCount + '／' + rallySummary.maxPerCampaign + ' 場'
+          : '近期發表會回顧';
+        head.append(titleEl, pill);
+        nodes.push(head);
+
+        const note = document.createElement('p');
+        note.className = 'policy-rally-note';
+        note.textContent = rallySummary.isOngoing
+          ? '選戰期間每日 ' + rallySummary.windowsText + ' 在市政廳前廣場舉辦短暫發表會；可自由旁觀或離開，錯過也能在此輕鬆瀏覽每位候選人的政見摘要。'
+          : '整理近期在市政廳前廣場舉辦的政見發表會回顧，隨時都能輕鬆翻閱。';
+        nodes.push(note);
+
+        const renderSpeechList = items => {
+          const ul = document.createElement('ul');
+          ul.className = 'policy-rally-list';
+          for (const sp of items) {
+            const li = document.createElement('li');
+            li.className = 'policy-rally-item';
+            const avatar = makeVisualOrFallback(sp.portrait, '🐻', 'friendship-avatar', sp.name);
+            const textWrap = document.createElement('div');
+            textWrap.className = 'policy-rally-text';
+            const heading = document.createElement('strong');
+            const polIcon = sp.policyIcon || sp.focusPolicyIcon || '📢';
+            const polName = sp.policyName || sp.focusPolicyName || '';
+            heading.textContent = sp.name + (polName ? ' · ' + polIcon + ' ' + polName : '');
+            const quote = document.createElement('span');
+            quote.textContent = '「' + sp.line + '」';
+            textWrap.append(heading, quote);
+            li.append(avatar, textWrap);
+            ul.appendChild(li);
+          }
+          return ul;
+        };
+
+        const latest = rallySummary.recordedSummaries[0];
+        const hasTodayRecord = Boolean(
+          rallySummary.isOngoing
+          && latest
+          && latest.term === rallySummary.term
+          && latest.campaignDay === rallySummary.campaignDay
+        );
+        if (rallySummary.isOngoing && !hasTodayRecord && rallySummary.candidateDigest.length) {
+          const round = document.createElement('div');
+          round.className = 'policy-rally-round';
+          const rTitle = document.createElement('div');
+          rTitle.className = 'policy-rally-round-title';
+          rTitle.textContent = '📋 選戰第 ' + rallySummary.campaignDay + ' 天候選人政見重點（隨時可閱覽）';
+          round.append(rTitle, renderSpeechList(rallySummary.candidateDigest));
+          nodes.push(round);
+        }
+
+        for (const rec of rallySummary.recordedSummaries) {
+          const round = document.createElement('div');
+          round.className = 'policy-rally-round';
+          const rTitle = document.createElement('div');
+          rTitle.className = 'policy-rally-round-title';
+          rTitle.textContent = '🎤 第 ' + rec.term + ' 屆選戰第 ' + rec.campaignDay + ' 天 · ' + rec.windowLabel + '（島嶼第 ' + rec.islandDay + ' 天）';
+          round.append(rTitle, renderSpeechList(rec.speeches));
+          nodes.push(round);
+        }
+
+        polRallyBox.replaceChildren(...nodes);
+      }
     }
     if (polCurrent && polHistEl) {
       const el = state.election;

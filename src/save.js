@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, predictWeatherForDay } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, expectedCampaignTerm, predictWeatherForDay } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -195,6 +195,14 @@ export function recordElectionOutcome(state, results, playerId = null, campaign 
   state.election = record;
   state.electionHistory = [...prevHistory, record].slice(-MAX_ELECTION_HISTORY);
   state.ongoingElectionDay = 0;
+  const nextTerm = expectedCampaignTerm(state);
+  const prevRally = sanitizePolicyRally(state.policyRally, nextTerm);
+  state.policyRally = sanitizePolicyRally({
+    ...prevRally,
+    term: nextTerm,
+    count: 0,
+    lastCampaignDay: 0
+  }, nextTerm);
   return record;
 }
 
@@ -234,6 +242,7 @@ export const freshSave = () => ({
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0,
   weeklyJournal: [],
+  policyRally: sanitizePolicyRally(null),
   election: null, electionHistory: [],
   settings: { ...DEFAULT_SETTINGS }
 });
@@ -355,6 +364,7 @@ export function readSave(storage = globalThis.localStorage) {
     } else if (state.electionHistory.length && !state.election) {
       state.election = state.electionHistory[state.electionHistory.length - 1];
     }
+    state.policyRally = sanitizePolicyRally(raw.policyRally, expectedCampaignTerm(state));
     state.settings = sanitizeSettings(raw.settings);
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.
