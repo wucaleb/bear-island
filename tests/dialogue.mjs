@@ -123,7 +123,11 @@ import {
   SEASON_DIALOGUES,
   seasonForDay,
   pickSeasonLine,
-  shouldIncludeSeasonLine
+  shouldIncludeSeasonLine,
+  SHOP_PERIOD_ORDER,
+  SHOP_PERIOD_LABELS,
+  SHOP_PERIOD_MENUS,
+  shopMenuForPeriod
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -2463,4 +2467,78 @@ const electionCampaignSummer = residentDialogue(
 assert.match(electionCampaignSummer[0], /選戰第 1 天/, 'Ongoing election [0] priority preserved even with includeSeason: true');
 assert.ok(electionCampaignSummer.includes(SEASON_DIALOGUES['bear-01'].summer));
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, and seasonal text layer tests passed!');
+// 21. Shop period menus (#87): 3 shops x 4 periods, existing same-shop treats, periodFromMinutes boundaries, invalid minutes & unknown shop safety
+const menuShops = ['cafe', 'bakery', 'grocer'];
+assert.deepEqual(SHOP_PERIOD_ORDER, ['morning', 'afternoon', 'evening', 'night']);
+assert.deepEqual(Object.keys(SHOP_PERIOD_MENUS).sort(), [...menuShops].sort());
+assert.deepEqual(SHOP_PERIOD_LABELS, { morning: '早上', afternoon: '下午', evening: '傍晚', night: '夜裡' });
+
+const seenMenuDescriptions = new Set();
+const periodSampleMinutes = { morning: 495, afternoon: 840, evening: 1080, night: 1320 };
+for (const shopId of menuShops) {
+  for (const periodId of SHOP_PERIOD_ORDER) {
+    const rawEntry = SHOP_PERIOD_MENUS[shopId]?.[periodId];
+    assert.ok(rawEntry, `Missing SHOP_PERIOD_MENUS entry for ${shopId}.${periodId}`);
+    assert.equal(rawEntry.period, periodId);
+    assert.equal(rawEntry.periodLabel, SHOP_PERIOD_LABELS[periodId]);
+    assert.ok(typeof rawEntry.description === 'string' && rawEntry.description.trim().length >= 10);
+    assert.equal(/錯過就沒了|最後機會|限時搶購/.test(rawEntry.description), false, `Menu description for ${shopId}.${periodId} must stay pressure-free`);
+    seenMenuDescriptions.add(rawEntry.description);
+
+    const treat = treatById(rawEntry.treatId);
+    assert.ok(treat, `${shopId}.${periodId} treatId ${rawEntry.treatId} must exist via treatById()`);
+    assert.equal(treat.shop, shopId, `${shopId}.${periodId} treatId ${rawEntry.treatId} must belong to ${shopId}`);
+
+    const resolved = shopMenuForPeriod(shopId, periodSampleMinutes[periodId]);
+    assert.ok(resolved);
+    assert.equal(resolved.shop, shopId);
+    assert.equal(resolved.period, periodId);
+    assert.equal(resolved.periodLabel, SHOP_PERIOD_LABELS[periodId]);
+    assert.equal(resolved.description, rawEntry.description);
+    assert.equal(resolved.treatId, treat.id);
+    assert.deepEqual(resolved.treat, treat);
+    assert.ok(resolved.line.includes(resolved.periodLabel));
+    assert.ok(resolved.line.includes(resolved.description));
+    assert.ok(resolved.line.includes(treat.icon) && resolved.line.includes(treat.name));
+  }
+}
+assert.equal(seenMenuDescriptions.size, menuShops.length * SHOP_PERIOD_ORDER.length, 'All 12 shop period menu descriptions must be mutually distinct');
+
+// Period boundaries strictly match periodFromMinutes()
+const menuBoundaryCases = [
+  [329, 'night', '夜裡'],
+  [330, 'morning', '早上'],
+  [719, 'morning', '早上'],
+  [720, 'afternoon', '下午'],
+  [1019, 'afternoon', '下午'],
+  [1020, 'evening', '傍晚'],
+  [1199, 'evening', '傍晚'],
+  [1200, 'night', '夜裡']
+];
+for (const [minutes, expectedPeriod, expectedLabel] of menuBoundaryCases) {
+  assert.equal(periodFromMinutes(minutes), expectedPeriod);
+  for (const shopId of menuShops) {
+    const m = shopMenuForPeriod(shopId, minutes);
+    assert.equal(m.period, expectedPeriod, `${shopId} at ${minutes}m should resolve to ${expectedPeriod}`);
+    assert.equal(m.periodLabel, expectedLabel);
+  }
+}
+
+// Invalid minutes fall back to morning (495) without throwing; unknown shopId safely returns null
+for (const badMin of [undefined, null, NaN, Infinity, -Infinity, 'bad', {}, []]) {
+  assert.doesNotThrow(() => {
+    for (const shopId of menuShops) {
+      const fb = shopMenuForPeriod(shopId, badMin);
+      assert.equal(fb.period, 'morning', `Invalid minutes ${String(badMin)} must fall back to morning for ${shopId}`);
+      assert.equal(fb.periodLabel, '早上');
+      assert.deepEqual(fb, shopMenuForPeriod(shopId, 495));
+    }
+  });
+}
+for (const badShop of ['unknown', '', null, undefined, 123, 'hall', '__proto__', 'constructor', 'toString']) {
+  assert.doesNotThrow(() => {
+    assert.equal(shopMenuForPeriod(badShop, 600), null, `Unknown shopId ${String(badShop)} must return null`);
+  });
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, and shop period menu tests passed!');

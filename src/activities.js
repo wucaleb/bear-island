@@ -3234,6 +3234,119 @@ export function treatById(id) {
   return SHOP_TREATS.find(t => t.id === id) ?? ARTISAN_TREATS.find(t => t.id === id) ?? null;
 }
 
+export const SHOP_PERIOD_ORDER = Object.freeze(['morning', 'afternoon', 'evening', 'night']);
+
+export const SHOP_PERIOD_LABELS = Object.freeze({
+  morning: '早上',
+  afternoon: '下午',
+  evening: '傍晚',
+  night: '夜裡'
+});
+
+export const SHOP_PERIOD_MENUS = Object.freeze({
+  cafe: Object.freeze({
+    morning: Object.freeze({
+      period: 'morning',
+      periodLabel: '早上',
+      description: '晨光灑進海窗時，吧檯剛煮好第一壺暖呼呼的奶泡拿鐵，配著海風剛好醒醒神。',
+      treatId: 'sea-latte'
+    }),
+    afternoon: Object.freeze({
+      period: 'afternoon',
+      periodLabel: '下午',
+      description: '午後陽光把木桌曬得暖洋洋的，很適合點一杯甘甜花茶靠窗慢慢歇腳。',
+      treatId: 'chamomile-tea'
+    }),
+    evening: Object.freeze({
+      period: 'evening',
+      periodLabel: '傍晚',
+      description: '夕陽把海灣染成琥珀色時，帶著微鹹海風香氣的溫熱拿鐵最撫慰人心。',
+      treatId: 'sea-latte'
+    }),
+    night: Object.freeze({
+      period: 'night',
+      periodLabel: '夜裡',
+      description: '夜燈亮起後店裡安靜下來，喝一口溫潤的洋甘菊熱茶，肩膀也能跟著放鬆。',
+      treatId: 'chamomile-tea'
+    })
+  }),
+  bakery: Object.freeze({
+    morning: Object.freeze({
+      period: 'morning',
+      periodLabel: '早上',
+      description: '清晨磚窯剛升起暖氣，第一盤鬆軟肉桂捲的甜香正沿著木架慢慢散開。',
+      treatId: 'cinnamon-roll'
+    }),
+    afternoon: Object.freeze({
+      period: 'afternoon',
+      periodLabel: '下午',
+      description: '下午茶時分烤盤滋滋作響，刷上花蜜的酥脆可頌正是最受小熊歡迎的點心。',
+      treatId: 'honey-croissant'
+    }),
+    evening: Object.freeze({
+      period: 'evening',
+      periodLabel: '傍晚',
+      description: '傍晚微風涼涼的時候，剛抹好草莓果醬的金黃厚片吐司最適合配茶慢嚐。',
+      treatId: 'strawberry-toast'
+    }),
+    night: Object.freeze({
+      period: 'night',
+      periodLabel: '夜裡',
+      description: '夜色悄悄降臨後，磚窯還留著淡淡餘溫，帶一份溫柔糖霜肉桂捲回木屋剛剛好。',
+      treatId: 'cinnamon-roll'
+    })
+  }),
+  grocer: Object.freeze({
+    morning: Object.freeze({
+      period: 'morning',
+      periodLabel: '早上',
+      description: '早晨剛擦亮一排小玻璃罐，酸酸甜甜的手工檸檬糖在陽光下透出亮晶晶的顏色。',
+      treatId: 'lemon-drop'
+    }),
+    afternoon: Object.freeze({
+      period: 'afternoon',
+      periodLabel: '下午',
+      description: '午後海岸散步正暖和，搖一搖叮咚作響的淺藍彈珠汽水喝起來最清爽。',
+      treatId: 'shell-soda'
+    }),
+    evening: Object.freeze({
+      period: 'evening',
+      periodLabel: '傍晚',
+      description: '黃昏吹起微涼海風，往口袋裡放幾顆蜂蜜檸檬水果糖，慢慢走回廣場很愜意。',
+      treatId: 'lemon-drop'
+    }),
+    night: Object.freeze({
+      period: 'night',
+      periodLabel: '夜裡',
+      description: '夜晚路燈映在店前木架上，淺海藍的彈珠汽水瓶裡還閃著像星光一樣的小氣泡。',
+      treatId: 'shell-soda'
+    })
+  })
+});
+
+/**
+ * Resolve a shop's cozy time-of-day menu recommendation from existing periodFromMinutes() boundaries.
+ */
+export function shopMenuForPeriod(shopId, minutes = 495) {
+  if (typeof shopId !== 'string' || !Object.hasOwn(SHOP_PERIOD_MENUS, shopId)) return null;
+  const period = periodFromMinutes(minutes);
+  const shopMenus = SHOP_PERIOD_MENUS[shopId];
+  const entry = shopMenus && Object.hasOwn(shopMenus, period) ? shopMenus[period] : null;
+  if (!entry) return null;
+  const treat = treatById(entry.treatId);
+  if (!treat || treat.shop !== shopId) return null;
+  const periodLabel = SHOP_PERIOD_LABELS[period] ?? entry.periodLabel;
+  return {
+    shop: shopId,
+    period,
+    periodLabel,
+    description: entry.description,
+    treatId: treat.id,
+    treat,
+    line: `🕰️ ${periodLabel}菜單：${entry.description}（推薦：${treat.icon} ${treat.name}）`
+  };
+}
+
 export function dailyWishForBear(bearId, day = 1) {
   const offset = bearId === 'bear-01' ? 0 : bearId === 'bear-02' ? 1 : bearId === 'bear-03' ? 2 : bearId === 'bear-04' ? 3 : 4;
   return SHOP_TREATS[(Math.max(1, day) - 1 + offset) % SHOP_TREATS.length];
