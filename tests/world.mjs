@@ -164,9 +164,30 @@ for (const [id, pt] of [
   ['bakery-body', [598, 240]], ['grocer-body', [714, 285]], ['cafe-body', [618, 355]],
   ['lighthouse-tower', [744, 65]], ['home-body', [145, 240]],
   ['home-2-body', [213, 238]], ['home-3-body', [278, 238]],
-  ['home-4-body', [179, 290]], ['home-5-body', [253, 292]]
+  ['home-4-body', [179, 290]], ['home-5-body', [253, 292]],
+  ['nw-trunk-1', [308, 82]], ['nw-trunk-3', [289, 158]],
+  ['ne-trunk-1', [468, 74]], ['ne-trunk-3', [539, 110]]
 ]) {
   assert.equal(walkable(map, ...pt), false, id + ' must block walking');
+}
+
+// Plaza, shop alleys, and under-canopy walkways stay open (only building bodies & tree trunks block)
+for (const [id, a, b] of [
+  ['hall-left-alley', [326, 160], [326, 260]],
+  ['hall-right-alley', [542, 160], [542, 260]],
+  ['bakery-to-grocer-alley', [655, 240], [655, 295]],
+  ['bakery-to-cafe-gap', [580, 302], [650, 302]],
+  ['grocer-to-cafe-gap', [655, 330], [690, 338]],
+  ['plaza-north-pass', [365, 268], [495, 268]]
+]) {
+  assert.ok(clearSegment(map, a, b), id + ' walkway must stay open');
+}
+for (const [id, pt] of [
+  ['nw-signpost', [268, 106]],
+  ['nw-grove-grass', [305, 130]],
+  ['ne-meadow-grass', [510, 95]]
+]) {
+  assert.equal(walkable(map, ...pt), true, id + ' must be walkable');
 }
 
 // A* detour routing from plaza to every building entrance & back path
