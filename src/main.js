@@ -96,7 +96,7 @@ async function start() {
   const resolveMusicTrack = scene => {
     if (state.music !== 'auto') return state.music;
     const id = scene.current?.id;
-    if (id === 'cafe' || id === 'bakery' || id === 'grocer') return 'cafe';
+    if (id === 'cafe' || id === 'bakery' || id === 'grocer' || id === 'clothing-shop') return 'cafe';
     if (id === 'lighthouse') return 'waltz';
     const m = state.minutes ?? 495;
     if (m >= 1160 || m < 330) return 'lullaby';

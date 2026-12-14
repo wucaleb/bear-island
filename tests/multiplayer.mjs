@@ -326,6 +326,9 @@ try {
   const indoorWatcher = await connectClient(port, 'island=room-check&name=%E8%83%96%E8%83%96&bear=bear-02');
   const welcomeWatcher = await indoorWatcher.next(m => m.type === 'welcome');
   assert.equal(welcomeWatcher.players[0].room, 'bakery');
+  indoorJoiner.send({ type: 'state', room: 'clothing-shop', x: 450, y: 245, facing: 'down', moving: false });
+  const clothingState = await indoorWatcher.next(m => m.type === 'state' && m.room === 'clothing-shop');
+  assert.equal(clothingState.x, 450);
   await indoorJoiner.close();
   await indoorWatcher.close();
 

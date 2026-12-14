@@ -101,6 +101,34 @@
     "room": "cafe"
   },
   {
+    "name": "暖陽服裝店",
+    "area": "海濱商店街",
+    "purpose": "進店看看衣架帽架、試穿區圓地毯與全身鏡（佔位室內圖，待替換正式圖）。",
+    "hit": [
+      779,
+      263,
+      829,
+      325
+    ],
+    "pin": [
+      804,
+      320
+    ],
+    "id": "clothing-shop",
+    "room": "clothing-shop",
+    "art": {
+      "image": "assets/buildings/cottage.webp",
+      "foot": [
+        804,
+        306
+      ],
+      "size": [
+        44,
+        43
+      ]
+    }
+  },
+  {
     "name": "港口與碼頭",
     "area": "南岸",
     "purpose": "從碼頭步道進入候船室，查看附近的海況。",
