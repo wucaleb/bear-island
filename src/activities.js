@@ -885,10 +885,14 @@ export function residentDialogue(resident, state, options = {}) {
   });
   if (shopSpecialLine) lines.push(shopSpecialLine);
 
+  const outfitCommentLine = pickOutfitCommentLine(id, state, options);
+  if (outfitCommentLine) lines.push(outfitCommentLine);
+
   const isSpecialContext = ongoingDay >= 1
     || Boolean(morningDreamLine)
     || Boolean(stargazeLine)
     || Boolean(shopSpecialLine)
+    || Boolean(outfitCommentLine)
     || Boolean(todayEv && !todayEv.resolved && todayEv.hostId === id && todayEv.residentCue);
   if (options?.includeSeason === true || (!isSpecialContext && shouldIncludeSeasonLine(id, state, options))) {
     const seasonLine = pickSeasonLine(id, state, options);
@@ -8652,4 +8656,159 @@ export function unequipClothingCategory(state, category) {
   state.outfit = sanitizeOutfit(state.outfit);
   if (valid) state.outfit[category] = null;
   return state.outfit;
+}
+
+export function sanitizeOutfitCommentedToday(raw, fallbackDay = 1) {
+  const safeDay = Number.isInteger(fallbackDay) && fallbackDay >= 1 ? fallbackDay : 1;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { day: safeDay, bears: [] };
+  }
+  const recDay = Number.isInteger(raw.day) && raw.day >= 1 ? raw.day : safeDay;
+  const bears = recDay === safeDay && Array.isArray(raw.bears)
+    ? [...new Set(raw.bears.filter(id => VALID_BEAR_IDS.has(id)))]
+    : [];
+  return { day: safeDay, bears };
+}
+
+function clothingItemsFrom(catalogOverride) {
+  const catalog = catalogOverride !== undefined ? catalogOverride : getClothingCatalog();
+  const validCats = new Set(
+    (Array.isArray(catalog?.categories) ? catalog.categories : [])
+      .filter(c => c && typeof c.id === 'string' && c.id && c.id !== '__proto__')
+      .map(c => c.id)
+  );
+  const list = Array.isArray(catalog?.items) ? catalog.items : [];
+  return {
+    catalog,
+    items: list.filter(item => item
+      && typeof item.id === 'string' && item.id && item.id !== '__proto__'
+      && typeof item.category === 'string' && validCats.has(item.category))
+  };
+}
+
+export function isClothingItemInSeason(item, day = 1) {
+  if (!item || typeof item !== 'object') return false;
+  if (typeof item.season !== 'string' || !item.season) return true;
+  return item.season === seasonForDay(day).id;
+}
+
+export function seasonalClothingItems(day = 1, catalogOverride) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const season = seasonForDay(safeDay);
+  const { catalog, items } = clothingItemsFrom(catalogOverride);
+  const badge = typeof catalog?.seasonalBadge === 'string' && catalog.seasonalBadge.trim()
+    ? catalog.seasonalBadge.trim()
+    : '當季限定';
+  return {
+    season,
+    badge,
+    items: items.filter(item => item.season === season.id)
+  };
+}
+
+export function dailyClothingSpecials(day = 1, catalogOverride) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const season = seasonForDay(safeDay);
+  const { catalog, items } = clothingItemsFrom(catalogOverride);
+  const badge = typeof catalog?.badge === 'string' && catalog.badge.trim()
+    ? catalog.badge.trim()
+    : '今日主打';
+  const hats = items.filter(i => i.category === 'hat' && (!i.season || i.season === season.id));
+  const scarves = items.filter(i => i.category === 'scarf' && (!i.season || i.season === season.id));
+  const featured = [];
+  if (hats.length) featured.push(hats[(safeDay - 1) % hats.length]);
+  if (scarves.length) featured.push(scarves[(safeDay - 1 + 1) % scarves.length]);
+  if (!featured.length && items.length) {
+    const fallback = items.filter(i => !i.season || i.season === season.id);
+    const pool = fallback.length ? fallback : items;
+    featured.push(pool[(safeDay - 1) % pool.length]);
+  }
+  return {
+    day: safeDay,
+    badge,
+    season,
+    items: featured
+  };
+}
+
+export function getClothingShopHighlights(state = {}, catalogOverride) {
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const daily = dailyClothingSpecials(day, catalogOverride);
+  const seasonal = seasonalClothingItems(day, catalogOverride);
+  return {
+    day,
+    season: daily.season,
+    dailyBadge: daily.badge,
+    dailyItems: daily.items,
+    seasonalBadge: seasonal.badge,
+    seasonalItems: seasonal.items
+  };
+}
+
+export function clothingItemsForCatalog(category = null, day = 1, catalogOverride) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const season = seasonForDay(safeDay);
+  const daily = dailyClothingSpecials(safeDay, catalogOverride);
+  const dailyIds = new Set(daily.items.map(i => i.id));
+  const { items } = clothingItemsFrom(catalogOverride);
+  const filtered = category ? items.filter(i => i.category === category) : items;
+  const rank = item => {
+    if (dailyIds.has(item.id)) return 0;
+    if (item.season === season.id) return 1;
+    if (!item.season) return 2;
+    return 3;
+  };
+  return filtered
+    .map((item, idx) => ({
+      item,
+      idx,
+      isDailySpecial: dailyIds.has(item.id),
+      isCurrentSeason: item.season === season.id,
+      isOffSeason: Boolean(item.season && item.season !== season.id),
+      seasonMeta: item.season && SEASON_META[item.season] ? SEASON_META[item.season] : null
+    }))
+    .sort((a, b) => rank(a.item) - rank(b.item) || a.idx - b.idx);
+}
+
+export function pickOutfitCommentLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  if (!options?.ignoreCommented) {
+    const commented = sanitizeOutfitCommentedToday(state?.outfitCommentedToday, day);
+    if (commented.bears.includes(bearId)) return null;
+  }
+  const cleanOutfit = sanitizeOutfit(state?.outfit);
+  const wornItems = clothingCategories()
+    .map(cat => clothingItemById(cleanOutfit[cat.id]))
+    .filter(Boolean);
+  if (!wornItems.length) return null;
+
+  let chosen = null;
+  if (typeof options?.outfitItemId === 'string') {
+    chosen = wornItems.find(it => it.id === options.outfitItemId) ?? null;
+  }
+  if (!chosen) {
+    const season = seasonForDay(day);
+    const seasonalWorn = wornItems.find(it => it.season === season.id);
+    if (seasonalWorn) {
+      chosen = seasonalWorn;
+    } else {
+      const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+      chosen = wornItems[(day + bearOffset) % wornItems.length];
+    }
+  }
+  const comments = chosen.bearComments && typeof chosen.bearComments === 'object' ? chosen.bearComments : null;
+  if (comments && Object.hasOwn(comments, bearId) && typeof comments[bearId] === 'string' && comments[bearId].trim()) {
+    return comments[bearId].trim();
+  }
+  return `今天戴著 ${chosen.name} 出門呢，滿適合你的！`;
+}
+
+export function markOutfitCommented(bearId, state) {
+  if (!VALID_BEAR_IDS.has(bearId) || !state || typeof state !== 'object') return null;
+  const day = Number.isInteger(state.day) && state.day >= 1 ? state.day : 1;
+  const rec = sanitizeOutfitCommentedToday(state.outfitCommentedToday, day);
+  if (!rec.bears.includes(bearId)) rec.bears.push(bearId);
+  state.outfitCommentedToday = rec;
+  return rec;
 }

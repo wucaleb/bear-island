@@ -1144,6 +1144,15 @@ body[data-overlay=true] #touch-stick{
 }
 .wardrobe-badge.is-preview{background:#f8e2bd;color:#784a16;}
 .wardrobe-badge.is-owned{background:#efe7d6;color:#6c5a46;}
+.wardrobe-badge.is-featured{background:#fbe3c6;color:#8a4a16;}
+.wardrobe-badge.is-seasonal{background:#f7e4ec;color:#7b3750;}
+.wardrobe-badge.is-offseason{background:#ece6da;color:#7c6d5c;}
+.wardrobe-highlights-box{
+  margin:0 0 10px;padding:8px 11px;border-radius:12px;
+  background:#f5ecda;border:1px solid rgba(154,116,66,.26);color:#5c3d22;font-size:.77rem;line-height:1.48;
+  display:grid;gap:2px;
+}
+.wardrobe-item-card.is-offseason{opacity:.86;}
 .wardrobe-item-desc{font-size:.75rem;color:#635443;line-height:1.4;}
 .wardrobe-note{
   margin:0 0 12px;padding:9px 11px;border-radius:11px;

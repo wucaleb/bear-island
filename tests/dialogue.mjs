@@ -154,7 +154,14 @@ import {
   bearPortraitScaleFor,
   resolveItemImage,
   resolveEffectImage,
-  resolveGoalImage
+  resolveGoalImage,
+  clothingItems,
+  dailyClothingSpecials,
+  seasonalClothingItems,
+  getClothingShopHighlights,
+  clothingItemsForCatalog,
+  pickOutfitCommentLine,
+  markOutfitCommented
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3008,4 +3015,82 @@ const inaugMorningResDia = residentDialogue(residents.find(r => r.id === 'bear-0
 assert.ok(inaugMorningResDia.some(l => l.includes('小濤 市長')));
 assert.equal(inaugMorningResDia[0].includes('小濤 市長'), false, 'Morning dream [0] priority preserved for non-mayor on inauguration day');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, and location postcard tests passed!');
+// Clothing shop phase 3 (#127): daily featured rotation, 7-day seasonal items, off-season retention, and 5-bear daily outfit comments
+const allClothes = clothingItems();
+assert.ok(allClothes.length >= 10);
+
+// 1) Daily specials determinism & rotation within season
+const day1ClothA = dailyClothingSpecials(1);
+const day1ClothB = dailyClothingSpecials(1);
+assert.deepEqual(day1ClothA, day1ClothB, 'dailyClothingSpecials must be deterministic');
+assert.equal(day1ClothA.badge, '今日主打');
+assert.ok(day1ClothA.items.length >= 1 && day1ClothA.items.length <= 2);
+const rotatedClothIds = new Set();
+for (let d = 1; d <= 4; d++) {
+  const sp = dailyClothingSpecials(d);
+  assert.equal(sp.season.id, 'spring');
+  for (const it of sp.items) rotatedClothIds.add(it.id);
+}
+assert.ok(rotatedClothIds.size >= 4, 'dailyClothingSpecials must rotate across multiple hats/scarves');
+
+// 2) Seasonal mapping across 7-day seasons (spring 1-7, summer 8-14, autumn 15-21, winter 22-28)
+assert.equal(seasonalClothingItems(1).items[0]?.id, 'sakura-beret');
+assert.equal(seasonalClothingItems(7).items[0]?.id, 'sakura-beret');
+assert.equal(seasonalClothingItems(8).items[0]?.id, 'seashell-straw-hat');
+assert.equal(seasonalClothingItems(15).items[0]?.id, 'maple-plaid-scarf');
+assert.equal(seasonalClothingItems(22).items[0]?.id, 'snowpine-scarf');
+
+// Off-season items remain in catalog (isOffSeason=true) and are not featured
+const autumnCatalog = clothingItemsForCatalog(null, 15);
+assert.equal(autumnCatalog.length, allClothes.length, 'off-season items must not vanish from catalog');
+const sakuraInAutumn = autumnCatalog.find(e => e.item.id === 'sakura-beret');
+assert.equal(sakuraInAutumn?.isOffSeason, true);
+assert.equal(sakuraInAutumn?.isCurrentSeason, false);
+assert.equal(sakuraInAutumn?.isDailySpecial, false);
+const autumnHighlights = getClothingShopHighlights({ day: 15 });
+assert.equal(autumnHighlights.season.id, 'autumn');
+assert.equal(autumnHighlights.seasonalItems[0]?.id, 'maple-plaid-scarf');
+
+// 3) 5-bear confirmed personality comments on all clothing items
+for (const item of allClothes) {
+  assert.match(item.bearComments['bear-01'], /……|滿|低調|仔細看|挺適合|不錯/, `bear-01 tactful voice on ${item.id}`);
+  assert.match(item.bearComments['bear-02'], /慢慢來|不急不趕|剛剛好|療癒/, `bear-02 slow-pace voice on ${item.id}`);
+  assert.match(item.bearComments['bear-03'], /色|光/, `bear-03 color/light comment on ${item.id}`);
+  assert.match(item.bearComments['bear-04'], /……/, `bear-04 concise pause voice on ${item.id}`);
+  assert.ok(item.bearComments['bear-05'].includes('超級'), `bear-05 zion super voice on ${item.id}`);
+}
+
+// 4) Outfit comments trigger once per bear per day and preserve [0] mayor/election priority
+const outfitCommentState = {
+  ...freshSave(),
+  day: 1,
+  minutes: 720,
+  player: 'bear-01',
+  outfit: { hat: 'sakura-beret', scarf: null },
+  outfitCommentedToday: { day: 1, bears: [] }
+};
+// Empty outfit gives no comment
+assert.equal(pickOutfitCommentLine('bear-03', { ...outfitCommentState, outfit: { hat: null, scarf: null } }), null);
+
+const meimeiComment = pickOutfitCommentLine('bear-03', outfitCommentState);
+assert.ok(meimeiComment && meimeiComment.includes('櫻花'));
+const zionComment = pickOutfitCommentLine('bear-05', outfitCommentState);
+assert.ok(zionComment && zionComment.includes('超級'));
+
+// Resident dialogue includes comment AND preserves mayor [0] & election [0] priority
+const mayorPangLinesWithOutfit = residentDialogue(pangpang, { ...outfitCommentState, outfit: { hat: 'straw-hat', scarf: null } }, { room: 'island' });
+assert.match(mayorPangLinesWithOutfit[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved when outfit comment is active');
+assert.ok(mayorPangLinesWithOutfit.some(l => l.includes('編織草帽')), 'Mayor pangpang still gives outfit comment');
+
+const electionMeimeiLinesWithOutfit = residentDialogue(meimeiRes, { ...outfitCommentState, ongoingElectionDay: 2 }, { room: 'island' });
+assert.match(electionMeimeiLinesWithOutfit[0], /候選人的政見差異/, 'Election [0] priority preserved when outfit comment is active');
+assert.ok(electionMeimeiLinesWithOutfit.includes(meimeiComment));
+
+// Marking commented prevents repeat on same day for that bear, allows other bears, resets on next day
+markOutfitCommented('bear-03', outfitCommentState);
+assert.equal(pickOutfitCommentLine('bear-03', outfitCommentState), null, 'same bear must not repeat outfit comment on same day');
+assert.ok(pickOutfitCommentLine('bear-05', outfitCommentState), 'other bear can still comment today');
+const nextDayOutfitState = { ...outfitCommentState, day: 2 };
+assert.ok(pickOutfitCommentLine('bear-03', nextDayOutfitState), 'new day resets outfit comment allowance');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, and clothing shop daily/seasonal/bear-comment tests passed!');

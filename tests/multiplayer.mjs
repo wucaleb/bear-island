@@ -448,6 +448,16 @@ try {
     room: 'clothing-shop',
     x: 450,
     y: 245,
+    outfit: { hat: 'sakura-beret', scarf: 'snowpine-scarf' }
+  });
+  const seasonalValidOutfitMsg = await rawOutfitB.next(m => m.type === 'state' && m.id === welcomeRawOutfitA.id);
+  assert.deepEqual(seasonalValidOutfitMsg.outfit, { hat: 'sakura-beret', scarf: 'snowpine-scarf' });
+
+  rawOutfitA.send({
+    type: 'state',
+    room: 'clothing-shop',
+    x: 450,
+    y: 245,
     outfit: { hat: 'seabreeze-beret', scarf: 'bad-id' }
   });
   const partialValidOutfitMsg = await rawOutfitB.next(m => m.type === 'state' && m.id === welcomeRawOutfitA.id);

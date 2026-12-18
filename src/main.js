@@ -7,7 +7,7 @@ import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, clothingItemById, sanitizeOutfit, effectiveOutfit, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -3201,6 +3201,31 @@ async function start() {
       } else if (item.kind === 'wardrobe') {
         sound.play('page');
         this.openClothingShop('wardrobe');
+      } else if (item.kind === 'clothing-counter') {
+        sound.play('page');
+        const hl = getClothingShopHighlights(state);
+        const dailyNames = hl.dailyItems.map(i => i.name).join('、') || '經典帽子與圍巾';
+        const seasonalLine = hl.seasonalItems.length
+          ? `${hl.season.icon} ${hl.season.label}主打限定款：${hl.seasonalItems.map(i => i.name + '（' + i.description.replace(/^[^。]*。/, '').trim() + '）').join('、')}。`
+          : '';
+        this.ui.show(
+          this.current.area ?? '海濱商店街',
+          item.name,
+          [
+            item.text,
+            `🏷️ ${hl.dailyBadge}（第 ${hl.day} 天）：${dailyNames}。`,
+            seasonalLine,
+            '✨ 過季的季節款式不會下架消失，只是換季後改列一般常駐區，不必趕著搶購喔！'
+          ].filter(Boolean),
+          '👒 打開試穿目錄',
+          () => { this.ui.close(); this.openClothingShop('catalog', hl.dailyItems[0]?.category ?? 'hat'); },
+          null,
+          {
+            badge: hl.dailyBadge,
+            label: '🪞 打開我的衣櫃',
+            handler: () => { this.ui.close(); this.openClothingShop('wardrobe'); }
+          }
+        );
       } else if (item.kind === 'fitting-rug') {
         sound.play('page');
         this.ui.show(
@@ -4266,6 +4291,7 @@ async function start() {
       state.shopClaimedToday = [];
       state.giftedToday = [];
       state.morningDreamTalked = { day: state.day, bears: [] };
+      state.outfitCommentedToday = { day: state.day, bears: [] };
       state.trackWinToday = false;
       state.dailyGoals = { day: state.day, done: [], bonusClaimed: false };
       state.postcards = resetPostcardDay(state.postcards, state.day);
@@ -5081,6 +5107,9 @@ async function start() {
         recordResidentInteraction(state, data.id);
         const lines = residentDialogue(data, state, { room: this.current?.id });
         markMorningDreamTalked(data.id, state);
+        if (pickOutfitCommentLine(data.id, state, { room: this.current?.id })) {
+          markOutfitCommented(data.id, state);
+        }
         this.save();
         const todayEv = dailyEventForDay(state.day ?? 1, state);
         const canStroll = todayEv.id === 'stroll-invite' && !todayEv.resolved && todayEv.hostId === data.id;
@@ -6165,7 +6194,9 @@ async function start() {
         return;
       }
       const { data, profile, sprite } = walker;
-      const lines = ap.lines;
+      const outfitComment = pickOutfitCommentLine(data.id, state);
+      const lines = outfitComment ? [...ap.lines, outfitComment] : ap.lines;
+      if (outfitComment) markOutfitCommented(data.id, state);
       this.cancelResidentApproach(false);
       this.residentApproachCooldownAt = performance.now() + 20000;
       recordResidentApproach(state, data.id);

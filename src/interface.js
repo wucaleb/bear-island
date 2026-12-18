@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -568,6 +568,26 @@ export function bindInterface(state, bears, places, actions) {
         status.textContent = sp.claimed
           ? '今日已領 ✓'
           : (sp.maxClaims > 1 ? '可領 ' + (sp.maxClaims - sp.claimedCount) + '/' + sp.maxClaims : '今日可領');
+        li.append(info, status);
+        ul.appendChild(li);
+      }
+      const clothHl = getClothingShopHighlights(state);
+      if (clothHl.dailyItems.length || clothHl.seasonalItems.length) {
+        const li = document.createElement('li');
+        li.className = 'shop-special-row';
+        const info = document.createElement('span');
+        const tag = document.createElement('span');
+        tag.className = 'shop-special-tag';
+        tag.textContent = clothHl.dailyBadge;
+        const dailyText = clothHl.dailyItems.map(i => i.name).join('、');
+        const seasonText = clothHl.seasonalItems.length
+          ? ' · ' + clothHl.season.icon + ' ' + clothHl.season.label + '款：' + clothHl.seasonalItems.map(i => i.name).join('、')
+          : '';
+        info.append(tag, document.createTextNode('暖陽服裝店：' + dailyText + seasonText));
+        const status = document.createElement('span');
+        status.className = 'shop-special-status';
+        status.dataset.claimed = 'false';
+        status.textContent = '免費試穿';
         li.append(info, status);
         ul.appendChild(li);
       }
@@ -2093,13 +2113,31 @@ export function bindInterface(state, bears, places, actions) {
       const listEl = document.createElement('div');
       listEl.className = 'wardrobe-list';
       if (currentMode === 'catalog') {
-        const items = clothingItems(activeCat);
-        for (const item of items) {
+        const highlights = getClothingShopHighlights(state);
+        if (highlights.dailyItems.length || highlights.seasonalItems.length) {
+          const hlBox = document.createElement('div');
+          hlBox.className = 'wardrobe-highlights-box';
+          if (highlights.dailyItems.length) {
+            const dLine = document.createElement('span');
+            dLine.textContent = '🏷️ ' + highlights.dailyBadge + '：' + highlights.dailyItems.map(i => i.name).join('、');
+            hlBox.appendChild(dLine);
+          }
+          if (highlights.seasonalItems.length) {
+            const sLine = document.createElement('span');
+            sLine.textContent = highlights.season.icon + ' ' + highlights.season.label + '限定：'
+              + highlights.seasonalItems.map(i => i.name).join('、') + '（過季常駐不消失）';
+            hlBox.appendChild(sLine);
+          }
+          wrap.appendChild(hlBox);
+        }
+        const entries = clothingItemsForCatalog(activeCat, state.day ?? 1);
+        for (const entry of entries) {
+          const { item, isDailySpecial, isCurrentSeason, isOffSeason, seasonMeta } = entry;
           const isPreviewed = session.previewOutfit[item.category] === item.id;
           const isOwned = ownedSet.has(item.id);
           const card = document.createElement('button');
           card.type = 'button';
-          card.className = 'wardrobe-item-card';
+          card.className = 'wardrobe-item-card' + (isOffSeason ? ' is-offseason' : '');
           card.setAttribute('aria-pressed', String(isPreviewed));
 
           const thumb = makeClothingThumb(item);
@@ -2111,6 +2149,23 @@ export function bindInterface(state, bears, places, actions) {
           nameEl.textContent = item.name;
           const badges = document.createElement('span');
           badges.className = 'wardrobe-item-badges';
+          if (isDailySpecial) {
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge is-featured';
+            b.textContent = highlights.dailyBadge;
+            badges.appendChild(b);
+          }
+          if (isCurrentSeason && seasonMeta) {
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge is-seasonal';
+            b.textContent = seasonMeta.icon + ' ' + seasonMeta.label + '限定';
+            badges.appendChild(b);
+          } else if (isOffSeason && seasonMeta) {
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge is-offseason';
+            b.textContent = seasonMeta.label + '常駐';
+            badges.appendChild(b);
+          }
           if (isPreviewed) {
             const b = document.createElement('span');
             b.className = 'wardrobe-badge is-preview';
