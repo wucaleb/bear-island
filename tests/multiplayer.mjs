@@ -381,9 +381,84 @@ try {
   const mainJs = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(mainJs, /onWorldSync\s*:\s*\(\s*world\s*,\s*isInitial\s*\)\s*=>\s*\{[\s\S]*?applyWorldSync\(\s*state\s*,\s*world\s*\)[\s\S]*?this\.syncResidentVisibility\(\)/, 'main.js onWorldSync must apply world sync and update resident visibility');
 
+  // 14. Clothing outfit sync round-trip, unequipping, unknown ID sanitization, and legacy client compatibility (#126)
+  const mpOutfitA = makeWorldHarness(port, 'outfit-room', '小濤', { weather: 'sunny', minutes: 495 });
+  const mpOutfitB = makeWorldHarness(port, 'outfit-room', '胖胖', { weather: 'sunny', minutes: 495 });
+  await waitUntil(() => mpOutfitA.mp.connected && mpOutfitB.mp.connected, 'outfit A & B connected');
+
+  mpOutfitA.mp.publish({
+    name: '小濤', bear: 'bear-01', room: 'clothing-shop', x: 450, y: 245, facing: 'down', moving: false,
+    outfit: { hat: 'straw-hat', scarf: 'moss-check-scarf' }
+  }, true);
+  await waitUntil(
+    () => mpOutfitB.mp.peers.some(p => p.id === mpOutfitA.mp.selfId && p.outfit?.hat === 'straw-hat' && p.outfit?.scarf === 'moss-check-scarf'),
+    'B receives A outfit round-trip'
+  );
+
+  // Changing only outfit (no x/y change, non-forced publish after throttle window) still bypasses sig dedup
+  await new Promise(r => setTimeout(r, 75));
+  mpOutfitA.mp.publish({
+    name: '小濤', bear: 'bear-01', room: 'clothing-shop', x: 450, y: 245, facing: 'down', moving: false,
+    outfit: { hat: 'berry-beanie', scarf: null }
+  }, false);
+  await waitUntil(
+    () => mpOutfitB.mp.peers.some(p => p.id === mpOutfitA.mp.selfId && p.outfit?.hat === 'berry-beanie' && p.outfit?.scarf === null),
+    'B receives A outfit change without position movement'
+  );
+
+  // Unequipping all accessories clears peer outfit cleanly
+  mpOutfitA.mp.publish({
+    name: '小濤', bear: 'bear-01', room: 'clothing-shop', x: 450, y: 245, facing: 'down', moving: false,
+    outfit: { hat: null, scarf: null }
+  }, true);
+  await waitUntil(
+    () => mpOutfitB.mp.peers.some(p => p.id === mpOutfitA.mp.selfId && p.outfit === null),
+    'B receives A unequipped outfit'
+  );
+
+  mpOutfitA.mp.dispose();
+  mpOutfitB.mp.dispose();
+
+  // Direct WS sanitization of invalid/malicious outfit payloads + legacy client without outfit field
+  const rawOutfitA = await connectClient(port, 'island=outfit-sanitize&name=%E5%B0%8F%E6%BF%A4&bear=bear-01');
+  const welcomeRawOutfitA = await rawOutfitA.next(m => m.type === 'welcome');
+  const rawOutfitB = await connectClient(port, 'island=outfit-sanitize&name=%E8%83%96%E8%83%96&bear=bear-02');
+  const welcomeRawOutfitB = await rawOutfitB.next(m => m.type === 'welcome');
+  assert.equal(welcomeRawOutfitB.players[0].outfit, null, 'legacy client without outfit defaults to null');
+
+  // Legacy client state update without outfit leaves outfit null without error
+  rawOutfitA.send({ type: 'state', room: 'clothing-shop', x: 450, y: 245, facing: 'down', moving: false });
+  const legacyStateMsg = await rawOutfitB.next(m => m.type === 'state' && m.id === welcomeRawOutfitA.id);
+  assert.equal(legacyStateMsg.outfit, null);
+
+  // Malicious / unknown / cross-category outfit fields get sanitized cleanly
+  rawOutfitA.send({
+    type: 'state',
+    room: 'clothing-shop',
+    x: 450,
+    y: 245,
+    outfit: { hat: 'moss-check-scarf', scarf: 'unknown-scarf', __proto__: { polluted: true }, hacked: 'straw-hat' }
+  });
+  const sanitizedBadOutfitMsg = await rawOutfitB.next(m => m.type === 'state' && m.id === welcomeRawOutfitA.id);
+  assert.equal(sanitizedBadOutfitMsg.outfit, null);
+  assert.equal(({}).polluted, undefined);
+
+  rawOutfitA.send({
+    type: 'state',
+    room: 'clothing-shop',
+    x: 450,
+    y: 245,
+    outfit: { hat: 'seabreeze-beret', scarf: 'bad-id' }
+  });
+  const partialValidOutfitMsg = await rawOutfitB.next(m => m.type === 'state' && m.id === welcomeRawOutfitA.id);
+  assert.deepEqual(partialValidOutfitMsg.outfit, { hat: 'seabreeze-beret', scarf: null });
+
+  await rawOutfitA.close();
+  await rawOutfitB.close();
+
   await invA.close();
   await invB.close();
-  console.log('Multiplayer HTTP, WebSocket sync, channel isolation, chat, character locking, world sync, room sync, and invalid input tests passed.');
+  console.log('Multiplayer HTTP, WebSocket sync, channel isolation, chat, character locking, world sync, room sync, outfit sync, and invalid input tests passed.');
 } finally {
   server.close();
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1283,4 +1283,80 @@ assert.equal(dirtyInaug.summaries.length, MAX_MAYOR_INAUGURATION_SUMMARIES);
 assert.equal(dirtyInaug.summaries[0].congratulatorId, 'bear-03');
 assert.deepEqual(dirtyInaug.summaries[0].mayorPolicies, ['park', 'eco']);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, and mayor inauguration tests passed.');
+// Clothing wardrobe & outfit save round-trip, legacy defaults, sanitize, and try-on workflow (#126)
+assert.deepEqual(defaults.wardrobe, []);
+assert.deepEqual(defaults.outfit, { hat: null, scarf: null });
+
+// Legacy save missing wardrobe/outfit fields safely initializes empty defaults
+assert.deepEqual(legacyNoCeremony.wardrobe, []);
+assert.deepEqual(legacyNoCeremony.outfit, { hat: null, scarf: null });
+
+// Corrupt / unknown / wrong-slot / prototype pollution cleanup
+assert.deepEqual(
+  sanitizeWardrobe(['straw-hat', 'unknown-hat', 'straw-hat', '__proto__', 123, null, 'moss-check-scarf']),
+  ['straw-hat', 'moss-check-scarf']
+);
+assert.deepEqual(
+  sanitizeOutfit({ hat: 'moss-check-scarf', scarf: 'unknown-scarf', __proto__: { polluted: true }, extra: 'straw-hat' }),
+  { hat: null, scarf: null }
+);
+assert.equal(({}).polluted, undefined);
+
+const dirtyOutfitSave = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    room: 'clothing-shop',
+    x: 450,
+    y: 245,
+    wardrobe: ['berry-beanie', 'bad-item', 'berry-beanie', 'sunset-coral-scarf'],
+    outfit: { hat: 'berry-beanie', scarf: 'straw-hat' }
+  })
+}));
+assert.deepEqual(dirtyOutfitSave.wardrobe, ['berry-beanie', 'sunset-coral-scarf']);
+assert.deepEqual(dirtyOutfitSave.outfit, { hat: 'berry-beanie', scarf: null });
+
+// Try-on cancel restores original outfit without modifying wardrobe
+const outfitPlayState = freshSave();
+confirmTryOnItem(outfitPlayState, 'straw-hat');
+assert.deepEqual(outfitPlayState.wardrobe, ['straw-hat']);
+assert.deepEqual(outfitPlayState.outfit, { hat: 'straw-hat', scarf: null });
+
+const trySession = createTryOnSession(outfitPlayState);
+previewClothingItem(trySession, 'berry-beanie');
+previewClothingItem(trySession, 'cream-stripe-scarf');
+assert.deepEqual(trySession.previewOutfit, { hat: 'berry-beanie', scarf: 'cream-stripe-scarf' });
+cancelTryOnSession(trySession, outfitPlayState);
+assert.deepEqual(outfitPlayState.outfit, { hat: 'straw-hat', scarf: null }, 'cancel try-on must restore original outfit');
+assert.deepEqual(outfitPlayState.wardrobe, ['straw-hat'], 'cancel try-on must not add items to wardrobe');
+
+// Confirming try-on adds new items to wardrobe and equips at most 1 per category
+const trySession2 = createTryOnSession(outfitPlayState);
+previewClothingItem(trySession2, 'seabreeze-beret');
+previewClothingItem(trySession2, 'moss-check-scarf');
+const confirmedOutfit = confirmTryOnOutfit(outfitPlayState, trySession2.previewOutfit);
+assert.deepEqual(confirmedOutfit.addedIds, ['seabreeze-beret', 'moss-check-scarf']);
+assert.deepEqual(outfitPlayState.wardrobe, ['straw-hat', 'seabreeze-beret', 'moss-check-scarf']);
+assert.deepEqual(outfitPlayState.outfit, { hat: 'seabreeze-beret', scarf: 'moss-check-scarf' });
+
+// Equipping owned item in same category keeps only one item equipped per category
+assert.equal(equipWardrobeItem(outfitPlayState, 'straw-hat').ok, true);
+assert.deepEqual(outfitPlayState.outfit, { hat: 'straw-hat', scarf: 'moss-check-scarf' });
+assert.equal(equipWardrobeItem(outfitPlayState, 'berry-beanie').ok, false, 'cannot equip unowned item from wardrobe');
+
+// Unequipping clears category cleanly
+unequipClothingCategory(outfitPlayState, 'hat');
+assert.deepEqual(outfitPlayState.outfit, { hat: null, scarf: 'moss-check-scarf' });
+unequipClothingCategory(outfitPlayState, 'scarf');
+assert.deepEqual(outfitPlayState.outfit, { hat: null, scarf: null });
+
+// Round-trip writeSave -> readSave preserves wardrobe and outfit
+equipWardrobeItem(outfitPlayState, 'seabreeze-beret');
+equipWardrobeItem(outfitPlayState, 'moss-check-scarf');
+const outfitStore = memStore();
+assert.equal(writeSave(outfitPlayState, outfitStore), true);
+const outfitReloaded = readSave(outfitStore);
+assert.deepEqual(outfitReloaded.wardrobe, ['straw-hat', 'seabreeze-beret', 'moss-check-scarf']);
+assert.deepEqual(outfitReloaded.outfit, { hat: 'seabreeze-beret', scarf: 'moss-check-scarf' });
+assert.ok(clothingItems().length >= 6);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, and clothing wardrobe/outfit tests passed.');

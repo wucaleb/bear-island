@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "hat",
+      "name": "帽子",
+      "slot": "hat",
+      "maxEquipped": 1
+    },
+    {
+      "id": "scarf",
+      "name": "圍巾",
+      "slot": "scarf",
+      "maxEquipped": 1
+    }
+  ],
+  "items": [
+    {
+      "id": "straw-hat",
+      "category": "hat",
+      "name": "編織草帽",
+      "description": "麥桿色寬簷草帽配暖橘緞帶，貼心留了小熊耳朵的空位。",
+      "style": "straw",
+      "colors": {
+        "primary": "#e5c37b",
+        "secondary": "#c98b44",
+        "accent": "#d96b43",
+        "outline": "#7b532b"
+      }
+    },
+    {
+      "id": "berry-beanie",
+      "category": "hat",
+      "name": "莓紅毛帽",
+      "description": "柔軟厚實的莓紅針織毛帽，帽頂點綴一顆暖奶油色毛球。",
+      "style": "beanie",
+      "colors": {
+        "primary": "#c74b58",
+        "secondary": "#a03542",
+        "accent": "#fff4e4",
+        "outline": "#64212a"
+      }
+    },
+    {
+      "id": "seabreeze-beret",
+      "category": "hat",
+      "name": "海風貝雷帽",
+      "description": "柔和海青色軟呢貝雷帽，斜戴在頭頂帶著海濱畫家氣息。",
+      "style": "beret",
+      "colors": {
+        "primary": "#4f8892",
+        "secondary": "#386872",
+        "accent": "#f6e5c3",
+        "outline": "#26474e"
+      }
+    },
+    {
+      "id": "cream-stripe-scarf",
+      "category": "scarf",
+      "name": "奶油條紋圍巾",
+      "description": "暖奶油底色搭可可棕橫紋的針織圍巾，軟綿綿地繞在頸邊。",
+      "style": "striped",
+      "colors": {
+        "primary": "#f5e7cf",
+        "secondary": "#c89763",
+        "accent": "#b07d4c",
+        "outline": "#6f4d30"
+      }
+    },
+    {
+      "id": "moss-check-scarf",
+      "category": "scarf",
+      "name": "苔綠格紋圍巾",
+      "description": "森林苔綠交織暖麥細格紋的法蘭絨圍巾，散步時輕輕晃動。",
+      "style": "plaid",
+      "colors": {
+        "primary": "#5a8262",
+        "secondary": "#dfca96",
+        "accent": "#3e5f45",
+        "outline": "#2c4230"
+      }
+    },
+    {
+      "id": "sunset-coral-scarf",
+      "category": "scarf",
+      "name": "夕陽珊瑚圍巾",
+      "description": "柔和珊瑚橘搭奶油流蘇的輕暖圍巾，襯得臉頰暖洋洋的。",
+      "style": "fringed",
+      "colors": {
+        "primary": "#df7a5e",
+        "secondary": "#b95940",
+        "accent": "#faecd8",
+        "outline": "#743627"
+      }
+    }
+  ]
+}
