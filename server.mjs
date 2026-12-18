@@ -141,6 +141,9 @@ const VALID_ROOMS = new Set([
   'island',
   ...JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/interiors/rooms.json'), 'utf8'))
 ]);
+const CLOTHING_CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/characters/clothing.json'), 'utf8'));
+const VALID_CLOTHING_CATEGORIES = new Set((CLOTHING_CATALOG.categories ?? []).map(c => c.id));
+const CLOTHING_BY_ID = new Map((CLOTHING_CATALOG.items ?? []).map(item => [item.id, item]));
 const sanitizeIsland = raw => {
   const cleaned = String(raw || 'main').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
   return cleaned || 'main';
@@ -170,6 +173,22 @@ const sanitizeSeatPose = raw => {
     facing,
     angle
   };
+};
+const sanitizeOutfit = raw => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const clean = {};
+  let hasAny = false;
+  for (const cat of VALID_CLOTHING_CATEGORIES) {
+    const val = Object.hasOwn(raw, cat) ? raw[cat] : null;
+    const item = typeof val === 'string' && val !== '__proto__' ? CLOTHING_BY_ID.get(val) : null;
+    if (item && item.category === cat) {
+      clean[cat] = item.id;
+      hasAny = true;
+    } else {
+      clean[cat] = null;
+    }
+  }
+  return hasAny ? clean : null;
 };
 
 function findBearHolder(channel, bearId, exceptId = null) {
@@ -204,8 +223,8 @@ function broadcast(channel, message, exceptId = null) {
 }
 
 function publicPlayer(client) {
-  const { id, name, bear, room, x, y, facing, moving, seated, seatPose, sleeping, racing } = client;
-  return { id, name, bear, room, x, y, facing, moving, seated, seatPose, sleeping, racing };
+  const { id, name, bear, room, x, y, facing, moving, seated, seatPose, sleeping, racing, outfit } = client;
+  return { id, name, bear, room, x, y, facing, moving, seated, seatPose, sleeping, racing, outfit: outfit ?? null };
 }
 
 function serveStatic(req, res) {
@@ -293,6 +312,7 @@ export function createServer() {
       seated: false,
       seatPose: null,
       sleeping: false,
+      outfit: null,
       lastChat: 0,
       lastEmote: 0,
       peer: null
@@ -356,6 +376,7 @@ export function createServer() {
           if (typeof msg.racing === 'boolean') client.racing = msg.racing;
           if (msg.seatPose !== undefined) client.seatPose = client.seated ? sanitizeSeatPose(msg.seatPose) : null;
           else if (!client.seated) client.seatPose = null;
+          if (msg.outfit !== undefined) client.outfit = sanitizeOutfit(msg.outfit);
           broadcast(channel, { type: 'state', ...publicPlayer(client) }, id);
         } else if (msg.type === 'world') {
           const hasWeather = VALID_WEATHERS.includes(msg.weather);

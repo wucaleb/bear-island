@@ -1,13 +1,13 @@
 import { walkable, findPath } from './collision.mjs?v=82';
 import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, stepWalkerRoute, planCompanionStroll, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
-import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration } from './walking-art.js?v=036';
+import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
 import { scenery, floorDetails } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, clothingItemById, sanitizeOutfit, effectiveOutfit, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, shopSpecialsData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, shopSpecialsData, clothingData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -42,6 +42,7 @@ async function start() {
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
     data('assets/scenery/hidden-spots.json').catch(() => []),
     data('assets/buildings/shop-specials.json').catch(() => null),
+    data('assets/characters/clothing.json').catch(() => null),
     data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
@@ -58,6 +59,7 @@ async function start() {
   setCampaignData(campaign);
   setHiddenSpots(hiddenSpotsData);
   setShopSpecials(shopSpecialsData);
+  setClothingCatalog(clothingData);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -171,6 +173,8 @@ async function start() {
       this.position = {x:map.spawn[0],y:map.spawn[1]};
       this.shadow = this.add.ellipse(0,0,18,6,0x354535,0.37);
       this.player = this.add.sprite(0,0,profiles[0][0]);
+      this.accessories = {};
+      this.tryOnOutfit = null;
       this.quiltCanvas = this.textures.createCanvas('sleep-quilt',1,1);
       this.sleepBodyCanvas = this.textures.createCanvas('sleep-body-tinted',1,1);
       this.bedCoverCanvas = this.textures.createCanvas('sleep-room-cover',1,1);
@@ -889,7 +893,8 @@ async function start() {
         seated:Boolean(activeSeat),
         sleeping:Boolean(this.sleep && this.sleep.phase === 'sleeping'),
         racing:Boolean(this.trackRace?.phase === 'racing'),
-        seatPose
+        seatPose,
+        outfit:sanitizeOutfit(state.outfit)
       },force);
     }
 
@@ -1060,8 +1065,62 @@ async function start() {
       }
       peer.tag.destroy();
       peer.bubble?.destroy();
+      peer.accessories?.hat?.destroy();
+      peer.accessories?.scarf?.destroy();
       this.remotePeers.delete(id);
       this.syncResidentVisibility();
+    }
+
+    ensureClothingTexture(item, facing = 'down') {
+      const safeFacing = ['up', 'down', 'left', 'right'].includes(facing) ? facing : 'down';
+      const texKey = `clothing-${item.id}-${safeFacing}`;
+      if (!this.textures.exists(texKey)) {
+        const canvasTex = this.textures.createCanvas(texKey, 128, 128);
+        paintClothingAccessory(canvasTex.context, item, safeFacing, 128);
+        canvasTex.refresh();
+      }
+      return texKey;
+    }
+
+    syncBearAccessories(holder, outfit, bearId, profile, opts) {
+      if (!holder) return;
+      const clean = sanitizeOutfit(outfit);
+      const accessories = holder.accessories ?? (holder.accessories = {});
+      if (!opts?.visible || !profile) {
+        for (const sprite of Object.values(accessories)) sprite?.setVisible(false);
+        return;
+      }
+      const bh = profile.bodyHeight ?? profile.frameHeight;
+      const visibleHeight = bh * opts.scaleY;
+      const seatProgress = opts.seatProgress ?? 0;
+      const seatScale = opts.seatScale ?? 1;
+      const seatMix = opts.seatMix ?? 0;
+      const leanX = seatProgress > 0 && opts.seatView === 'frontLeft' && seatMix > 0.5
+        ? (opts.mirror ? 1 : -1) * visibleHeight * 0.06
+        : 0;
+      for (const cat of ['scarf', 'hat']) {
+        const itemId = clean[cat];
+        const item = itemId ? clothingItemById(itemId) : null;
+        if (!item) {
+          accessories[cat]?.setVisible(false);
+          continue;
+        }
+        const anchor = clothingAnchorProfile(bearId, cat);
+        const texKey = this.ensureClothingTexture(item, opts.facing);
+        let sprite = accessories[cat];
+        if (!sprite) {
+          sprite = accessories[cat] = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
+        } else if (sprite.texture.key !== texKey) {
+          sprite.setTexture(texKey);
+        }
+        const worldSize = visibleHeight * anchor.sizeScale * (seatProgress > 0 ? seatScale : 1);
+        const ax = opts.x + leanX;
+        const ay = seatProgress > 0 && opts.joints
+          ? opts.y - (bh * anchor.ratio - (opts.joints.sole - opts.joints.hip)) * opts.scaleY * seatScale
+          : opts.y - visibleHeight * anchor.ratio;
+        const az = opts.depth + (seatProgress > 0 ? (cat === 'hat' ? 0.014 : 0.012) : (cat === 'hat' ? 0.004 : 0.002));
+        sprite.setPosition(ax, ay).setDisplaySize(worldSize, worldSize).setDepth(az).setAlpha(opts.alpha ?? 1).setVisible(true);
+      }
     }
 
     ensureSeatedCanvas(holder, key, profile, spriteTexture, seatView, seatFacing, progress = 1) {
@@ -1133,7 +1192,10 @@ async function start() {
           peer.tag.setVisible(sameRoom);
           const bubbleActive = sameRoom && peer.bubble && now <= peer.bubbleUntil;
           if (peer.bubble) peer.bubble.setVisible(Boolean(bubbleActive));
-          if (!sameRoom) continue;
+          if (!sameRoom) {
+            this.syncBearAccessories(peer, null, peer.bearId, peer.profile, { visible: false });
+            continue;
+          }
           const targetX = Number.isFinite(peer.data.x) ? peer.data.x : peer.x;
           const targetY = Number.isFinite(peer.data.y) ? peer.data.y : peer.y;
           const gap = Math.hypot(targetX - peer.x,targetY - peer.y);
@@ -1150,6 +1212,7 @@ async function start() {
           let tagX = peer.x;
           let tagY;
           if (isSleeping) {
+            this.syncBearAccessories(peer, null, peer.bearId, peer.profile, { visible: false });
             const bedItem = (this.current.interactions ?? []).find(it => it.kind === 'sleep' && it.bed);
             const ov = bedItem?.bed?.overlays?.[peer.data.bear];
             if (ov && this.textures.exists(ov.image) && !this.sleep) {
@@ -1181,6 +1244,26 @@ async function start() {
             peer.seatedSprite.setOrigin(peer.profile.origin[0], joints.hip / peer.profile.frameHeight)
               .setPosition(sp.x, seatTop).setDepth(depthY + .01)
               .setScale(peer.sprite.scaleX * spriteScale, peer.sprite.scaleY * spriteScale).setVisible(true);
+            const seatIllustrationKey = peer.profile.seatIllustrations?.[sp.view];
+            const hasSeatArt = Boolean(seatIllustrationKey && this.textures.exists(seatIllustrationKey));
+            const seatMirror = sp.view === 'frontLeft' && sp.facing === 'right';
+            const seatFacing = hasSeatArt ? 'down' : (sp.facing ?? 'down');
+            const accFacing = seatMirror ? 'right' : (hasSeatArt && sp.view === 'frontLeft' ? 'left' : seatFacing);
+            this.syncBearAccessories(peer, peer.data.outfit, peer.bearId, peer.profile, {
+              visible: true,
+              x: sp.x,
+              y: seatTop,
+              depth: depthY,
+              scaleX: peer.sprite.scaleX,
+              scaleY: peer.sprite.scaleY,
+              facing: accFacing,
+              seatProgress: 1,
+              seatScale: spriteScale,
+              seatMix: hasSeatArt ? 1 : 0,
+              seatView: sp.view,
+              mirror: seatMirror,
+              joints
+            });
             tagX = sp.x;
             tagY = seatTop - visibleHeight * 0.62 - 6 / zoom;
             // If a real friend sits in the companion's slot, gently yield the companion seat
@@ -1198,6 +1281,16 @@ async function start() {
             const footY = peer.y * this.floorScale;
             peer.shadow.setPosition(peer.x,footY).setDepth(peer.y - 0.1);
             peer.sprite.setPosition(peer.x,footY).setDepth(peer.y).setFrame(frame);
+            this.syncBearAccessories(peer, peer.data.outfit, peer.bearId, peer.profile, {
+              visible: true,
+              x: peer.x,
+              y: footY,
+              depth: peer.y,
+              scaleX: peer.sprite.scaleX,
+              scaleY: peer.sprite.scaleY,
+              facing: peer.data.facing || 'down',
+              seatProgress: 0
+            });
             tagY = footY - visibleHeight - 4 / zoom;
           }
           const tagLabel = (peer.data.name || bearById.get(peer.data.bear)?.name || '朋友') + (peer.data.racing ? ' 🏃' : '');
@@ -1225,6 +1318,7 @@ async function start() {
       this.canopySprites = [];
       this.seat = null;
       this.sleep = null;
+      this.tryOnOutfit = null;
       this.walkTarget = null;
       this.walkQueue = [];
       this.walkStall = 0;
@@ -3101,6 +3195,23 @@ async function start() {
           sound.play('sit');
           this.approachBed(item,image);
         } else this.wakeAtDawn();
+      } else if (item.kind === 'clothing-catalog') {
+        sound.play('page');
+        this.openClothingShop('catalog', item.category ?? 'hat');
+      } else if (item.kind === 'wardrobe') {
+        sound.play('page');
+        this.openClothingShop('wardrobe');
+      } else if (item.kind === 'fitting-rug') {
+        sound.play('page');
+        this.ui.show(
+          this.current.area ?? '海濱商店街',
+          item.name,
+          [item.text, '想先試穿店內配件，還是換穿衣櫃裡的收藏呢？'],
+          '👒 打開試穿目錄',
+          () => { this.ui.close(); this.openClothingShop('catalog', 'hat'); },
+          null,
+          { label: '🪞 打開我的衣櫃', handler: () => { this.ui.close(); this.openClothingShop('wardrobe'); } }
+        );
       } else {
         sound.play('page');
         const shopCounters = { cafe: '咖啡吧檯', bakery: '麵包櫃檯', grocer: '玻璃罐櫃檯' };
@@ -3475,6 +3586,44 @@ async function start() {
           this.ui.show(this.current.area ?? '島嶼生活',item.name,item.text);
         }
       }
+    }
+
+    openClothingShop(mode = 'catalog', category = 'hat') {
+      this.tryOnOutfit = mode === 'catalog' ? { ...sanitizeOutfit(state.outfit) } : null;
+      this.ui.openWardrobe({
+        mode,
+        category,
+        onPreview: previewOutfit => {
+          this.tryOnOutfit = { ...sanitizeOutfit(previewOutfit) };
+          this.renderPlayer(0, false);
+          sound.play('page');
+        },
+        onConfirm: ({ addedIds }) => {
+          this.tryOnOutfit = null;
+          this.renderPlayer(0, false);
+          this.save();
+          this.publishMp(true);
+          sound.play('collect');
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'sparkle', '✨', { targetPx: 26, life: 1.6 });
+          this.ui.notify(addedIds.length ? '新配件已收進衣櫃並穿戴好囉 ✿' : '已換上試穿造型 ✿');
+        },
+        onCancel: () => {
+          this.tryOnOutfit = null;
+          this.renderPlayer(0, false);
+        },
+        onChange: (_outfit, item, actionType) => {
+          this.tryOnOutfit = null;
+          this.renderPlayer(0, false);
+          this.save();
+          this.publishMp(true);
+          sound.play('page');
+          if (actionType === 'unequip') {
+            this.ui.notify(item ? ('已脫下「' + item.name + '」。') : '已脫下配件。');
+          } else if (item) {
+            this.ui.notify('已換上「' + item.name + '」✿');
+          }
+        }
+      });
     }
 
     canApproach(point) {
@@ -4746,6 +4895,7 @@ async function start() {
       const tucked = Phaser.Math.SmoothStep(sleep.elapsed,0,.55);
       this.player.setAlpha(1-tucked);
       this.shadow.setAlpha(1-tucked);
+      for (const sp of Object.values(this.accessories ?? {})) if (sp?.visible) sp.setAlpha(1 - tucked);
       if (sleep.usesOverlay) {
         this.sleepOverlay.setVisible(true).setAlpha(tucked);
         this.sleepingPlayer.setVisible(false);
@@ -6511,7 +6661,19 @@ async function start() {
       this.player.setPosition(x,footY).setDepth(y).setFrame(frame).setAlpha(progress ? 0 : 1);
       this.seatedPlayer.setVisible(progress > 0);
       this.seatShadow.setVisible(false);
-      if (!progress) return;
+      if (!progress) {
+        this.syncBearAccessories(this, effectiveOutfit(state, this.tryOnOutfit), state.player, this.profile, {
+          visible: true,
+          x,
+          y: footY,
+          depth: y,
+          scaleX: this.standingScale[0],
+          scaleY: this.standingScale[1],
+          facing: this.facing,
+          seatProgress: 0
+        });
+        return;
+      }
 
       const {seat:cushion,seatView,seatAngle = 0} = this.seat.item;
       const illustration = this.seatIllustration(this.seat.item);
@@ -6547,6 +6709,22 @@ async function start() {
       this.seatedPlayer.setOrigin(this.profile.origin[0],joints.hip/this.profile.frameHeight)
         .setPosition(poseX,poseY).setDepth(y+.01)
         .setScale(this.standingScale[0]*spriteScale,this.standingScale[1]*spriteScale);
+      const accFacing = mirror ? 'right' : (seatView === 'frontLeft' && mix > 0.5 ? 'left' : seatFacing);
+      this.syncBearAccessories(this, effectiveOutfit(state, this.tryOnOutfit), state.player, this.profile, {
+        visible: true,
+        x: poseX,
+        y: poseY,
+        depth: y,
+        scaleX: this.standingScale[0],
+        scaleY: this.standingScale[1],
+        facing: accFacing,
+        seatProgress: progress,
+        seatScale: spriteScale,
+        seatMix: mix,
+        seatView,
+        mirror,
+        joints
+      });
     }
 
     update(time,delta) {

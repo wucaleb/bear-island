@@ -282,11 +282,15 @@ export function createMultiplayer(handlers) {
         racing: Boolean(snapshot.racing),
         seatPose: snapshot.seated && snapshot.seatPose ? snapshot.seatPose : null
       };
+      if (snapshot.outfit !== undefined) next.outfit = snapshot.outfit;
       lastSnapshot = next;
       if (!connected) return;
       const now = performance.now();
       const seatSig = next.seatPose ? `${next.seatPose.name}:${next.seatPose.slot}:${Math.round(next.seatPose.x)},${Math.round(next.seatPose.y)}` : '';
-      const sig = `${next.room}|${next.bear}|${next.name}|${next.facing}|${next.moving}|${next.seated}|${next.sleeping}|${next.racing}|${seatSig}|${Math.round(next.x)}|${Math.round(next.y)}`;
+      const outfitSig = next.outfit && typeof next.outfit === 'object'
+        ? Object.keys(next.outfit).sort().filter(k => typeof next.outfit[k] === 'string' && next.outfit[k]).map(k => `${k}:${next.outfit[k]}`).join(',')
+        : '';
+      const sig = `${next.room}|${next.bear}|${next.name}|${next.facing}|${next.moving}|${next.seated}|${next.sleeping}|${next.racing}|${seatSig}|${outfitSig}|${Math.round(next.x)}|${Math.round(next.y)}`;
       if (!force && sig === lastSignature) return;
       if (!force && now - lastSentAt < 65) return;
       lastSentAt = now;

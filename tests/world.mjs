@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -282,4 +282,29 @@ for (const spot of hiddenSpots) {
     assert.ok(Math.hypot(pt[0] - spot.point[0], pt[1] - spot.point[1]) >= 24, spot.id + ' must not overlap existing path/interaction ' + pt);
   }
 }
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+
+// Clothing catalog & clothing-shop interactive points (#126)
+const clothingCatalogRaw = read('characters/clothing.json');
+setClothingCatalog(clothingCatalogRaw);
+assert.ok(getClothingCatalog(), 'clothing.json catalog must load');
+const clothCats = clothingCategories();
+assert.deepEqual(clothCats.map(c => c.id), ['hat', 'scarf'], 'clothing catalog must define hat and scarf categories');
+const clothItems = clothingItems();
+assert.ok(clothItems.length >= 6, 'clothing catalog must have at least 6 items');
+assert.equal(new Set(clothItems.map(i => i.id)).size, clothItems.length, 'clothing item IDs must be unique');
+const hats = clothItems.filter(i => i.category === 'hat');
+const scarves = clothItems.filter(i => i.category === 'scarf');
+assert.ok(hats.length >= 3, 'clothing catalog must include at least 3 hats');
+assert.ok(scarves.length >= 3, 'clothing catalog must include at least 3 scarves');
+for (const expectedName of ['編織草帽', '莓紅毛帽', '海風貝雷帽']) {
+  assert.ok(hats.some(h => h.name === expectedName), `hat catalog must include ${expectedName}`);
+}
+for (const item of clothItems) {
+  assert.ok(item.id && item.name && item.style && item.colors?.primary, `clothing item ${item.id} must have valid metadata and colors`);
+}
+assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-catalog' && i.category === 'hat'), 'clothing-shop must have hat catalog interaction');
+assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-catalog' && i.category === 'scarf'), 'clothing-shop must have scarf catalog interaction');
+assert.ok(clothingShop.interactions.some(i => i.kind === 'wardrobe'), 'clothing-shop must have wardrobe interaction');
+assert.ok(clothingShop.interactions.some(i => i.kind === 'fitting-rug'), 'clothing-shop must have fitting-rug interaction');
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, building/pier collision and '+(route.length-1)+' marathon sections passed.');

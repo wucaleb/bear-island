@@ -1,4 +1,5 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory } from './activities.js?v=85';
+import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
 export function bindInterface(state, bears, places, actions) {
@@ -63,6 +64,7 @@ export function bindInterface(state, bears, places, actions) {
   const mayorHallModal = by('mayor-hall-modal');
   const mayorHallOpenBtn = by('mayor-hall-open');
   const postcardModal = by('postcard-modal');
+  const wardrobeModal = by('wardrobe-modal');
   const settingsModal = by('settings-modal');
   const settingsBtn = by('settings-btn');
   const settingsClose = by('settings-close');
@@ -1949,6 +1951,304 @@ export function bindInterface(state, bears, places, actions) {
     if (e.target === postcardModal) postcardModal.close();
   });
 
+  let wardrobeCloseCleanup = null;
+  wardrobeModal?.addEventListener('close', () => {
+    const fn = wardrobeCloseCleanup;
+    wardrobeCloseCleanup = null;
+    fn?.();
+  });
+  wardrobeModal?.addEventListener('click', e => {
+    if (e.target === wardrobeModal) wardrobeModal.close();
+  });
+
+  const makeClothingThumb = item => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    canvas.className = 'wardrobe-item-thumb';
+    canvas.setAttribute('aria-hidden', 'true');
+    const ctx = canvas.getContext('2d');
+    if (ctx) paintClothingAccessory(ctx, item, 'down', 96);
+    return canvas;
+  };
+
+  const openWardrobe = ({
+    mode = 'catalog',
+    category = 'hat',
+    onPreview = null,
+    onConfirm = null,
+    onCancel = null,
+    onChange = null
+  } = {}) => {
+    if (!wardrobeModal) return;
+    setMenu(false);
+    close();
+    const cats = clothingCategories();
+    const validCatIds = cats.map(c => c.id);
+    let currentMode = mode === 'wardrobe' ? 'wardrobe' : 'catalog';
+    let activeCat = validCatIds.includes(category) ? category : (currentMode === 'wardrobe' ? 'all' : (validCatIds[0] ?? 'hat'));
+    let session = createTryOnSession(state);
+    let previewTouched = false;
+    let confirmed = false;
+
+    const cleanup = () => {
+      if (currentMode === 'catalog' && !confirmed) {
+        cancelTryOnSession(session, state);
+        onCancel?.(session.originalOutfit);
+      }
+    };
+    wardrobeCloseCleanup = cleanup;
+
+    const outfitHasDiff = () => validCatIds.some(cid => session.previewOutfit[cid] !== session.originalOutfit[cid]);
+
+    const renderWardrobe = () => {
+      const owned = sanitizeWardrobe(state.wardrobe);
+      const ownedSet = new Set(owned);
+      const currentOutfit = currentMode === 'catalog' ? session.previewOutfit : sanitizeOutfit(state.outfit);
+
+      const wrap = document.createElement('div');
+      const closeTop = document.createElement('button');
+      closeTop.type = 'button';
+      closeTop.className = 'dismiss';
+      closeTop.setAttribute('aria-label', '關閉服飾面板');
+      closeTop.textContent = '×';
+      closeTop.onclick = () => wardrobeModal.close();
+
+      const title = document.createElement('h2');
+      title.id = 'wardrobe-title';
+      title.textContent = currentMode === 'catalog' ? '👒 暖陽服裝店 · 試穿目錄' : '🪞 我的衣櫃 · 換裝與穿搭';
+
+      const sub = document.createElement('p');
+      sub.className = 'wardrobe-sub';
+      sub.textContent = currentMode === 'catalog'
+        ? '點選帽子或圍巾即可在店內即時試穿，確認後將免費收入衣櫃並穿上；取消則會恢復原本穿著。'
+        : '點選已收藏的帽子或圍巾即可換穿（每類最多穿一件），也能隨時脫下。';
+
+      wrap.append(closeTop, title, sub);
+
+      const tabs = document.createElement('div');
+      tabs.className = 'wardrobe-tabs';
+      tabs.setAttribute('role', 'tablist');
+      const tabDefs = currentMode === 'wardrobe'
+        ? [{ id: 'all', label: '全部收藏' }, ...cats.map(c => ({ id: c.id, label: (c.id === 'hat' ? '🎩 ' : '🧣 ') + c.name }))]
+        : cats.map(c => ({ id: c.id, label: (c.id === 'hat' ? '🎩 ' : '🧣 ') + c.name }));
+      for (const td of tabDefs) {
+        const tbtn = document.createElement('button');
+        tbtn.type = 'button';
+        tbtn.className = 'wardrobe-tab';
+        tbtn.setAttribute('role', 'tab');
+        tbtn.setAttribute('aria-selected', String(activeCat === td.id));
+        tbtn.textContent = td.label;
+        tbtn.onclick = () => {
+          activeCat = td.id;
+          renderWardrobe();
+        };
+        tabs.appendChild(tbtn);
+      }
+      wrap.appendChild(tabs);
+
+      const statusBox = document.createElement('div');
+      statusBox.className = 'wardrobe-status-box';
+      for (const cat of cats) {
+        const row = document.createElement('div');
+        row.className = 'wardrobe-slot-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'wardrobe-slot-label';
+        lbl.textContent = (cat.id === 'hat' ? '🎩 ' : '🧣 ') + cat.name + '：';
+        const wornId = currentOutfit[cat.id];
+        const wornItem = wornId ? clothingItemById(wornId) : null;
+        const val = document.createElement('span');
+        val.className = 'wardrobe-slot-value';
+        const previewingThis = currentMode === 'catalog' && session.previewOutfit[cat.id] !== session.originalOutfit[cat.id];
+        val.textContent = wornItem ? (wornItem.name + (previewingThis ? '（試穿中）' : '')) : '未穿戴';
+
+        const unequipBtn = document.createElement('button');
+        unequipBtn.type = 'button';
+        unequipBtn.className = 'wardrobe-unequip-btn';
+        if (currentMode === 'catalog') {
+          unequipBtn.textContent = '還原此類';
+          unequipBtn.disabled = !previewingThis;
+          unequipBtn.onclick = () => {
+            session.previewOutfit = sanitizeOutfit({
+              ...session.previewOutfit,
+              [cat.id]: session.originalOutfit[cat.id] ?? null
+            });
+            onPreview?.(session.previewOutfit);
+            renderWardrobe();
+          };
+        } else {
+          unequipBtn.textContent = '脫下';
+          unequipBtn.disabled = !wornItem;
+          unequipBtn.onclick = () => {
+            unequipClothingCategory(state, cat.id);
+            onChange?.(state.outfit, null, 'unequip');
+            renderWardrobe();
+          };
+        }
+        row.append(lbl, val, unequipBtn);
+        statusBox.appendChild(row);
+      }
+      wrap.appendChild(statusBox);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'wardrobe-list';
+      if (currentMode === 'catalog') {
+        const items = clothingItems(activeCat);
+        for (const item of items) {
+          const isPreviewed = session.previewOutfit[item.category] === item.id;
+          const isOwned = ownedSet.has(item.id);
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'wardrobe-item-card';
+          card.setAttribute('aria-pressed', String(isPreviewed));
+
+          const thumb = makeClothingThumb(item);
+          const meta = document.createElement('div');
+          meta.className = 'wardrobe-item-meta';
+          const head = document.createElement('div');
+          head.className = 'wardrobe-item-head';
+          const nameEl = document.createElement('strong');
+          nameEl.textContent = item.name;
+          const badges = document.createElement('span');
+          badges.className = 'wardrobe-item-badges';
+          if (isPreviewed) {
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge is-preview';
+            b.textContent = session.originalOutfit[item.category] === item.id ? '目前穿戴' : '試穿中';
+            badges.appendChild(b);
+          }
+          if (isOwned) {
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge is-owned';
+            b.textContent = '已擁有';
+            badges.appendChild(b);
+          }
+          head.append(nameEl, badges);
+          const desc = document.createElement('span');
+          desc.className = 'wardrobe-item-desc';
+          desc.textContent = item.description;
+          meta.append(head, desc);
+          card.append(thumb, meta);
+          card.onclick = () => {
+            previewClothingItem(session, item.id);
+            previewTouched = true;
+            onPreview?.(session.previewOutfit, item);
+            renderWardrobe();
+          };
+          listEl.appendChild(card);
+        }
+        wrap.appendChild(listEl);
+
+        const note = document.createElement('p');
+        note.className = 'wardrobe-note';
+        note.textContent = '👕 亞麻罩衫、格紋背心等上衣款式仍在裁縫中，之後會再加入目錄喔！';
+        wrap.appendChild(note);
+
+        const actionsRow = document.createElement('div');
+        actionsRow.className = 'wardrobe-actions';
+        const hasDiff = outfitHasDiff();
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'wardrobe-confirm';
+        confirmBtn.disabled = !hasDiff && !previewTouched;
+        confirmBtn.textContent = hasDiff ? '確認加入衣櫃並穿上' : (previewTouched ? '確認維持此造型' : '請先點選試穿配件');
+        confirmBtn.onclick = () => {
+          confirmed = true;
+          const result = confirmTryOnOutfit(state, session.previewOutfit);
+          onConfirm?.(result);
+          wardrobeModal.close();
+        };
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'wardrobe-cancel';
+        cancelBtn.textContent = '取消試穿';
+        cancelBtn.onclick = () => wardrobeModal.close();
+        actionsRow.append(cancelBtn, confirmBtn);
+        wrap.appendChild(actionsRow);
+      } else {
+        const ownedItems = owned
+          .map(id => clothingItemById(id))
+          .filter(item => item && (activeCat === 'all' || item.category === activeCat));
+
+        if (!ownedItems.length) {
+          const emptyNote = document.createElement('p');
+          emptyNote.className = 'wardrobe-note';
+          emptyNote.textContent = owned.length
+            ? '這個分類還沒有收藏任何配件，去左邊的帽架或衣架試穿看看吧！'
+            : '衣櫃目前還是空的喔！去左邊的帽架展示櫃或木質衣架試穿帽子與圍巾，確認就會收進衣櫃啦 ✿';
+          wrap.appendChild(emptyNote);
+        } else {
+          for (const item of ownedItems) {
+            const isEquipped = currentOutfit[item.category] === item.id;
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'wardrobe-item-card';
+            card.setAttribute('aria-pressed', String(isEquipped));
+
+            const thumb = makeClothingThumb(item);
+            const meta = document.createElement('div');
+            meta.className = 'wardrobe-item-meta';
+            const head = document.createElement('div');
+            head.className = 'wardrobe-item-head';
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = item.name;
+            const badges = document.createElement('span');
+            badges.className = 'wardrobe-item-badges';
+            const b = document.createElement('span');
+            b.className = 'wardrobe-badge';
+            b.textContent = isEquipped ? '穿戴中 · 點擊脫下' : '點擊穿上';
+            badges.appendChild(b);
+            head.append(nameEl, badges);
+            const desc = document.createElement('span');
+            desc.className = 'wardrobe-item-desc';
+            desc.textContent = item.description;
+            meta.append(head, desc);
+            card.append(thumb, meta);
+            card.onclick = () => {
+              if (isEquipped) {
+                unequipClothingCategory(state, item.category);
+                onChange?.(state.outfit, item, 'unequip');
+              } else {
+                equipWardrobeItem(state, item.id);
+                onChange?.(state.outfit, item, 'equip');
+              }
+              renderWardrobe();
+            };
+            listEl.appendChild(card);
+          }
+          wrap.appendChild(listEl);
+        }
+
+        const actionsRow = document.createElement('div');
+        actionsRow.className = 'wardrobe-actions';
+        const browseBtn = document.createElement('button');
+        browseBtn.type = 'button';
+        browseBtn.className = 'wardrobe-cancel';
+        browseBtn.textContent = '逛逛試穿目錄';
+        browseBtn.onclick = () => {
+          currentMode = 'catalog';
+          activeCat = validCatIds[0] ?? 'hat';
+          session = createTryOnSession(state);
+          previewTouched = false;
+          confirmed = false;
+          renderWardrobe();
+        };
+        const doneBtn = document.createElement('button');
+        doneBtn.type = 'button';
+        doneBtn.className = 'wardrobe-confirm';
+        doneBtn.textContent = '完成換裝';
+        doneBtn.onclick = () => wardrobeModal.close();
+        actionsRow.append(browseBtn, doneBtn);
+        wrap.appendChild(actionsRow);
+      }
+
+      wardrobeModal.replaceChildren(wrap);
+    };
+
+    renderWardrobe();
+    if (!wardrobeModal.open) wardrobeModal.showModal();
+  };
+
   state.settings = sanitizeSettings(state.settings);
   const syncSettingsUi = () => {
     state.settings = sanitizeSettings(state.settings);
@@ -2018,7 +2318,7 @@ export function bindInterface(state, bears, places, actions) {
   };
   interact.onclick = () => actions.interact();
   window.addEventListener('keydown', e => {
-    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || mayorHallModal?.open || postcardModal?.open || settingsModal?.open) return;
+    if (picker.open || elevator?.open || mpPanel?.open || photoModal?.open || leaderboardModal?.open || mayorHallModal?.open || postcardModal?.open || wardrobeModal?.open || settingsModal?.open) return;
     if (e.key === 'Escape') {
       if (ovenHud && !ovenHud.hidden) { e.preventDefault(); actions.closeOvenGame?.(); return; }
       if (chatPanel && !chatPanel.hidden) { e.preventDefault(); closeChat(); return; }
@@ -2063,13 +2363,13 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openPostcardModal, updateMultiplayer, pushChatLine,
+    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openPostcardModal, openWardrobe, updateMultiplayer, pushChatLine,
     prompt(label) {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const display = coarse ? label : label + '  [Space]';
       if (interact.textContent !== display) interact.textContent = display;
       interact.hidden = !details.hidden || (label === '互動' && !action);
-      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(settingsModal?.open);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open);
       if (document.body.dataset.overlay !== String(overlay)) {
         document.body.dataset.overlay = String(overlay);
       }
@@ -2090,7 +2390,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     },
     get paused() {
-      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
     },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {

@@ -2534,6 +2534,7 @@ let approachDialoguesCache;
 let campaignDataCache;
 let hiddenSpotsCache;
 let shopSpecialsCache;
+let clothingCatalogCache;
 
 function normalizeHiddenSpot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -8518,4 +8519,137 @@ export function buildMayorInaugurationJournalSummary(state = {}, options = {}) {
     policyEffects,
     policyKickoffLine
   };
+}
+
+export function setClothingCatalog(catalog) {
+  clothingCatalogCache = catalog && typeof catalog === 'object' ? catalog : null;
+}
+
+export function getClothingCatalog() {
+  if (clothingCatalogCache !== undefined) return clothingCatalogCache;
+  const loaded = readCharacterAssetJson('clothing.json');
+  clothingCatalogCache = loaded && typeof loaded === 'object' ? loaded : null;
+  return clothingCatalogCache;
+}
+
+export function clothingCategories() {
+  const catalog = getClothingCatalog();
+  const list = Array.isArray(catalog?.categories) ? catalog.categories : [];
+  return list.filter(c => c && typeof c.id === 'string' && c.id && c.id !== '__proto__' && typeof c.name === 'string');
+}
+
+export function clothingItems(category = null) {
+  const catalog = getClothingCatalog();
+  const validCats = new Set(clothingCategories().map(c => c.id));
+  const list = Array.isArray(catalog?.items) ? catalog.items : [];
+  return list.filter(item => {
+    if (!item || typeof item.id !== 'string' || !item.id || item.id === '__proto__') return false;
+    if (typeof item.category !== 'string' || !validCats.has(item.category)) return false;
+    return !category || item.category === category;
+  });
+}
+
+export function clothingItemById(id) {
+  if (typeof id !== 'string' || !id || id === '__proto__') return null;
+  return clothingItems().find(item => item.id === id) ?? null;
+}
+
+export function sanitizeWardrobe(raw) {
+  if (!Array.isArray(raw)) return [];
+  const validIds = new Set(clothingItems().map(item => item.id));
+  const out = [];
+  const seen = new Set();
+  for (const id of raw) {
+    if (typeof id !== 'string' || !validIds.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+export function sanitizeOutfit(raw) {
+  const clean = {};
+  const cats = clothingCategories();
+  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+  for (const cat of cats) {
+    const val = src && Object.hasOwn(src, cat.id) ? src[cat.id] : null;
+    const item = clothingItemById(val);
+    clean[cat.id] = item && item.category === cat.id ? item.id : null;
+  }
+  return clean;
+}
+
+export function effectiveOutfit(state, tryOnOutfit = null) {
+  return sanitizeOutfit(tryOnOutfit ?? state?.outfit);
+}
+
+export function createTryOnSession(state) {
+  const originalOutfit = sanitizeOutfit(state?.outfit);
+  return {
+    originalOutfit,
+    previewOutfit: { ...originalOutfit }
+  };
+}
+
+export function previewClothingItem(session, itemId) {
+  if (!session || typeof session !== 'object') return null;
+  const item = clothingItemById(itemId);
+  if (!item) return session.previewOutfit ?? sanitizeOutfit(null);
+  session.previewOutfit = sanitizeOutfit({
+    ...(session.previewOutfit ?? session.originalOutfit),
+    [item.category]: item.id
+  });
+  return session.previewOutfit;
+}
+
+export function cancelTryOnSession(session, state = null) {
+  const restored = sanitizeOutfit(session?.originalOutfit);
+  if (state && typeof state === 'object') {
+    state.outfit = { ...restored };
+  }
+  return restored;
+}
+
+export function confirmTryOnOutfit(state, previewOutfit) {
+  if (!state || typeof state !== 'object') return { addedIds: [], outfit: sanitizeOutfit(null) };
+  const cleanPreview = sanitizeOutfit(previewOutfit);
+  const wardrobe = sanitizeWardrobe(state.wardrobe);
+  const addedIds = [];
+  for (const cat of clothingCategories()) {
+    const id = cleanPreview[cat.id];
+    if (id && !wardrobe.includes(id)) {
+      wardrobe.push(id);
+      addedIds.push(id);
+    }
+  }
+  state.wardrobe = wardrobe;
+  state.outfit = cleanPreview;
+  return { addedIds, outfit: state.outfit };
+}
+
+export function confirmTryOnItem(state, itemId) {
+  const item = clothingItemById(itemId);
+  if (!item || !state || typeof state !== 'object') return { ok: false, item: null, addedToWardrobe: false };
+  const nextOutfit = { ...sanitizeOutfit(state.outfit), [item.category]: item.id };
+  const { addedIds, outfit } = confirmTryOnOutfit(state, nextOutfit);
+  return { ok: true, item, addedToWardrobe: addedIds.includes(item.id), outfit };
+}
+
+export function equipWardrobeItem(state, itemId) {
+  if (!state || typeof state !== 'object') return { ok: false, item: null };
+  const item = clothingItemById(itemId);
+  if (!item) return { ok: false, item: null };
+  const wardrobe = sanitizeWardrobe(state.wardrobe);
+  if (!wardrobe.includes(item.id)) return { ok: false, item };
+  state.wardrobe = wardrobe;
+  state.outfit = { ...sanitizeOutfit(state.outfit), [item.category]: item.id };
+  return { ok: true, item, outfit: state.outfit };
+}
+
+export function unequipClothingCategory(state, category) {
+  if (!state || typeof state !== 'object') return sanitizeOutfit(null);
+  const valid = clothingCategories().some(c => c.id === category);
+  state.outfit = sanitizeOutfit(state.outfit);
+  if (valid) state.outfit[category] = null;
+  return state.outfit;
 }

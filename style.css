@@ -1081,5 +1081,82 @@ body[data-overlay=true] #touch-stick{
   background:#f5ead2;border:1px solid #d4bc8e;color:#5c3d22;font-size:.82rem;line-height:1.45;
 }
 
+/* Clothing Shop Try-on & Wardrobe (#wardrobe-modal) */
+#wardrobe-modal{
+  position:fixed;inset:auto 16px 16px auto;margin:0;
+  width:min(380px,92vw);max-height:calc(var(--vvh, 100vh) - 32px);
+  padding:16px 18px;border-radius:20px;
+  border:1.5px solid rgba(124,96,65,.36);background:linear-gradient(180deg,#fffaf0,#f7eedc);
+  color:#423326;box-shadow:0 18px 46px rgba(38,27,16,.26);overflow:auto;
+}
+#wardrobe-modal::backdrop{background:rgba(28,36,34,.16);}
+@media (max-width:719px) and (min-height:520px){
+  #wardrobe-modal{
+    inset:auto 10px 10px 10px;margin:0 auto;
+    width:min(480px,95vw);max-height:calc(var(--vvh, 100vh) * 0.54);
+  }
+}
+@media (max-height:519px){
+  #wardrobe-modal{
+    inset:auto 10px 10px auto;margin:0;
+    width:min(340px,52vw);max-height:calc(var(--vvh, 100vh) - 20px);
+  }
+}
+#wardrobe-title{margin:0 28px 4px 0;font-size:1.12rem;color:#5c3d22;font-family:Georgia,"Noto Serif CJK TC",serif;}
+.wardrobe-sub{margin:0 0 10px;font-size:.8rem;color:#6c5c4b;line-height:1.45;}
+.wardrobe-tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap;}
+.wardrobe-tab{
+  padding:6px 12px;border-radius:999px;font-size:.8rem;font-weight:700;cursor:pointer;
+  background:#f1e6cf;border:1px solid rgba(132,102,68,.26);color:#5c452d;
+}
+.wardrobe-tab[aria-selected="true"]{background:#4a6f59;border-color:#3a5946;color:#fffaf0;}
+.wardrobe-status-box{
+  display:grid;gap:6px;margin:0 0 10px;padding:9px 11px;border-radius:12px;
+  background:#fffdf7;border:1px solid rgba(132,102,68,.22);
+}
+.wardrobe-slot-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.8rem;}
+.wardrobe-slot-label{color:#6c5a46;font-weight:650;}
+.wardrobe-slot-value{flex:1;min-width:0;font-weight:700;color:#354941;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.wardrobe-unequip-btn{
+  padding:3px 9px;border-radius:999px;font-size:.73rem;font-weight:700;cursor:pointer;
+  background:#f4e6d4;border:1px solid rgba(140,104,68,.3);color:#6e472b;
+}
+.wardrobe-unequip-btn:hover:not(:disabled){background:#ebd3b5;}
+.wardrobe-unequip-btn:disabled{opacity:.45;cursor:not-allowed;}
+.wardrobe-list{display:grid;gap:8px;margin:0 0 12px;}
+.wardrobe-item-card{
+  display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:13px;text-align:left;
+  background:#fffdf7;border:1.5px solid rgba(132,102,68,.24);color:#3d2f22;cursor:pointer;
+}
+.wardrobe-item-card:hover{background:#f5ead2;border-color:#9b7a48;}
+.wardrobe-item-card[aria-pressed="true"]{background:linear-gradient(135deg,#eef7ea,#fff9e6);border-color:#4f7a5f;}
+.wardrobe-item-thumb{
+  width:46px;height:46px;border-radius:11px;flex:none;
+  background:#f7efe0;border:1px solid rgba(120,90,60,.2);
+}
+.wardrobe-item-meta{flex:1;min-width:0;display:grid;gap:2px;}
+.wardrobe-item-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.wardrobe-item-head strong{font-size:.88rem;color:#3d2f22;}
+.wardrobe-item-badges{display:inline-flex;align-items:center;gap:4px;}
+.wardrobe-badge{
+  padding:1px 7px;border-radius:999px;font-size:.68rem;font-weight:750;
+  background:#e6eee2;color:#355642;
+}
+.wardrobe-badge.is-preview{background:#f8e2bd;color:#784a16;}
+.wardrobe-badge.is-owned{background:#efe7d6;color:#6c5a46;}
+.wardrobe-item-desc{font-size:.75rem;color:#635443;line-height:1.4;}
+.wardrobe-note{
+  margin:0 0 12px;padding:9px 11px;border-radius:11px;
+  background:#f5ead2;border:1px dashed #cbb184;color:#5c3d22;font-size:.78rem;line-height:1.45;
+}
+.wardrobe-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
+.wardrobe-actions button{padding:8px 14px;border-radius:10px;font-size:.82rem;font-weight:700;cursor:pointer;}
+.wardrobe-confirm{background:#385c4e;color:#fff4dc;border:0;}
+.wardrobe-confirm:hover:not(:disabled){background:#466e5c;}
+.wardrobe-confirm:disabled{opacity:.5;cursor:not-allowed;}
+.wardrobe-cancel{background:#efe3cc;color:#5c3d22;border:1px solid rgba(132,102,68,.28);}
+.wardrobe-cancel:hover{background:#e5d3b3;}
+
+
 
 
