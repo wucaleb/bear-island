@@ -301,10 +301,17 @@ for (const expectedName of ['編織草帽', '莓紅毛帽', '海風貝雷帽']) 
 }
 for (const item of clothItems) {
   assert.ok(item.id && item.name && item.style && item.colors?.primary, `clothing item ${item.id} must have valid metadata and colors`);
+  for (const r of residents) {
+    assert.ok(typeof item.bearComments?.[r.id] === 'string' && item.bearComments[r.id].trim().length > 0, `${item.id} must define bearComment for ${r.id}`);
+  }
+}
+for (const seasonId of ['spring', 'summer', 'autumn', 'winter']) {
+  assert.ok(clothItems.some(i => i.season === seasonId), `clothing catalog must include seasonal item for ${seasonId}`);
 }
 assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-catalog' && i.category === 'hat'), 'clothing-shop must have hat catalog interaction');
 assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-catalog' && i.category === 'scarf'), 'clothing-shop must have scarf catalog interaction');
 assert.ok(clothingShop.interactions.some(i => i.kind === 'wardrobe'), 'clothing-shop must have wardrobe interaction');
 assert.ok(clothingShop.interactions.some(i => i.kind === 'fitting-rug'), 'clothing-shop must have fitting-rug interaction');
+assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-counter'), 'clothing-shop must have clothing-counter interaction');
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, building/pier collision and '+(route.length-1)+' marathon sections passed.');
