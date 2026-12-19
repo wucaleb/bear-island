@@ -16,6 +16,8 @@ export function islandSound() {
   let masterVolume = 0.8;
   let isIndoorsNow = false;
   let lastType = 0;
+  let lastCollect = 0;
+  let lastGather = 0;
 
   // Lookahead music scheduler state
   let schedulerTimer = null;
@@ -589,10 +591,20 @@ export function islandSound() {
       tone(180, 0.09, 0.03, 'sine', 0, 128);
       burst(0.06, 0.018, 520, 1.1, 'lowpass');
     } else if (kind === 'collect') {
+      const now = performance.now();
+      if (now - lastCollect < 150) return;
+      lastCollect = now;
       tone(523.25, 0.16, 0.045, 'triangle', 0);
       tone(659.25, 0.18, 0.045, 'triangle', 0.075);
       tone(783.99, 0.24, 0.05, 'sine', 0.15);
       tone(1046.5, 0.34, 0.045, 'sine', 0.225);
+    } else if (kind === 'gather') {
+      const now = performance.now();
+      if (now - lastGather < 140) return;
+      lastGather = now;
+      burst(0.05, 0.015, 1600 * jitter, 1.1, 'bandpass', 0);
+      tone(659.25 * jitter, 0.11, 0.032, 'sine', 0.01);
+      tone(880 * jitter, 0.16, 0.034, 'sine', 0.06);
     } else if (kind === 'checkpoint') {
       tone(587.33, 0.14, 0.042, 'sine', 0);
       tone(880, 0.24, 0.048, 'sine', 0.08);
