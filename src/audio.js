@@ -625,9 +625,15 @@ export function islandSound() {
     } else if (kind === 'cast') {
       tone(340, 0.14, 0.026, 'sine', 0, 210);
       burst(0.08, 0.02, 1100, 1.0, 'bandpass', 0.08);
+    } else if (kind === 'nibble') {
+      tone(520, 0.06, 0.022, 'sine', 0);
+      tone(620, 0.07, 0.022, 'sine', 0.14);
     } else if (kind === 'bite') {
       tone(880, 0.12, 0.048, 'triangle', 0);
       tone(1174.66, 0.22, 0.052, 'sine', 0.07);
+    } else if (kind === 'miss') {
+      tone(360, 0.12, 0.024, 'triangle', 0, 280);
+      tone(270, 0.16, 0.02, 'sine', 0.08, 220);
     } else if (kind === 'oven') {
       tone(659.25, 0.18, 0.044, 'triangle', 0);
       tone(987.77, 0.28, 0.046, 'sine', 0.09);

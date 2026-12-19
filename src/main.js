@@ -7,7 +7,7 @@ import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, rende
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -2699,16 +2699,10 @@ async function start() {
       this.velocity.x = this.velocity.y = 0;
       this.position = { x: 435, y: 529 };
       this.facing = 'down';
-      this.fishing = {
-        phase: 'waiting',
-        elapsed: 0,
-        biteAt: 1.7 + Math.random() * 2.1,
-        biteWindow: 1.45,
-        waterPt: [435, 566]
-      };
+      this.fishing = createFishingSession({ waterPt: [435, 566] });
       sound.play('cast');
       this.spawnFloatingEffect(435, 566 * this.floorScale - 6, 'splash', '💦', { targetPx: 26, life: 0.95 });
-      this.ui.notify('拋出釣竿了！靜靜看著浮標，出現「！」時按 Space 拉起 🎣');
+      this.ui.notify('拋出釣竿了！觀察魚影靠近浮標，出現「！」時按 Space 收竿 🎣');
     }
 
     cancelFishing(silent = false, reason = '') {
@@ -2721,8 +2715,10 @@ async function start() {
     reelFishing() {
       const f = this.fishing;
       if (!f) return;
-      if (f.phase === 'waiting') {
-        this.cancelFishing(false, '還沒上鉤呢，再等浮標晃動出現「！」再拉竿吧！');
+      const evalRes = evaluateFishingReel(f);
+      if (evalRes.outcome !== 'caught') {
+        sound.play('miss');
+        this.cancelFishing(false, evalRes.message);
         return;
       }
       const luckBoost = ((state.wishDay === (state.day ?? 1) && state.wishLuck === 'fishing') ? 0.14 : 0)
@@ -2820,32 +2816,60 @@ async function start() {
     updateFishing(time, dt) {
       const f = this.fishing;
       if (!f || this.current !== map) return;
-      f.elapsed += dt;
+      const tick = advanceFishingSession(f, dt);
       const g = this.trackGraphics;
       g.clear();
       const [wx, wy] = f.waterPt;
       const bob = f.phase === 'bite'
-        ? Math.sin(time * 0.036) * 3.5
-        : Math.sin(time * 0.005) * 1.4;
+        ? Math.sin(time * 0.036) * 4.2
+        : (f.phase === 'nibble' ? tick.nibblePulse * 2.4 : Math.sin(time * 0.005) * 1.4);
+
+      // Draw approaching / nibbling / biting watercolor fish shadow in water
+      if (f.phase !== 'waiting') {
+        const [ox, oy] = f.shadowStartOffset ?? [26, 16];
+        const rem = f.phase === 'approaching' ? (1 - tick.approachProgress) : 0;
+        const fx = wx + ox * rem + (f.phase === 'bite' ? Math.sin(time * 0.03) * 2.5 : 0);
+        const fy = wy + 4 + oy * rem;
+        const alpha = f.phase === 'approaching' ? (0.25 + tick.approachProgress * 0.4) : 0.65;
+        const wag = Math.sin(time * 0.018) * 2.2;
+        g.fillStyle(0x284d52, alpha).fillEllipse(fx, fy, 13, 5.2);
+        const tailDir = ox >= 0 ? 1 : -1;
+        g.fillStyle(0x284d52, alpha * 0.85).fillTriangle(
+          fx + tailDir * 6, fy,
+          fx + tailDir * 11, fy - 2.6 + wag * 0.5,
+          fx + tailDir * 11, fy + 2.6 + wag * 0.5
+        );
+      }
+
       // Fishing rod & line
       g.lineStyle(2.2, 0x6f4b32, 0.95).lineBetween(this.position.x + 3, this.position.y - 12, this.position.x + 8, this.position.y - 25);
       g.lineStyle(1, 0xfff8e6, 0.72).lineBetween(this.position.x + 8, this.position.y - 25, wx, wy + bob);
-      // Water ripples around bobber
+      // Water ripples around bobber (soft gold hint on nibble, vivid ring on bite)
       const ringProg = (time % 1100) / 1100;
-      const ringRad = (f.phase === 'bite' ? 6 : 3) + ringProg * (f.phase === 'bite' ? 14 : 7);
-      g.lineStyle(f.phase === 'bite' ? 1.8 : 1.1, 0xfff9e1, (1 - ringProg) * 0.65).strokeEllipse(wx, wy, ringRad * 2, ringRad);
+      const baseRad = f.phase === 'bite' ? 7 : (f.phase === 'nibble' ? 5 : 3);
+      const spanRad = f.phase === 'bite' ? 16 : (f.phase === 'nibble' ? 10 : 7);
+      const ringRad = baseRad + ringProg * spanRad;
+      const ringColor = f.phase === 'bite' ? 0xffe494 : (f.phase === 'nibble' ? 0xfff1ba : 0xfff9e1);
+      g.lineStyle(f.phase === 'bite' ? 2.0 : 1.2, ringColor, (1 - ringProg) * 0.7).strokeEllipse(wx, wy, ringRad * 2, ringRad);
+      if (f.phase === 'bite') {
+        const ring2Prog = ((time + 550) % 1100) / 1100;
+        const ring2Rad = 6 + ring2Prog * 18;
+        g.lineStyle(1.4, 0xff9d7a, (1 - ring2Prog) * 0.65).strokeEllipse(wx, wy, ring2Rad * 2, ring2Rad);
+      }
       // Red & cream bobber
       g.fillStyle(0xe85a44, 0.96).fillCircle(wx, wy + bob - 1.5, 3.4);
       g.fillStyle(0xfff9ea, 0.96).fillCircle(wx, wy + bob + 1.5, 2.4);
 
-      if (f.phase === 'waiting' && f.elapsed >= f.biteAt) {
-        f.phase = 'bite';
-        f.elapsed = 0;
+      if (tick.event === 'nibble') {
+        sound.play('nibble');
+        this.spawnFloatingGlyph(wx + 10, wy - 12, '…', '#6c5a3e', '#fffaf0', 18, 0.9);
+      } else if (tick.event === 'bite') {
         sound.play('bite');
-        this.spawnFloatingEffect(wx, wy - 16, 'exclaim', '!', { targetPx: 28, life: 1.3, color: '#d94836' });
-        this.ui.notify('魚兒上鉤了！快按 Space 拉起！');
-      } else if (f.phase === 'bite' && f.elapsed > f.biteWindow) {
-        this.cancelFishing(false, '差一點點，魚兒游走啦…看到「！」時再按 Space 喔！');
+        this.spawnFloatingEffect(wx, wy - 16, 'exclaim', '!', { targetPx: 28, life: 1.8, color: '#d94836' });
+        this.ui.notify('魚兒咬鉤囉！趁現在按 Space 收竿！');
+      } else if (tick.event === 'miss') {
+        sound.play('miss');
+        this.cancelFishing(false, '差一點點，魚兒悠悠游走啦…沒有關係，再拋一竿試試吧！');
       }
     }
 
@@ -7387,7 +7411,7 @@ async function start() {
       const racePrompt = this.trackRace
         ? (this.trackRace.phase === 'countdown' ? '準備起跑…' : (this.trackRace.elapsed >= this.trackRace.cooldownUntil ? '⚡ 衝刺' : '⚡ 充能中…'))
         : this.fishing
-          ? (this.fishing.phase === 'bite' ? '🎣 快拉起！' : '收起釣竿')
+          ? (this.fishing.phase === 'bite' ? '🎣 快拉起！' : (this.fishing.phase === 'nibble' ? '浮標輕動了…' : '收起釣竿'))
           : null;
       this.ui.prompt(racePrompt ?? (this.sleep ? (this.sleep.phase === 'sleeping' ? '起床／迎向清晨' : '休息中') : this.seat ? (this.seat.progress ? '起身' : '取消') : door ? '進入 ' + door.name : action));
       this.animateEnvironment(time,dt,this.sceneEffects);
