@@ -167,7 +167,9 @@ import {
   markOutfitCommented,
   ISLAND_DECOR_DIALOGUES,
   shouldIncludeIslandDecorLine,
-  pickIslandDecorLine
+  pickIslandDecorLine,
+  PLAYER_DIALOGUE_CHOICES,
+  pickPlayerDialogueChoices
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -263,10 +265,12 @@ for (let i = 0; i < residents.length; i++) {
     const key = residentPairKey(residents[i].id, residents[j].id);
     assert.ok(key && Array.isArray(interactions.pairs?.[key]) && interactions.pairs[key].length >= 2, `Missing encounter exchanges for ${key}`);
     for (const ex of interactions.pairs[key]) {
-      assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 2, `Exchange in ${key} must have at least 2 turns`);
-      for (const turn of ex.lines) {
+      assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 3 && ex.lines.length <= 5, `Exchange in ${key} must have 3-5 turns`);
+      for (let k = 0; k < ex.lines.length; k++) {
+        const turn = ex.lines[k];
         assert.ok(turn.speaker === residents[i].id || turn.speaker === residents[j].id, `Invalid speaker ${turn.speaker} in ${key}`);
         assert.ok(typeof turn.text === 'string' && turn.text.trim().length > 0, `Blank text in ${key}`);
+        if (k > 0) assert.notEqual(turn.speaker, ex.lines[k - 1].speaker, `Turns must alternate in ${key}`);
       }
     }
   }
@@ -287,7 +291,7 @@ const encB = evaluateResidentEncounter(cafeCandidatesB, { ...cafeRainState }, { 
 assert.ok(encA && encB, 'Close bears in cafe on rainy afternoon should trigger encounter');
 assert.deepEqual(encA, encB, 'Encounter matching and dialogue must be deterministic for identical minutes/day/weather');
 assert.equal(encA.pairKey, 'bear-01:bear-04');
-assert.equal(encA.lines.length, 2);
+assert.ok(encA.lines.length >= 3 && encA.lines.length <= 5, 'Encounter exchange should have 3-5 turns');
 
 const sunnyPick = pickEncounterDialogue('bear-01', 'bear-04', { ...cafeRainState, weather: 'sunny' });
 const rainPick = pickEncounterDialogue('bear-01', 'bear-04', cafeRainState);
@@ -400,10 +404,12 @@ for (const key of specialPairKeys) {
   const list = interactions.specialPairs[key];
   assert.ok(Array.isArray(list) && list.length >= 2, `Special pair ${key} must have at least 2 exchanges`);
   for (const ex of list) {
-    assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 2, `Special exchange in ${key} must have >= 2 lines`);
-    for (const turn of ex.lines) {
+    assert.ok(Array.isArray(ex.lines) && ex.lines.length >= 3 && ex.lines.length <= 5, `Special exchange in ${key} must have 3-5 lines`);
+    for (let k = 0; k < ex.lines.length; k++) {
+      const turn = ex.lines[k];
       assert.ok(turn.speaker === idA || turn.speaker === idB, `Invalid speaker ${turn.speaker} in specialPairs.${key}`);
       assert.ok(typeof turn.text === 'string' && turn.text.trim().length > 0, `Blank text in specialPairs.${key}`);
+      if (k > 0) assert.notEqual(turn.speaker, ex.lines[k - 1].speaker, `Turns must alternate in specialPairs.${key}`);
     }
   }
 
@@ -482,7 +488,7 @@ for (const brokenSpecial of [
 ]) {
   assert.doesNotThrow(() => {
     const picked = pickEncounterDialogue('bear-01', 'bear-05', roommateAfternoonState, brokenSpecial, { room: 'home-2' });
-    assert.ok(picked && Array.isArray(picked.lines) && picked.lines.length === 2);
+    assert.ok(picked && Array.isArray(picked.lines) && picked.lines.length >= 3 && picked.lines.length <= 5);
     assert.equal(picked.isSpecialPair, false);
     assert.ok(picked.exchangeSource === 'general' || picked.exchangeSource === 'fallback');
     assert.ok(picked.lines.every(l => typeof l.text === 'string' && l.text.trim().length > 0));
@@ -493,10 +499,10 @@ for (const brokenSpecial of [
 for (const broken of [null, undefined, {}, { pairs: null }, { pairs: { 'bear-01:bear-04': [{ lines: [] }, null] } }]) {
   assert.doesNotThrow(() => {
     const fb = pickEncounterDialogue('bear-01', 'bear-04', cafeRainState, broken);
-    assert.ok(fb && Array.isArray(fb.lines) && fb.lines.length === 2);
+    assert.ok(fb && Array.isArray(fb.lines) && fb.lines.length >= 3 && fb.lines.length <= 5);
     assert.ok(fb.lines.every(l => typeof l.text === 'string' && l.text.trim().length > 0));
     const ev = evaluateResidentEncounter(cafeCandidatesA, cafeRainState, { currentRoom: 'cafe', interactions: broken });
-    assert.ok(ev && ev.lines.length === 2);
+    assert.ok(ev && ev.lines.length >= 3 && ev.lines.length <= 5);
   });
 }
 assert.equal(residentPairKey('bear-01', 'bear-01'), null);
@@ -1472,7 +1478,7 @@ for (let day = 1; day <= 10; day++) {
     { ...freshSave(), player: 'bear-02', weather: 'sunny', day, minutes: 1185 },
     { currentRoom: 'beach' }
   );
-  assert.ok(ev && ev.lines.length === 2);
+  assert.ok(ev && ev.lines.length >= 3 && ev.lines.length <= 5);
   if (ev.theme === 'stargaze') evalSawStargaze = true;
 }
 assert.ok(evalSawStargaze, 'evaluateResidentEncounter should reach stargaze exchange across sunny night rotations outdoors');
@@ -1493,7 +1499,7 @@ for (const brokenStargaze of [
     assert.ok(Array.isArray(lines) && lines.length >= 2);
     assert.ok(lines.every(l => typeof l === 'string' && l.trim().length > 0));
     const enc = pickEncounterDialogue('bear-01', 'bear-05', st, interactions, { room: 'beach', stargazeDialogues: brokenStargaze });
-    assert.ok(enc && enc.lines.length === 2 && enc.theme !== 'stargaze');
+    assert.ok(enc && enc.lines.length >= 3 && enc.lines.length <= 5 && enc.theme !== 'stargaze');
   });
 }
 assert.doesNotThrow(() => {
@@ -3272,4 +3278,36 @@ const electionWithDecor = residentDialogue(xiaotao, { ...unlockedDecorState, ong
 assert.match(electionWithDecor[0], /選戰第 1 天/, 'Ongoing election [0] priority preserved with island decor line');
 assert.ok(electionWithDecor.some(l => Object.values(ISLAND_DECOR_DIALOGUES['bear-01']).includes(l)));
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, and island milestone decor tests passed!');
+// Interactive back-and-forth dialogue (#135): 3-5 turn alternating bear encounters + 2-3 player reply choices + [0] priority
+assert.equal(Object.keys(PLAYER_DIALOGUE_CHOICES).length, 5);
+for (const bear of residents) {
+  for (const [topic, st] of [
+    ['general', { ...freshSave(), weather: 'sunny', minutes: 720, ongoingElectionDay: 0 }],
+    ['rain', { ...freshSave(), weather: 'rain', minutes: 720, ongoingElectionDay: 0 }],
+    ['night', { ...freshSave(), weather: 'sunny', minutes: 1200, ongoingElectionDay: 0 }],
+    ['election', { ...freshSave(), weather: 'sunny', minutes: 720, ongoingElectionDay: 2 }]
+  ]) {
+    const picked = pickPlayerDialogueChoices(bear.id, st);
+    assert.ok(picked && picked.topic === topic, `${bear.id} resolves ${topic} choices`);
+    assert.ok(picked.choices.length >= 2 && picked.choices.length <= 3, `${bear.id} ${topic} must have 2-3 choices`);
+    for (const ch of picked.choices) {
+      assert.ok(typeof ch.label === 'string' && ch.label.trim().length > 0 && ch.label.length <= 18, `short choice label for ${bear.id}`);
+      assert.ok(typeof ch.reply === 'string' && ch.reply.trim().length > 0, `valid reply for ${bear.id} ${ch.id}`);
+    }
+  }
+}
+for (const badId of [null, undefined, '', 'bear-99', '__proto__']) {
+  assert.equal(pickPlayerDialogueChoices(badId, freshSave()), null);
+}
+
+// Verify Mayor [0] & Election [0] priority remain untouched when player dialogue choices exist
+const mayorWithChoicesLines = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', minutes: 720 });
+assert.match(mayorWithChoicesLines[0], /第一屆小熊島市長胖胖/);
+assert.ok(pickPlayerDialogueChoices('bear-02', { ...freshSave(), player: 'bear-01', minutes: 720 })?.choices.length === 3);
+
+const electionWithChoicesState = { ...freshSave(), player: 'bear-01', minutes: 720, ongoingElectionDay: 3 };
+const electionWithChoicesLines = residentDialogue(xiaotao, electionWithChoicesState);
+assert.match(electionWithChoicesLines[0], /明天就要正式投票了/);
+assert.equal(pickPlayerDialogueChoices('bear-01', electionWithChoicesState)?.topic, 'election');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, and two-way conversation tests passed!');
