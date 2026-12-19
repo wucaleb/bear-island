@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -413,4 +413,30 @@ for (const [roomId, lmList] of Object.entries(PLAYER_STROLL_LANDMARKS)) {
   }
 }
 
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+// Mayor chair seated alignment across all 5 bear profiles + no permanent pin markers/color blocks (#157)
+const hall3f = roomById.get('hall-3f');
+assert.ok(hall3f, 'hall-3f room must exist');
+const hall3fFloorScale = 199.8046875 / hall3f.size[1];
+const placementsByBear = new Map();
+for (const r of residents) {
+  const profile = JSON.parse(fs.readFileSync(new URL('../' + r.sprite, import.meta.url), 'utf8'));
+  const pl = computeMayorSeatPlacement(profile, MAYOR_SEAT, hall3fFloorScale, hall3f.characterHeight);
+  assert.ok(pl, `${r.id} mayor seat placement must resolve`);
+  assert.ok(pl.x >= MAYOR_SEAT.seatBounds.minX && pl.x <= MAYOR_SEAT.seatBounds.maxX, `${r.id} seat x within chair bounds`);
+  assert.ok(pl.seatY >= MAYOR_SEAT.seatBounds.minY && pl.seatY <= MAYOR_SEAT.seatBounds.maxY, `${r.id} seatY (${pl.seatY}) within chair surface bounds`);
+  assert.ok(pl.originY > 0.7 && pl.originY < 0.85, `${r.id} hip origin aligns to seat surface`);
+  assert.ok(pl.clipPx > 0 && pl.clipPx < pl.frameHeight, `${r.id} desk clip ratio stays valid`);
+  placementsByBear.set(r.id, pl);
+}
+assert.ok(placementsByBear.get('bear-04').scale < placementsByBear.get('bear-01').scale, 'Haribo sizeScale (0.9) scales smaller than standard');
+assert.ok(placementsByBear.get('bear-05').scale < placementsByBear.get('bear-04').scale, 'zion sizeScale (0.65) scales smaller than Haribo');
+assert.ok(placementsByBear.get('bear-04').seatY < placementsByBear.get('bear-01').seatY, 'smaller bear receives gentle cushion lift to avoid sinking');
+assert.equal(computeMayorSeatPlacement(null), null);
+
+const mainJsSrc = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+assert.ok(!/drawRoomPins\s*\([^)]*\)\s*\{[\s\S]*?this\.pin\(/.test(mainJsSrc), 'drawRoomPins must not draw permanent donut pin circles');
+assert.ok(!mainJsSrc.includes('0x4b778d') && !mainJsSrc.includes('0xc86d51'), 'library decor must not render garish RGB color blocks');
+const sceneryJsSrc = fs.readFileSync(new URL('../src/scenery.js', import.meta.url), 'utf8');
+assert.ok(!sceneryJsSrc.includes('slotColors'), 'hall collection wall must not render bright color-block grid');
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');

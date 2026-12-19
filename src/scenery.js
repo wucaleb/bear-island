@@ -294,48 +294,26 @@ export function renderHallCollectionWall(scene, showcase, anchor = [365, 228], f
   if (!scene || !showcase) return { objects, frameGlowCenter: null };
 
   const [ax, ay] = anchor;
-  // 置於左側樓梯與公告板之間的壁面上（高出地面互動點約 72px，呈現掛牆展示感）
+  // 置於左側樓梯與公告板之間的壁面，採低飽和繪本木框＋手繪小筆觸融入牆景（不使用高飽和色塊或常駐懸浮字）
   const wallX = ax;
-  const wallY = Math.max(48, (ay - 72) * floorScale);
+  const wallY = Math.max(46, (ay - 70) * floorScale);
   const g = scene.add.graphics({ x: wallX, y: wallY }).setDepth(140);
 
-  // 牆面柔陰影與暖木邊框
-  g.fillStyle(0x4c3c2a, 0.22).fillRoundedRect(-27, -15, 56, 36, 4);
-  g.fillStyle(0x8b6545, 0.96).fillRoundedRect(-28, -17, 56, 35, 4);
-  g.fillStyle(0xfbf4e3, 0.97).fillRoundedRect(-25, -14, 50, 29, 2.5);
-  g.lineStyle(1, 0xb8966b, 0.72).strokeRoundedRect(-25, -14, 50, 29, 2.5);
+  // 牆面柔陰影與暖橡木邊框
+  g.fillStyle(0x4c3c2a, 0.14).fillRoundedRect(-21, -12, 44, 28, 3);
+  g.fillStyle(0x8c6b4d, 0.9).fillRoundedRect(-22, -13, 44, 27, 3);
+  g.fillStyle(0xf6eedb, 0.94).fillRoundedRect(-19.5, -10.5, 39, 22, 2);
+  g.lineStyle(0.9, 0xb89c78, 0.55).strokeRoundedRect(-19.5, -10.5, 39, 22, 2);
 
-  // 上方小掛繩與木牌裝飾
-  g.lineStyle(1.1, 0x735339, 0.75).lineBetween(-10, -17, 0, -22).lineBetween(10, -17, 0, -22);
-  g.fillStyle(0x735339, 0.95).fillCircle(0, -22, 1.8);
-
-  // 5 格小收藏色框（寶物 / 海魚 / 驚喜 / 明信片 / 心願）
-  const slotColors = [0xe4a75e, 0x6eaec4, 0xb595d6, 0xde8778, 0x7bb07b];
-  const entries = Array.isArray(showcase.entries) ? showcase.entries : [];
-  for (let i = 0; i < 5; i++) {
-    const sx = -18 + i * 9;
-    const sy = i < 3 ? -3 : 7;
-    const adjX = i < 3 ? (-14 + i * 14) : (-7 + (i - 3) * 14);
-    const entry = entries[i];
-    const hasProgress = Boolean(entry && entry.collected > 0);
-    if (hasProgress) {
-      g.fillStyle(slotColors[i], 0.92).fillRoundedRect(adjX - 4.5, sy - 4.5, 9, 8.5, 1.8);
-      g.lineStyle(0.9, 0x5c422c, 0.65).strokeRoundedRect(adjX - 4.5, sy - 4.5, 9, 8.5, 1.8);
-      g.fillStyle(0xfff9e6, 0.9).fillCircle(adjX, sy, entry.complete ? 2.1 : 1.4);
-    } else {
-      g.fillStyle(0xe8decb, 0.72).fillRoundedRect(adjX - 4.5, sy - 4.5, 9, 8.5, 1.8);
-      g.lineStyle(0.8, 0xb4a48b, 0.55).strokeRoundedRect(adjX - 4.5, sy - 4.5, 9, 8.5, 1.8);
-    }
+  // 畫內柔和水彩極淡插畫（草葉＋小貝殼／星點微光）
+  g.lineStyle(1, 0x8fa382, 0.6).lineBetween(-8, 6, -4, -3).lineBetween(-8, 6, -11, -1);
+  g.fillStyle(0xd9be8a, 0.72).fillCircle(6, 2, 3.2);
+  const hasAny = Array.isArray(showcase.entries) && showcase.entries.some(e => e.collected > 0);
+  if (hasAny) {
+    g.fillStyle(0xf2d492, 0.85).fillCircle(0, -4.5, 1.8);
+    g.fillStyle(0xdf9f8f, 0.7).fillCircle(-6, -2.5, 1.5);
   }
 
-  const label = scene.add.text(wallX, wallY - 26, '🖼️ 收藏展示牆', {
-    fontFamily: '"Noto Serif TC", Georgia, serif',
-    fontSize: '9.5px',
-    color: '#523b26',
-    backgroundColor: 'rgba(255, 250, 240, 0.85)',
-    padding: { x: 4, y: 1.5 }
-  }).setOrigin(0.5, 1).setDepth(142);
-
-  objects.push(g, label);
+  objects.push(g);
   return { objects, frameGlowCenter: [wallX, wallY] };
 }
