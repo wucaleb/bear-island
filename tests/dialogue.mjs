@@ -183,7 +183,12 @@ import {
   recordDailySurprise,
   pickDailySurpriseResidentLine,
   HALL_GALLERY_DIALOGUES,
-  pickHallGalleryLine
+  pickHallGalleryLine,
+  HABIT_THRESHOLDS,
+  PLAYER_HABIT_DIALOGUES,
+  derivePlayerHabits,
+  shouldIncludePlayerHabitLine,
+  pickPlayerHabitLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3589,4 +3594,131 @@ assert.ok(mayorGalleryLines.includes(HALL_GALLERY_DIALOGUES['bear-02'].progress)
 const electionGalleryLines = residentDialogue(xiaotao, { ...galleryProgressState, player: 'bear-02', minutes: 720, ongoingElectionDay: 1 }, { room: 'hall', includeHallGallery: true });
 assert.match(electionGalleryLines[0], /選戰第 1 天/, 'Election [0] priority preserved with hall gallery comment');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, and hall collection gallery tests passed!');
+// Player habit memory phase 1 (#148): conservative thresholds, 3 habit categories, 5-bear voices, bad-data safety, & [0] priority
+assert.equal(Object.keys(PLAYER_HABIT_DIALOGUES).length, 5);
+for (const bear of residents) {
+  const pool = PLAYER_HABIT_DIALOGUES[bear.id];
+  assert.ok(pool && typeof pool.places === 'string' && typeof pool.outfit === 'string' && typeof pool.activity === 'string', `${bear.id} must define places, outfit, and activity habit lines`);
+  for (const line of [pool.places, pool.outfit, pool.activity]) {
+    assert.equal(/扣分|排名|輸贏|落後|快一點/.test(line), false, `${bear.id} habit line must stay warm and pressure-free`);
+  }
+}
+assert.match(PLAYER_HABIT_DIALOGUES['bear-01'].places, /……|好我會在思考看看/);
+assert.match(PLAYER_HABIT_DIALOGUES['bear-02'].places, /慢慢來就好/);
+assert.match(PLAYER_HABIT_DIALOGUES['bear-03'].outfit, /陽光|水彩|色/);
+assert.match(PLAYER_HABIT_DIALOGUES['bear-04'].places, /……/);
+assert.match(PLAYER_HABIT_DIALOGUES['bear-05'].activity, /哇！|超級/);
+
+// Empty & below-threshold saves must NOT trigger habit lines
+const emptyHabits = derivePlayerHabits(freshSave());
+assert.deepEqual(emptyHabits.signals, [], 'freshSave must produce 0 habit signals');
+assert.equal(pickPlayerHabitLine('bear-01', freshSave()), null);
+assert.equal(shouldIncludePlayerHabitLine('bear-01', freshSave(), { includePlayerHabit: true }), false);
+
+const belowThresholdState = {
+  ...freshSave(),
+  day: 1,
+  discovered: ['cafe', 'bakery', 'grocer', 'beach'], // 4 < 5
+  wardrobe: ['straw-hat'], // 1 < 2 and day 1 < 3
+  outfit: { hat: 'straw-hat', scarf: null },
+  fishCaught: [FISH_CATALOG[0].id, FISH_CATALOG[1].id], // 2 < 3
+  treasures: ['pine-cone', 'sea-glass', 'clover-bookmark'], // 3 < 4
+  dailyWishRecord: { totalCompleted: 2, completedDays: [1] }, // 2 < 3
+  marathonCount: 1, // 1 < 2
+  postcards: { day: 1, sentToday: [], pending: [], totalSent: 2 } // 2 < 3
+};
+assert.deepEqual(derivePlayerHabits(belowThresholdState).signals, [], 'below-threshold progress must not guess habits');
+assert.equal(pickPlayerHabitLine('bear-03', belowThresholdState), null);
+const belowDialogue = residentDialogue(residents.find(r => r.id === 'bear-03'), belowThresholdState, { room: 'island', includePlayerHabit: true });
+assert.equal(belowDialogue.some(l => l.includes('編織草帽') && l.includes('固定的溫暖筆觸')), false);
+
+// Full 3-category habit state triggers cleanly and varies across bears on the same day
+const fullHabitState = {
+  ...freshSave(),
+  player: 'bear-01',
+  day: 4,
+  minutes: 720,
+  weather: 'sunny',
+  discovered: ['cafe', 'bakery', 'grocer', 'beach', 'park'], // >= 5
+  wardrobe: ['straw-hat', 'sakura-beret'], // >= 2
+  outfit: { hat: 'straw-hat', scarf: null },
+  fishCaught: [FISH_CATALOG[0].id, FISH_CATALOG[1].id, FISH_CATALOG[2].id], // >= 3
+  treasures: ['pine-cone', 'sea-glass', 'clover-bookmark', 'drift-bottle'],
+  dailyWishRecord: { totalCompleted: 3, completedDays: [1, 2, 3] },
+  marathonCount: 2,
+  postcards: { day: 4, sentToday: [], pending: [], totalSent: 3 }
+};
+const derivedFull = derivePlayerHabits(fullHabitState, { room: 'cafe' });
+assert.deepEqual(derivedFull.signals.map(s => s.category), ['places', 'outfit', 'activity']);
+assert.equal(derivedFull.signals[0].placeId, 'cafe');
+assert.equal(derivedFull.signals[0].placeName, '海濱咖啡廳');
+assert.equal(derivedFull.signals[1].itemName, '編織草帽');
+
+const sameDayHabitLines = new Set();
+const sameDayCategories = new Set();
+for (const bear of residents) {
+  const picked = pickPlayerHabitLine(bear, fullHabitState, { room: 'cafe' });
+  assert.ok(typeof picked === 'string' && picked.trim().length > 0, `${bear.id} picks habit line`);
+  sameDayHabitLines.add(picked);
+  const bearNum = Number(bear.id.split('-')[1]);
+  sameDayCategories.add(derivedFull.signals[(fullHabitState.day + bearNum) % derivedFull.signals.length].category);
+}
+assert.equal(sameDayHabitLines.size, 5, 'All 5 bears produce distinct habit lines on the same day');
+assert.equal(sameDayCategories.size, 3, 'Same day rotates across all 3 habit categories across the 5 bears');
+
+// Intermittent natural appearance in residentDialogue (not spamming every time bucket) & suppressible
+let sawHabitInChat = false;
+let sawNoHabitInChat = false;
+for (let d = 4; d <= 8; d++) {
+  for (const min of [600, 720, 900, 1080]) {
+    const st = { ...fullHabitState, day: d, minutes: min, outfitCommentedToday: { day: d, bears: ['bear-03'] } };
+    const expected = pickPlayerHabitLine('bear-03', st, { room: 'cafe' });
+    const dia = residentDialogue(residents.find(r => r.id === 'bear-03'), st, { room: 'cafe' });
+    if (dia.includes(expected)) sawHabitInChat = true;
+    else sawNoHabitInChat = true;
+  }
+}
+assert.equal(sawHabitInChat, true, 'Habit line appears naturally in general chitchat');
+assert.equal(sawNoHabitInChat, true, 'Habit line does not spam every time bucket');
+
+const suppressedHabitDia = residentDialogue(
+  residents.find(r => r.id === 'bear-03'),
+  fullHabitState,
+  { room: 'cafe', includePlayerHabit: false }
+);
+assert.equal(suppressedHabitDia.includes(pickPlayerHabitLine('bear-03', fullHabitState, { room: 'cafe' })), false);
+
+// Mayor / election / morning dream [0] priority remains intact when habit line is included
+const mayorHabitLines = residentDialogue(pangpang, fullHabitState, { room: 'cafe', includePlayerHabit: true });
+assert.match(mayorHabitLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved with habit line');
+assert.ok(mayorHabitLines.includes(pickPlayerHabitLine('bear-02', fullHabitState, { room: 'cafe' })));
+
+const electionHabitLines = residentDialogue(xiaotao, { ...fullHabitState, player: 'bear-02', ongoingElectionDay: 2 }, { room: 'cafe', includePlayerHabit: true });
+assert.match(electionHabitLines[0], /候選人的政見差異/, 'Election [0] priority preserved with habit line');
+assert.ok(electionHabitLines.includes(pickPlayerHabitLine('bear-01', fullHabitState, { room: 'cafe' })));
+
+const morningHabitState = { ...fullHabitState, minutes: 420 };
+const morningDreamHabitBear = residents.find(r => r.id === 'bear-03');
+const expectedDreamHabit = pickMorningDreamLine('bear-03', morningHabitState);
+const morningHabitDia = residentDialogue(morningDreamHabitBear, morningHabitState, { room: 'island', includePlayerHabit: true });
+assert.equal(morningHabitDia[0], expectedDreamHabit, 'Morning dream [0] priority preserved with habit line');
+
+// Bad/malformed inputs & prototype pollution safety
+for (const badId of [null, undefined, '', 'bear-99', '__proto__', 'constructor']) {
+  assert.equal(pickPlayerHabitLine(badId, fullHabitState), null);
+  assert.equal(shouldIncludePlayerHabitLine(badId, fullHabitState), false);
+}
+for (const brokenState of [
+  null,
+  undefined,
+  [],
+  { discovered: ['__proto__', 'unknown-room', 123], wardrobe: null, outfit: { hat: '__proto__' }, fishCaught: 'bad', treasures: {}, marathonCount: -5, dailyWishRecord: null, postcards: 'oops' }
+]) {
+  assert.doesNotThrow(() => {
+    const res = derivePlayerHabits(brokenState);
+    assert.deepEqual(res.signals, []);
+    assert.equal(pickPlayerHabitLine('bear-01', brokenState), null);
+  });
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, and player habit memory tests passed!');
