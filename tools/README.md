@@ -50,3 +50,25 @@
   systemctl --user enable --now bear-island-auto-dev.timer
   ```
   電腦關機或休眠時不會觸發；未合併的 `auto-dev` Issue 會留在 GitHub，開機後下一次輪詢再接手。
+
+# 美術投遞箱 Art Inbox（Issue #155）
+
+下載的美術檔不用再手動找專案資料夾：丟進固定投遞箱 `~/Downloads/bear-island-inbox/`（不存在時工具會自動建立），再執行：
+
+```bash
+tools/art-inbox.sh --dry-run   # 先看預計動作，不搬移任何檔案
+tools/art-inbox.sh             # 實際歸位
+```
+
+歸位規則：
+
+| 投遞箱內的檔案 | 去向 |
+| --- | --- |
+| 與 `assets/interiors/` 既有檔案同名的圖片（例如 `clothing-shop.webp`） | 覆蓋該檔；舊檔先備份到 `投遞箱/backup/<時間戳>/` |
+| 檔名含 `-sheet` 的圖片（素材表） | `assets/incoming/` |
+| `.zip` | 安全檢查後解壓到 `assets/incoming/<zip 名稱>/`，原 zip 移到 `投遞箱/processed/<時間戳>/` |
+| 其他檔案、資料夾、符號連結 | 留在原地，log 說明原因 |
+
+安全：只搬移投遞箱內的檔案；覆蓋前一律備份；zip 內含絕對路徑、`../` 或符號連結時整包拒絕；解壓檔不保留執行權限；不執行任何下載內容；不 commit、不 push、不開 Issue。若 `assets/interiors/` 有新圖，log 會提示下一步可開接入單。
+
+可用 `--inbox <路徑>`、`--repo <路徑>`（或環境變數 `BEAR_ISLAND_ART_INBOX`、`BEAR_ISLAND_REPO_DIR`）覆寫預設位置。測試：`node tests/art-inbox.mjs`（已納入 CI）。
