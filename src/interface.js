@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -64,6 +64,7 @@ export function bindInterface(state, bears, places, actions) {
   const leaderboardModal = by('leaderboard-modal');
   const mayorHallModal = by('mayor-hall-modal');
   const mayorHallOpenBtn = by('mayor-hall-open');
+  const collectionGalleryModal = by('collection-gallery-modal');
   const postcardModal = by('postcard-modal');
   const wardrobeModal = by('wardrobe-modal');
   const settingsModal = by('settings-modal');
@@ -1889,6 +1890,119 @@ export function bindInterface(state, bears, places, actions) {
     openMayorHall();
   };
 
+  const renderCollectionGallery = () => {
+    if (!collectionGalleryModal) return;
+    const albumCount = actions.getAlbumCount?.() ?? 0;
+    const showcase = buildHallCollectionShowcase(state, { albumCount });
+    const wrap = document.createElement('div');
+
+    const closeX = document.createElement('button');
+    closeX.type = 'button';
+    closeX.className = 'dismiss';
+    closeX.setAttribute('aria-label', '關閉收藏展示牆');
+    closeX.textContent = '×';
+    closeX.onclick = () => collectionGalleryModal.close();
+
+    const title = document.createElement('h2');
+    title.id = 'collection-gallery-title';
+    title.textContent = '🖼️ 市政廳收藏展示牆';
+
+    const sub = document.createElement('p');
+    sub.className = 'mayor-hall-sub';
+    sub.textContent = '不限時間、不排名，把你在小熊島慢慢收集到的相遇與回憶溫柔擺放在這裡。';
+
+    const banner = document.createElement('p');
+    banner.className = 'mayor-hall-founding';
+    banner.textContent = '✿ ' + showcase.headline;
+
+    wrap.append(closeX, title, sub, banner);
+
+    const list = document.createElement('ul');
+    list.className = 'mayor-hall-list';
+    for (const entry of showcase.entries) {
+      const li = document.createElement('li');
+      li.className = 'mayor-hall-card' + (entry.complete ? ' is-current' : '');
+
+      const badge = document.createElement('span');
+      badge.className = 'mayor-hall-avatar';
+      badge.style.display = 'grid';
+      badge.style.placeItems = 'center';
+      badge.style.fontSize = '1.35rem';
+      badge.textContent = entry.icon;
+
+      const info = document.createElement('div');
+      info.className = 'mayor-hall-info';
+
+      const cardHead = document.createElement('div');
+      cardHead.className = 'mayor-hall-card-head';
+      const strong = document.createElement('strong');
+      strong.textContent = entry.title;
+      const pills = document.createElement('div');
+      pills.className = 'mayor-hall-pills';
+      const pill = document.createElement('span');
+      pill.className = 'mayor-vote-pill';
+      pill.textContent = entry.progressLabel;
+      pills.appendChild(pill);
+      cardHead.append(strong, pills);
+
+      const note = document.createElement('p');
+      note.className = 'mayor-hall-policy';
+      note.textContent = entry.note;
+
+      info.append(cardHead, note);
+      if (entry.items?.length) {
+        const chips = document.createElement('div');
+        chips.className = 'gallery-chips';
+        for (const it of entry.items.slice(0, 8)) {
+          const chip = document.createElement('span');
+          chip.className = 'gallery-chip';
+          chip.textContent = it.icon + ' ' + it.name;
+          chips.appendChild(chip);
+        }
+        if (entry.items.length > 8) {
+          const more = document.createElement('span');
+          more.className = 'gallery-chip';
+          more.textContent = '…等共 ' + entry.items.length + ' 項';
+          chips.appendChild(more);
+        }
+        info.appendChild(chips);
+      }
+
+      li.append(badge, info);
+      list.appendChild(li);
+    }
+    wrap.appendChild(list);
+
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'lb-actions';
+    const notebookBtn = document.createElement('button');
+    notebookBtn.type = 'button';
+    notebookBtn.className = 'lb-action-btn';
+    notebookBtn.textContent = '📖 打開手札圖鑑';
+    notebookBtn.onclick = () => {
+      collectionGalleryModal.close();
+      openNotebook();
+    };
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lb-close-btn';
+    closeBtn.textContent = '關閉';
+    closeBtn.onclick = () => collectionGalleryModal.close();
+    actionsRow.append(notebookBtn, closeBtn);
+    wrap.appendChild(actionsRow);
+
+    collectionGalleryModal.replaceChildren(wrap);
+  };
+  const openCollectionGallery = () => {
+    if (!collectionGalleryModal) return;
+    setMenu(false);
+    renderCollectionGallery();
+    if (!collectionGalleryModal.open) collectionGalleryModal.showModal();
+  };
+  collectionGalleryModal?.addEventListener('click', e => {
+    if (e.target === collectionGalleryModal) collectionGalleryModal.close();
+  });
+
   const openPostcardModal = (sceneId = 'island') => {
     if (!postcardModal) return;
     setMenu(false);
@@ -2487,13 +2601,13 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openPostcardModal, openWardrobe, updateMultiplayer, pushChatLine,
+    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openCollectionGallery, openPostcardModal, openWardrobe, updateMultiplayer, pushChatLine,
     prompt(label) {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const display = coarse ? label : label + '  [Space]';
       if (interact.textContent !== display) interact.textContent = display;
       interact.hidden = !details.hidden || (label === '互動' && !action);
-      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open);
+      const overlay = !details.hidden || !panel.hidden || !guide.hidden || Boolean(chatPanel && !chatPanel.hidden) || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(collectionGalleryModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open);
       if (document.body.dataset.overlay !== String(overlay)) {
         document.body.dataset.overlay = String(overlay);
       }
@@ -2514,7 +2628,7 @@ export function bindInterface(state, bears, places, actions) {
       }
     },
     get paused() {
-      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
+      return !panel.hidden || picker.open || Boolean(elevator?.open) || Boolean(mpPanel?.open) || Boolean(photoModal?.open) || Boolean(electionModal?.open) || Boolean(leaderboardModal?.open) || Boolean(mayorHallModal?.open) || Boolean(collectionGalleryModal?.open) || Boolean(postcardModal?.open) || Boolean(wardrobeModal?.open) || Boolean(settingsModal?.open) || Boolean(chatPanel && !chatPanel.hidden);
     },
     perform() { if (action) { action(); return true; } return false; },
     location(label, scene) {
