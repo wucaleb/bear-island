@@ -105,26 +105,37 @@
     "area": "海濱商店街",
     "purpose": "進店看看衣架帽架、試穿區圓地毯與全身鏡（佔位室內圖，待替換正式圖）。",
     "hit": [
-      779,
-      263,
-      829,
-      325
+      763,
+      255,
+      827,
+      329
     ],
     "pin": [
-      804,
-      320
+      796,
+      325
     ],
     "id": "clothing-shop",
     "room": "clothing-shop",
     "art": {
-      "image": "assets/buildings/cottage.webp",
+      "image": "assets/buildings/clothing-shop.webp",
       "foot": [
-        804,
-        306
+        795,
+        315
       ],
       "size": [
-        44,
-        43
+        60,
+        58
+      ]
+    },
+    "groundPatch": {
+      "image": "assets/buildings/clothing-shop-ground.webp",
+      "position": [
+        747,
+        280
+      ],
+      "size": [
+        96,
+        68
       ]
     }
   },
