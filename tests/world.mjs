@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -314,4 +314,26 @@ assert.ok(clothingShop.interactions.some(i => i.kind === 'wardrobe'), 'clothing-
 assert.ok(clothingShop.interactions.some(i => i.kind === 'fitting-rug'), 'clothing-shop must have fitting-rug interaction');
 assert.ok(clothingShop.interactions.some(i => i.kind === 'clothing-counter'), 'clothing-shop must have clothing-counter interaction');
 
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+// Island visible milestone decoration points (#134)
+const milestonesRaw = read('scenery/milestones.json');
+setIslandMilestones(milestonesRaw);
+const milestoneSpots = islandMilestoneSpots();
+assert.ok(milestoneSpots.length >= 8, 'milestones.json must define at least 8 fixed decoration points');
+assert.equal(new Set(milestoneSpots.map(s => s.id)).size, milestoneSpots.length, 'milestone spot IDs must be unique');
+for (const area of ['中央廣場', '海濱商店街', '南岸港口', '貝殼沙灘']) {
+  assert.ok(milestoneSpots.some(s => s.area === area), `milestones.json must cover ${area}`);
+}
+for (const spot of milestoneSpots) {
+  const world = spot.scene === 'island' ? map : roomById.get(spot.scene);
+  assert.ok(world, `${spot.id} references valid scene ${spot.scene}`);
+  assert.ok(spot.point[0] >= 20 && spot.point[0] <= world.size[0] - 20, `${spot.id} x in scene bounds`);
+  assert.ok(spot.point[1] >= 20 && spot.point[1] <= world.size[1] - 20, `${spot.id} y in scene bounds`);
+  const blockers = spot.scene === 'island'
+    ? [...topLevelRooms.map(r => r.outdoor), map.spawn]
+    : [world.spawn, ...(world.exit ? [world.exit] : []), ...(world.interactions ?? []).map(i => i.point)];
+  for (const pt of blockers) {
+    assert.ok(Math.hypot(pt[0] - spot.point[0], pt[1] - spot.point[1]) >= 28, `${spot.id} must not crowd doorway/spawn/interaction ${pt}`);
+  }
+}
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, building/pier collision and '+(route.length-1)+' marathon sections passed.');

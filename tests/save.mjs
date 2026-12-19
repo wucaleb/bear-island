@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1390,4 +1390,36 @@ assert.deepEqual(offSeasonLoaded.wardrobe, ['sakura-beret', 'snowpine-scarf', 's
 assert.deepEqual(offSeasonLoaded.outfit, { hat: 'sakura-beret', scarf: 'snowpine-scarf' });
 assert.deepEqual(offSeasonLoaded.outfitCommentedToday, { day: 15, bears: ['bear-02'] });
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, and clothing wardrobe/outfit/comment tests passed.');
+// Island visible milestones derive purely from existing permanent progress (#134)
+assert.equal(unlockedIslandDecorations(defaults).length, 0, 'fresh save starts with 0 unlocked decorations');
+assert.equal(unlockedIslandDecorations(legacyNoCeremony).length, 0, 'legacy save with no progress unlocks 0 decorations');
+assert.equal(evaluateIslandMilestone({ condition: { type: 'unknown', min: 1 } }, defaults), false);
+
+const legacyProgressSave = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 8,
+    dailyWishRecord: { totalCompleted: 3, completedDays: [1, 4, 7] },
+    treasures: TREASURES.slice(0, 6).map(t => t.id),
+    fishCaught: FISH_CATALOG.map(f => f.id),
+    hiddenSpots: ['beach-tidepool'],
+    postcards: { day: 8, sentToday: [], pending: [], totalSent: 2 },
+    wardrobe: ['straw-hat'],
+    marathonCount: 1
+  })
+}));
+const unlockedAll = unlockedIslandDecorations(legacyProgressSave);
+assert.equal(unlockedAll.length, islandMilestoneSpots().length, 'full milestone progress unlocks all fixed spots');
+assert.ok(unlockedIslandDecorations(legacyProgressSave, 'beach').some(s => s.id === 'beach-sunset-garland'));
+
+// Legacy save with bonusClaimed && 3 done (pre-dailyWishRecord) still unlocks first plaza flower milestone
+const legacyWishBonusSave = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 4,
+    dailyGoals: { day: 4, done: ['a', 'b', 'c'], bonusClaimed: true }
+  })
+}));
+assert.ok(unlockedIslandDecorations(legacyWishBonusSave).some(s => s.id === 'plaza-flower-west'));
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, and island milestone derivation tests passed.');

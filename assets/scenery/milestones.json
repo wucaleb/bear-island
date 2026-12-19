@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "spots": [
+    {
+      "id": "plaza-flower-west",
+      "scene": "island",
+      "area": "中央廣場",
+      "name": "廣場西側花叢",
+      "point": [364, 294],
+      "kind": "flower-bed",
+      "palette": "blossom",
+      "condition": { "type": "dailyWishes", "min": 1 }
+    },
+    {
+      "id": "plaza-garland-arch",
+      "scene": "island",
+      "area": "中央廣場",
+      "name": "廣場暖燈串",
+      "point": [468, 292],
+      "kind": "lantern-garland",
+      "palette": "amber",
+      "condition": { "type": "dailyWishes", "min": 3 }
+    },
+    {
+      "id": "plaza-bench-floral",
+      "scene": "island",
+      "area": "中央廣場",
+      "name": "長椅旁花籃",
+      "point": [498, 344],
+      "kind": "bench-trim",
+      "palette": "rose",
+      "condition": { "type": "treasures", "min": 3 }
+    },
+    {
+      "id": "street-bakery-flowers",
+      "scene": "island",
+      "area": "海濱商店街",
+      "name": "麵包店小雛菊",
+      "point": [552, 286],
+      "kind": "flower-bed",
+      "palette": "butter",
+      "condition": { "type": "postcards", "min": 1 }
+    },
+    {
+      "id": "street-shop-lanterns",
+      "scene": "island",
+      "area": "海濱商店街",
+      "name": "商店街暖燈柱",
+      "point": [766, 328],
+      "kind": "lantern-post",
+      "palette": "honey",
+      "condition": { "type": "wardrobe", "min": 1 }
+    },
+    {
+      "id": "street-cafe-bunting",
+      "scene": "island",
+      "area": "海濱商店街",
+      "name": "咖啡廳花燈串",
+      "point": [656, 392],
+      "kind": "lantern-garland",
+      "palette": "pastel",
+      "condition": { "type": "treasures", "min": 6 }
+    },
+    {
+      "id": "harbor-pier-lantern",
+      "scene": "island",
+      "area": "南岸港口",
+      "name": "碼頭航海提燈",
+      "point": [442, 512],
+      "kind": "lantern-post",
+      "palette": "sea",
+      "condition": { "type": "fish", "min": 2 }
+    },
+    {
+      "id": "harbor-bench-flowers",
+      "scene": "island",
+      "area": "南岸港口",
+      "name": "港口岸邊花束",
+      "point": [408, 452],
+      "kind": "bench-trim",
+      "palette": "coastal",
+      "condition": { "type": "fish", "min": 6 }
+    },
+    {
+      "id": "beach-coast-flowers",
+      "scene": "island",
+      "area": "貝殼沙灘",
+      "name": "沙坡海濱花叢",
+      "point": [604, 436],
+      "kind": "flower-bed",
+      "palette": "coral",
+      "condition": { "type": "hiddenSpots", "min": 1 }
+    },
+    {
+      "id": "beach-sunset-garland",
+      "scene": "beach",
+      "area": "貝殼沙灘",
+      "name": "沙灘暮光燈串",
+      "point": [590, 122],
+      "kind": "lantern-garland",
+      "palette": "sunset",
+      "condition": { "type": "marathon", "min": 1 }
+    }
+  ]
+}

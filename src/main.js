@@ -3,11 +3,11 @@ import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWal
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
-import { scenery, floorDetails } from './scenery.js';
+import { scenery, floorDetails, renderMilestoneDecor } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, shopSpecialsData, clothingData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, milestonesData, shopSpecialsData, clothingData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -41,6 +41,7 @@ async function start() {
     data('assets/plants/canopies.json'),
     data('assets/animations/ambient.json'), data('assets/scenery/island.json'),
     data('assets/scenery/hidden-spots.json').catch(() => []),
+    data('assets/scenery/milestones.json').catch(() => null),
     data('assets/buildings/shop-specials.json').catch(() => null),
     data('assets/characters/clothing.json').catch(() => null),
     data('assets/interiors/rooms.json'),
@@ -58,6 +59,7 @@ async function start() {
   setApproachDialogues(approachDialogues);
   setCampaignData(campaign);
   setHiddenSpots(hiddenSpotsData);
+  setIslandMilestones(milestonesData);
   setShopSpecials(shopSpecialsData);
   setClothingCatalog(clothingData);
   const [rooms, profiles] = await Promise.all([
@@ -1314,6 +1316,8 @@ async function start() {
       }
       this.world.forEach(object => object.destroy());
       this.world = [];
+      this.milestoneDecor?.objects?.forEach(object => object.destroy());
+      this.milestoneDecor = null;
       this.walkers = [];
       this.canopySprites = [];
       this.seat = null;
@@ -1387,7 +1391,9 @@ async function start() {
         }
         const decor = scenery(this,decoration);
         this.world.push(...decor.objects);
-        this.sceneEffects.lamps = decor.lamps;
+        this._baseSceneLamps = [...decor.lamps];
+        this.sceneEffects.lamps = [...decor.lamps];
+        this.syncMilestoneDecor(false);
         this.canopySprites = canopies.map(([x,y,r],i) =>
           this.add.image(x,y,'canopy-' + i).setDisplaySize(r*2,r*2).setDepth(y+r));
         this.world.push(...this.canopySprites);
@@ -1446,6 +1452,8 @@ async function start() {
         this.refreshInteractions();
       } else {
         this.world.push(this.add.image(0,0,'room-' + destination.id).setOrigin(0).setDisplaySize(width,this.sceneHeight));
+        this._baseSceneLamps = [...(this.sceneEffects.lamps ?? [])];
+        if (destination.id === 'beach') this.syncMilestoneDecor(false);
         this.renderCottageDecor(destination.id);
         if (hasMayorPolicy(state, 'library') && (destination.id === 'hall-3f' || destination.id === 'home-4')) {
           const shelf = destination.interactions?.find(it => it.name === '島嶼藏書架' || it.name === '胡桃木書架');
@@ -2609,6 +2617,7 @@ async function start() {
         { targetPx: catchOutcome.newlyCompleted ? 36 : 28, life: 2.0, color: '#243a33' }
       );
       this.save();
+      if (isNew) this.syncMilestoneDecor(true);
       const fishWishRes = this.completeDailyGoal('fish');
       const fishGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-fish');
       let colFishWishRes = null;
@@ -2814,6 +2823,7 @@ async function start() {
         this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'star', '🌟', { targetPx: 28, life: 1.8 });
       }
       this.save();
+      if (score >= 3) this.syncMilestoneDecor(true);
       const wishOutcome = score >= 3 ? this.completeDailyGoal('beach') : null;
       this.ui.show(
         '🐚 貝殼沙灘 · 退潮尋寶結算',
@@ -2974,7 +2984,33 @@ async function start() {
         this.ui.notify('✓ 今日心願達成：' + outcome.completedGoal.icon + ' ' + outcome.completedGoal.label);
       }
       this.save();
+      if (outcome.allCompleted) this.syncMilestoneDecor(true);
       return outcome;
+    }
+
+    syncMilestoneDecor(notifyNew = false) {
+      if (!this.current) return;
+      const allUnlocked = unlockedIslandDecorations(state);
+      if (!this._knownMilestones) {
+        this._knownMilestones = new Set(allUnlocked.map(s => s.id));
+      } else if (notifyNew) {
+        const newly = allUnlocked.filter(s => !this._knownMilestones.has(s.id));
+        for (const s of newly) this._knownMilestones.add(s.id);
+        if (newly.length) {
+          this.ui?.notify('✨ 島嶼悄悄成長：' + newly.map(s => s.area + '開出了「' + s.name + '」').join('、') + ' ✿', 4600);
+        }
+      } else {
+        for (const s of allUnlocked) this._knownMilestones.add(s.id);
+      }
+
+      this.milestoneDecor?.objects?.forEach(o => o.destroy());
+      const sceneId = this.current === map ? 'island' : this.current.id;
+      const sceneSpots = allUnlocked.filter(s => s.scene === sceneId);
+      const rendered = renderMilestoneDecor(this, sceneSpots, this.floorScale);
+      this.milestoneDecor = rendered;
+      if (this.sceneEffects) {
+        this.sceneEffects.lamps = [...(this._baseSceneLamps ?? []), ...rendered.lamps];
+      }
     }
 
     renderCottageDecor(roomId) {
@@ -3078,6 +3114,7 @@ async function start() {
         '已將「' + spot.title + '」記進島嶼手札（' + found + '／' + total + '）。'
       ]);
       this.save();
+      this.syncMilestoneDecor(true);
       return true;
     }
 
@@ -3143,6 +3180,7 @@ async function start() {
         this.refreshInteractions();
         this.drawRoomPins();
         this.save();
+        if (isNew) this.syncMilestoneDecor(true);
         const colGoal = dailyGoalsForDay(state.day ?? 1, state).find(g => g.id === 'collect-treasure');
         let wishOutcome = null;
         if (colGoal && (isNew || t.id === colGoal.targetId || t.room === colGoal.targetRoom)) {
@@ -3939,6 +3977,7 @@ async function start() {
         this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, '📮', '#b45a38', '#fffaf0', 22, 1.8);
       }
       this.save();
+      this.syncMilestoneDecor(true);
       this.ui.notify(
         '已從「' + res.draft.sceneName + '」寄出明信片給 ' + res.draft.recipientName + '！過一會兒或明天清晨去廣場郵筒看看回信吧 ✉️',
         4200
