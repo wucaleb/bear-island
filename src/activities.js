@@ -981,6 +981,10 @@ export function residentDialogue(resident, state, options = {}) {
     const galleryLine = pickHallGalleryLine(id, state, options);
     if (galleryLine) lines.push(galleryLine);
   }
+  if (options?.includePlayerHabit === true || (!isSpecialContext && shouldIncludePlayerHabitLine(id, state, options))) {
+    const habitLine = pickPlayerHabitLine(id, state, options);
+    if (habitLine) lines.push(habitLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
@@ -9738,4 +9742,178 @@ export function pickHallGalleryLine(bearId, state = {}, options = {}) {
   if (!pool) return '';
   const showcase = buildHallCollectionShowcase(state, options);
   return showcase.totalCollectedScore > 0 ? pool.progress : pool.empty;
+}
+
+export const HABIT_THRESHOLDS = Object.freeze({
+  places: 5,
+  outfitWardrobe: 2,
+  outfitDay: 3,
+  fish: 3,
+  treasures: 4,
+  wishes: 3,
+  marathon: 2,
+  postcards: 3
+});
+
+const HABIT_PLACE_NAMES = Object.freeze({
+  hall: '市政廳',
+  plaza: '中央廣場',
+  lighthouse: '海角燈塔',
+  bakery: '晨光麵包店',
+  grocer: '潮風雜貨店',
+  cafe: '海濱咖啡廳',
+  'clothing-shop': '暖陽服裝店',
+  harbor: '港口與碼頭',
+  beach: '貝殼沙灘',
+  park: '環島運動公園',
+  forest: '林間散步道',
+  home: '小熊住宅',
+  'home-2': '海風木屋',
+  'home-3': '花葉木屋',
+  'home-4': '書香木屋',
+  'home-5': '拼布木屋'
+});
+
+export const PLAYER_HABIT_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze({
+    places: '我最近常注意到你往{place}那邊走呢……每次都像發現什麼小秘密一樣，好我會在思考看看那邊是不是特別合你胃口！',
+    outfit: '仔細一看，這陣子滿常看到你戴著「{item}」在島上走動呢……低調又滿適合你的。',
+    activity: '我有悄悄發現你最近特別喜歡{activity}喔……看你那麼專注，整座島的步調都跟著安穩下來了呢。'
+  }),
+  'bear-02': Object.freeze({
+    places: '呵呵，看你常去{place}晃晃我就放心了……喜歡的地方多待幾回，慢慢來就好。',
+    outfit: '這陣子常看見你搭配「{item}」呢，看起來暖呼呼又舒服，果然還是順心的打扮最耐看呀。',
+    activity: '繞遠路是最快的捷徑！你一直穩穩地在島上{activity}，這種不急不趕的樣子真好呀。'
+  }),
+  'bear-03': Object.freeze({
+    places: '每次路過{place}那帶的光影時，總覺得常在那裡看見你的身影呢……那裡的色調跟你的步調好搭呀！',
+    outfit: '你這幾天常穿的「{item}」在陽光下顏色好柔和呢，像水彩畫裡固定的溫暖筆觸一樣！',
+    activity: '看著你常在島上{activity}，就像把每一天的微光和顏色慢慢收進繪本裡一樣浪漫呢！'
+  }),
+  'bear-04': Object.freeze({
+    places: '……嗯，我聽見了。你常去{place}那邊走動……熟門熟路的感覺，很好。',
+    outfit: '……這陣子常看你戴著「{item}」。很襯你……不用刻意換。',
+    activity: '……你一直在默默{activity}呢。照自己的步調慢慢累積……就很好。'
+  }),
+  'bear-05': Object.freeze({
+    places: '哇！我發現你超級常去{place}那邊逛耶！那裡是不是藏了什麼好玩的，下次我也可以一起去嗎！',
+    outfit: '哇！你這幾天一直戴著「{item}」出門，根本已經變成你的超級招牌裝備了耶！',
+    activity: '哇！看你最近超級喜歡在島上{activity}！每次看你那麼有精神，我也超級想跟著一起出發！'
+  })
+});
+
+/**
+ * Purely derive player habit signals from existing save fields using conservative thresholds.
+ * Never invents habits on empty/new-game saves or malformed data.
+ */
+export function derivePlayerHabits(state = {}, options = {}) {
+  const safeState = (state && typeof state === 'object' && !Array.isArray(state)) ? state : {};
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : safeState.day;
+  const safeDay = Number.isInteger(rawDay) && rawDay >= 1 ? rawDay : 1;
+
+  const discovered = Array.isArray(safeState.discovered)
+    ? [...new Set(safeState.discovered.filter(id => typeof id === 'string' && Object.hasOwn(HABIT_PLACE_NAMES, id)))]
+    : [];
+  const wardrobe = sanitizeWardrobe(safeState.wardrobe);
+  const cleanOutfit = sanitizeOutfit(safeState.outfit);
+  const wornItems = ['hat', 'scarf']
+    .map(cat => clothingItemById(cleanOutfit[cat]))
+    .filter(Boolean);
+
+  const fishCount = countCaughtFish(safeState.fishCaught);
+  const treasureCount = countCollectedTreasures(safeState.treasures);
+  const wishCount = getDailyWishJournalSummary(safeState).totalCompleted;
+  const rawMarathon = Number.isInteger(safeState.marathonCount) && safeState.marathonCount >= 0 ? safeState.marathonCount : 0;
+  const marathonRunsCount = Array.isArray(safeState.marathonRuns) ? safeState.marathonRuns.length : 0;
+  const marathonCount = Math.max(rawMarathon, marathonRunsCount);
+  const postcardCount = sanitizePostcards(safeState.postcards, safeDay).totalSent;
+
+  const signals = [];
+
+  if (discovered.length >= HABIT_THRESHOLDS.places) {
+    const roomOpt = typeof options?.room === 'string' && Object.hasOwn(HABIT_PLACE_NAMES, options.room)
+      ? options.room
+      : null;
+    const placeId = roomOpt && discovered.includes(roomOpt)
+      ? roomOpt
+      : discovered[safeDay % discovered.length];
+    signals.push({
+      category: 'places',
+      placeId,
+      placeName: HABIT_PLACE_NAMES[placeId],
+      discoveredCount: discovered.length
+    });
+  }
+
+  if (wornItems.length >= 1 && (wardrobe.length >= HABIT_THRESHOLDS.outfitWardrobe || safeDay >= HABIT_THRESHOLDS.outfitDay)) {
+    const chosenItem = wornItems[safeDay % wornItems.length];
+    signals.push({
+      category: 'outfit',
+      itemId: chosenItem.id,
+      itemName: chosenItem.name,
+      wardrobeCount: wardrobe.length
+    });
+  }
+
+  const activeActivities = [];
+  if (fishCount >= HABIT_THRESHOLDS.fish) activeActivities.push({ kind: 'fishing', label: '海邊釣魚', count: fishCount });
+  if (treasureCount >= HABIT_THRESHOLDS.treasures) activeActivities.push({ kind: 'treasures', label: '收集島上小物', count: treasureCount });
+  if (wishCount >= HABIT_THRESHOLDS.wishes) activeActivities.push({ kind: 'wishes', label: '完成每日小小心願', count: wishCount });
+  if (marathonCount >= HABIT_THRESHOLDS.marathon) activeActivities.push({ kind: 'marathon', label: '沿著環島步道散步', count: marathonCount });
+  if (postcardCount >= HABIT_THRESHOLDS.postcards) activeActivities.push({ kind: 'postcards', label: '寄出風景明信片', count: postcardCount });
+
+  if (activeActivities.length >= 1) {
+    const chosenAct = activeActivities[safeDay % activeActivities.length];
+    signals.push({
+      category: 'activity',
+      kind: chosenAct.kind,
+      activityLabel: chosenAct.label,
+      count: chosenAct.count
+    });
+  }
+
+  return {
+    day: safeDay,
+    signals,
+    counts: {
+      discoveredCount: discovered.length,
+      wardrobeCount: wardrobe.length,
+      fishCount,
+      treasureCount,
+      wishCount,
+      marathonCount,
+      postcardCount
+    }
+  };
+}
+
+export function shouldIncludePlayerHabitLine(bearId, state = {}, options = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return false;
+  const habits = derivePlayerHabits(state, options);
+  if (!habits.signals.length) return false;
+  if (options?.includePlayerHabit === false) return false;
+  if (options?.includePlayerHabit === true) return true;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+  return Math.abs(habits.day * 5 + bearNum * 3 + Math.floor(minutes / 180)) % 4 === 1;
+}
+
+export function pickPlayerHabitLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const pool = PLAYER_HABIT_DIALOGUES[bearId];
+  if (!pool) return null;
+
+  const habits = derivePlayerHabits(state, options);
+  if (!habits.signals.length) return null;
+
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+  const chosenSignal = habits.signals[(habits.day + bearNum) % habits.signals.length];
+  const template = pool[chosenSignal.category];
+  if (typeof template !== 'string' || !template.trim()) return null;
+
+  return template
+    .replace(/\{place\}/g, chosenSignal.placeName ?? '島上角落')
+    .replace(/\{item\}/g, chosenSignal.itemName ?? '小熊配件')
+    .replace(/\{activity\}/g, chosenSignal.activityLabel ?? '在島上散步');
 }
