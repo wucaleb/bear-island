@@ -973,6 +973,10 @@ export function residentDialogue(resident, state, options = {}) {
     const visitorLine = pickHarborVisitorResidentLine(id, state, options);
     if (visitorLine) lines.push(visitorLine);
   }
+  if (options?.includeDailySurprise === true || (!isSpecialContext && shouldIncludeDailySurpriseLine(id, state, options))) {
+    const surpriseLine = pickDailySurpriseResidentLine(id, state, options);
+    if (surpriseLine) lines.push(surpriseLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
@@ -2616,6 +2620,7 @@ let shopSpecialsCache;
 let clothingCatalogCache;
 let islandMilestonesCache;
 let harborVisitorsCache;
+let dailySurprisesCache;
 
 function normalizeHiddenSpot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -9374,4 +9379,190 @@ export function pickHarborVisitorResidentLine(bearId, state = {}, options = {}) 
   const visitor = harborVisitorForDay(day);
   if (!visitor) return '';
   return visitor.bearComments?.[bearId] ?? '';
+}
+
+const VALID_SURPRISE_WEATHERS = new Set(['sunny', 'cloudy', 'rain']);
+const VALID_SURPRISE_WINDOWS = new Set(['any', 'daytime', 'night']);
+export const MAX_SURPRISES_SEEN = 12;
+
+function normalizeDailySurprise(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const scene = typeof raw.scene === 'string' ? raw.scene.trim() : '';
+  if (!id || !title || !scene) return null;
+  if (!Array.isArray(raw.point) || raw.point.length !== 2 || !raw.point.every(Number.isFinite)) return null;
+  const allowedWeathers = Array.isArray(raw.allowedWeathers)
+    ? raw.allowedWeathers.filter(w => VALID_SURPRISE_WEATHERS.has(w))
+    : ['sunny', 'cloudy', 'rain'];
+  if (allowedWeathers.length === 0) return null;
+  const timeWindow = VALID_SURPRISE_WINDOWS.has(raw.timeWindow) ? raw.timeWindow : 'any';
+  const storyLines = Array.isArray(raw.storyLines)
+    ? raw.storyLines.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim())
+    : [];
+  const afterLines = Array.isArray(raw.afterLines)
+    ? raw.afterLines.filter(l => typeof l === 'string' && l.trim()).map(l => l.trim())
+    : [];
+  const wishChoices = Array.isArray(raw.wishChoices)
+    ? raw.wishChoices
+      .filter(c => c && typeof c.id === 'string' && typeof c.label === 'string' && typeof c.reply === 'string')
+      .map(c => ({ id: c.id.trim(), label: c.label.trim(), reply: c.reply.trim() }))
+    : [];
+  const bearComments = {};
+  if (raw.bearComments && typeof raw.bearComments === 'object' && !Array.isArray(raw.bearComments)) {
+    for (const [bearId, text] of Object.entries(raw.bearComments)) {
+      if (VALID_BEAR_IDS.has(bearId) && typeof text === 'string' && text.trim()) {
+        bearComments[bearId] = text.trim();
+      }
+    }
+  }
+  const visualPoint = Array.isArray(raw.visualPoint) && raw.visualPoint.length === 2 && raw.visualPoint.every(Number.isFinite)
+    ? [raw.visualPoint[0], raw.visualPoint[1]]
+    : null;
+  return {
+    id,
+    title,
+    icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : '✨',
+    area: typeof raw.area === 'string' && raw.area.trim() ? raw.area.trim() : '小熊島',
+    scene,
+    point: [raw.point[0], raw.point[1]],
+    visualPoint,
+    allowedWeathers,
+    timeWindow,
+    effectKind: typeof raw.effectKind === 'string' && raw.effectKind.trim() ? raw.effectKind.trim() : id,
+    actionLabel: typeof raw.actionLabel === 'string' && raw.actionLabel.trim() ? raw.actionLabel.trim() : '查看' + title,
+    hint: typeof raw.hint === 'string' && raw.hint.trim() ? raw.hint.trim() : '',
+    storyLines: storyLines.length ? storyLines : ['今天的小熊島悄悄藏了一件溫柔的小驚喜。'],
+    afterLines: afterLines.length ? afterLines : ['今天的美好小回憶已經收進手札裡了。'],
+    notebookNote: typeof raw.notebookNote === 'string' && raw.notebookNote.trim() ? raw.notebookNote.trim() : title,
+    wishChoices,
+    bearComments
+  };
+}
+
+export function setDailySurprises(data) {
+  const list = Array.isArray(data?.surprises) ? data.surprises : (Array.isArray(data) ? data : []);
+  dailySurprisesCache = list.map(normalizeDailySurprise).filter(Boolean);
+  return dailySurprisesCache;
+}
+
+export function getDailySurprises() {
+  return dailySurprisesCache ?? [];
+}
+
+export function isSurpriseTimeActive(surprise, minutes = 495) {
+  if (!surprise) return false;
+  const norm = normalizeScheduleMinutes(minutes);
+  if (surprise.timeWindow === 'night') return norm >= 1160 || norm < 330;
+  if (surprise.timeWindow === 'daytime') return norm >= 330 && norm < 1080;
+  return true;
+}
+
+export function sanitizeDailySurprise(raw, fallbackDay = 1) {
+  const safeDay = Number.isInteger(fallbackDay) && fallbackDay >= 1 ? fallbackDay : 1;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { day: 0, id: null, seen: false, wishLabel: '' };
+  }
+  const day = Number.isInteger(raw.day) && raw.day >= 0 && raw.day <= safeDay + 3650 ? raw.day : 0;
+  const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim().slice(0, 48) : null;
+  const seen = Boolean(raw.seen) && day > 0 && Boolean(id);
+  const wishLabel = typeof raw.wishLabel === 'string' ? raw.wishLabel.trim().slice(0, 40) : '';
+  return {
+    day: id && day > 0 ? day : 0,
+    id: day > 0 ? id : null,
+    seen,
+    wishLabel
+  };
+}
+
+export function sanitizeSurprisesSeen(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = [];
+  for (const id of raw) {
+    if (typeof id !== 'string') continue;
+    const clean = id.trim().slice(0, 48);
+    if (!clean || seen.includes(clean)) continue;
+    seen.push(clean);
+    if (seen.length >= MAX_SURPRISES_SEEN) break;
+  }
+  return seen;
+}
+
+export function dailySurpriseForDay(day = 1, state = null, config = null) {
+  const poolAll = Array.isArray(config?.surprises)
+    ? config.surprises.map(normalizeDailySurprise).filter(Boolean)
+    : getDailySurprises();
+  if (!poolAll.length) return null;
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const weather = VALID_SURPRISE_WEATHERS.has(state?.weather) ? state.weather : 'sunny';
+  const previousWeather = VALID_SURPRISE_WEATHERS.has(state?.previousWeather) ? state.previousWeather : null;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+
+  // 若今天已經觸發並鎖定當日主驚喜，當天不再換第二個，確保「每天最多一個主驚喜」
+  let chosen = null;
+  const saved = state?.dailySurprise;
+  if (saved && saved.day === safeDay && typeof saved.id === 'string') {
+    chosen = poolAll.find(item => item.id === saved.id) ?? null;
+  }
+  if (!chosen) {
+    const eligible = poolAll.filter(item => item.allowedWeathers.includes(weather));
+    const usablePool = eligible.length ? eligible : poolAll;
+    if (weather === 'sunny' && previousWeather === 'rain') {
+      chosen = usablePool.find(item => item.id === 'plaza-rainbow') ?? usablePool[(safeDay - 1) % usablePool.length];
+    } else {
+      chosen = usablePool[(safeDay - 1) % usablePool.length];
+    }
+  }
+  if (!chosen) return null;
+  const resolved = Boolean(saved && saved.day === safeDay && saved.id === chosen.id && saved.seen);
+  return {
+    ...chosen,
+    day: safeDay,
+    weather,
+    activeNow: isSurpriseTimeActive(chosen, minutes),
+    resolved,
+    wishLabel: resolved && typeof saved?.wishLabel === 'string' ? saved.wishLabel : ''
+  };
+}
+
+export function recordDailySurprise(state, surprise, wishChoice = null) {
+  if (!state || !surprise) return { isNewToday: false, isFirstCollection: false };
+  const safeDay = Number.isInteger(surprise.day) && surprise.day >= 1 ? surprise.day : (state.day ?? 1);
+  const prevSaved = sanitizeDailySurprise(state.dailySurprise, safeDay);
+  const isNewToday = !(prevSaved.day === safeDay && prevSaved.seen);
+  const wishLabel = typeof wishChoice?.label === 'string' ? wishChoice.label.trim().slice(0, 40) : prevSaved.wishLabel;
+  state.dailySurprise = {
+    day: safeDay,
+    id: surprise.id,
+    seen: true,
+    wishLabel
+  };
+  const prevSeen = sanitizeSurprisesSeen(state.surprisesSeen);
+  const isFirstCollection = !prevSeen.includes(surprise.id);
+  if (isFirstCollection) {
+    state.surprisesSeen = [...prevSeen, surprise.id].slice(0, MAX_SURPRISES_SEEN);
+  } else {
+    state.surprisesSeen = prevSeen;
+  }
+  return { isNewToday, isFirstCollection };
+}
+
+export function shouldIncludeDailySurpriseLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const surprise = dailySurpriseForDay(day, state);
+  if (!surprise || !surprise.bearComments?.[bearId]) return false;
+  if (options?.includeDailySurprise === true) return true;
+  if (options?.includeDailySurprise === false) return false;
+  const minutes = Number.isFinite(state?.minutes) ? Math.floor(state.minutes / 60) : 0;
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+  return (day * 11 + bearNum * 5 + minutes) % 4 === 0;
+}
+
+export function pickDailySurpriseResidentLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return '';
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const surprise = dailySurpriseForDay(day, state);
+  if (!surprise) return '';
+  return surprise.bearComments?.[bearId] ?? '';
 }

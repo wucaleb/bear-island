@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, sanitizeMayorInauguration, expectedCampaignTerm, predictWeatherForDay, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, sanitizeMayorInauguration, expectedCampaignTerm, predictWeatherForDay, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, sanitizeDailySurprise, sanitizeSurprisesSeen } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -244,6 +244,7 @@ export const freshSave = () => ({
   postcards: { day: 1, sentToday: [], pending: [], totalSent: 0 },
   wishDay: 0, wishText: '', wishLuck: '',
   libraryReadDay: 0, ongoingElectionDay: 0, dailyEventDay: 0, visitorGiftDay: 0,
+  dailySurprise: sanitizeDailySurprise(null, 1), surprisesSeen: [],
   weeklyJournal: [],
   policyRally: sanitizePolicyRally(null),
   candidateSupport: sanitizeCandidateSupport(null),
@@ -363,6 +364,8 @@ export function readSave(storage = globalThis.localStorage) {
     if (Number.isInteger(raw.libraryReadDay) && raw.libraryReadDay >= 0) state.libraryReadDay = raw.libraryReadDay;
     if (Number.isInteger(raw.dailyEventDay) && raw.dailyEventDay >= 0) state.dailyEventDay = raw.dailyEventDay;
     if (Number.isInteger(raw.visitorGiftDay) && raw.visitorGiftDay >= 0) state.visitorGiftDay = raw.visitorGiftDay;
+    state.dailySurprise = sanitizeDailySurprise(raw.dailySurprise, state.day);
+    state.surprisesSeen = sanitizeSurprisesSeen(raw.surprisesSeen);
     if (Number.isInteger(raw.ongoingElectionDay) && raw.ongoingElectionDay >= 0 && raw.ongoingElectionDay <= 3) state.ongoingElectionDay = raw.ongoingElectionDay;
     state.weeklyJournal = sanitizeWeeklyJournal(raw.weeklyJournal);
     state.election = sanitizeElectionSave(raw.election);

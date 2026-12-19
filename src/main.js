@@ -3,11 +3,11 @@ import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWal
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
-import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor } from './scenery.js';
+import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -27,7 +27,7 @@ const isIndoors = scene => scene.id !== 'island' && scene.kind !== 'outdoor';
 
 async function start() {
   if (!window.Phaser) throw new Error('找不到 Phaser 3');
-  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, milestonesData, shopSpecialsData, clothingData, harborVisitorsData, roomIds, campaign] = await Promise.all([
+  const [map, locations, residents, schedules, interactions, locationDialogues, weatherMoodDialogues, stargazeDialogues, morningDreamDialogues, walkChallengeDialogues, mayorPetitions, approachDialogues, canopies, effects, decoration, hiddenSpotsData, milestonesData, shopSpecialsData, clothingData, harborVisitorsData, dailySurprisesData, roomIds, campaign] = await Promise.all([
     data('assets/maps/island.json'), data('assets/buildings/locations.json'),
     data('assets/characters/residents.json'), data('assets/characters/schedules.json'),
     data('assets/characters/interactions.json').catch(() => null),
@@ -45,6 +45,7 @@ async function start() {
     data('assets/buildings/shop-specials.json').catch(() => null),
     data('assets/characters/clothing.json').catch(() => null),
     data('assets/characters/harbor-visitors.json').catch(() => null),
+    data('assets/scenery/daily-surprises.json').catch(() => null),
     data('assets/interiors/rooms.json'),
     data('assets/election/campaign.json')
   ]);
@@ -64,6 +65,7 @@ async function start() {
   setShopSpecials(shopSpecialsData);
   setClothingCatalog(clothingData);
   setHarborVisitors(harborVisitorsData);
+  setDailySurprises(dailySurprisesData);
   const [rooms, profiles] = await Promise.all([
     Promise.all(roomIds.map(id => data('assets/interiors/' + id + '.json'))),
     Promise.all([...new Set(residents.map(r => r.sprite))].map(async path => [path,await data(path)]))
@@ -410,17 +412,21 @@ async function start() {
         onChat:msg => this.handleChatMessage(msg),
         onEmote:msg => this.handleEmote(msg),
         onWorldSync:(world,isInitial) => {
+          const prevW = state.weather;
           const { changed, weatherChanged } = applyWorldSync(state, world);
           if (weatherChanged) {
+            this.previousSurpriseWeather = prevW;
             const wBtn = document.querySelector('#weather');
             if (wBtn) wBtn.textContent = weatherNames[state.weather];
             if (!isInitial) {
               const { letterResult } = recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
               if (letterResult.triggered) this.save();
             }
+            this.syncDailySurprise();
           }
           if (changed) {
             this.syncResidentVisibility();
+            this.syncDailySurprise();
             if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
             if (!isInitial && world.by) this.ui?.notify(world.by + ' 同步了島上的天氣與時段 ✿');
           }
@@ -428,6 +434,7 @@ async function start() {
       });
       this.animateEnvironment = environment(this,effects,state,() => this.save(),() => {
         this.syncResidentVisibility();
+        this.syncDailySurprise();
         advancePostcardReplies(state, POSTCARD_REPLY_DELAY_MINUTES);
         this.checkDeliveredPostcardReplies(true);
         if (state.music === 'auto' && this.soundUnlocked) void restoreSound(this);
@@ -469,6 +476,7 @@ async function start() {
       weather.onclick = () => {
         const names = Object.keys(weatherNames);
         const prevWeather = state.weather;
+        this.previousSurpriseWeather = prevWeather;
         state.weather = names[(names.indexOf(state.weather)+1)%names.length];
         weather.textContent = weatherNames[state.weather];
         if (prevWeather === 'rain' && state.weather === 'sunny' && this.position) {
@@ -476,6 +484,7 @@ async function start() {
         }
         const { letterResult } = recordWeatherAndCheckRainLetter(state, { day: state.day, weather: state.weather });
         this.syncResidentVisibility();
+        this.syncDailySurprise();
         this.save();
         this.mp?.sendWorld({weather:state.weather,minutes:state.minutes});
         if ((state.sound || state.music !== 'off') && this.soundUnlocked) void restoreSound(this);
@@ -1462,12 +1471,16 @@ async function start() {
             this.world.push(...this.harborVisitorRender.objects);
           }
         }
+        this.dailySurpriseRender = null;
+        this.syncDailySurprise(true);
         this.refreshInteractions();
       } else {
         this.harborVisitorRender = null;
+        this.dailySurpriseRender = null;
         this.world.push(this.add.image(0,0,'room-' + destination.id).setOrigin(0).setDisplaySize(width,this.sceneHeight));
         this._baseSceneLamps = [...(this.sceneEffects.lamps ?? [])];
         if (destination.id === 'beach') this.syncMilestoneDecor(false);
+        this.syncDailySurprise(true);
         this.renderCottageDecor(destination.id);
         if (hasMayorPolicy(state, 'library') && (destination.id === 'hall-3f' || destination.id === 'home-4')) {
           const shelf = destination.interactions?.find(it => it.name === '島嶼藏書架' || it.name === '胡桃木書架');
@@ -2113,7 +2126,50 @@ async function start() {
           visitor: harborVisitor
         }]
         : [];
-      this.interactions = [...base,...finds,...evItems,...harborItems];
+      const dailySurprise = this.activeDailySurprise();
+      const surpriseItems = (dailySurprise && this.current?.id === dailySurprise.scene && dailySurprise.activeNow)
+        ? [{
+          name: dailySurprise.icon + ' ' + dailySurprise.title,
+          label: dailySurprise.actionLabel,
+          point: dailySurprise.point,
+          kind: 'daily-surprise',
+          surprise: dailySurprise
+        }]
+        : [];
+      this.interactions = [...base,...finds,...evItems,...harborItems,...surpriseItems];
+    }
+
+    activeDailySurprise() {
+      return dailySurpriseForDay(state.day ?? 1, {
+        ...state,
+        previousWeather: this.previousSurpriseWeather ?? null
+      });
+    }
+
+    syncDailySurprise(skipRefresh = false) {
+      const surprise = this.activeDailySurprise();
+      const shouldShow = Boolean(surprise && this.current?.id === surprise.scene && surprise.activeNow);
+      const wantKey = shouldShow ? `${surprise.id}:${surprise.day}:${surprise.weather}` : null;
+      const curKey = this.dailySurpriseRender?.key ?? null;
+      if (wantKey === curKey) return;
+
+      if (this.dailySurpriseRender?.objects?.length) {
+        const oldSet = new Set(this.dailySurpriseRender.objects);
+        for (const obj of oldSet) obj?.destroy?.();
+        if (Array.isArray(this.world)) {
+          this.world = this.world.filter(o => !oldSet.has(o));
+        }
+      }
+      this.dailySurpriseRender = null;
+
+      if (shouldShow) {
+        const rendered = renderDailySurprise(this, surprise, this.floorScale);
+        if (rendered?.objects?.length && Array.isArray(this.world)) {
+          this.world.push(...rendered.objects);
+        }
+        this.dailySurpriseRender = { ...rendered, key: wantKey };
+      }
+      if (!skipRefresh) this.refreshInteractions();
     }
 
     drawRoomPins() {
@@ -2143,7 +2199,8 @@ async function start() {
       let sparkleIdx = 0;
       const hasSparkleTex = this.textures.exists('fx-sparkle');
       for (const item of this.interactions) {
-        if (item.kind !== 'treasure' && item.kind !== 'daily-event') continue;
+        if (item.kind !== 'treasure' && item.kind !== 'daily-event' && item.kind !== 'daily-surprise') continue;
+        if (item.kind === 'daily-surprise' && item.surprise?.resolved) continue;
         const [x,floorY] = item.point;
         const y = floorY * this.floorScale;
         const r = 4.2 + pulse * 2.2;
@@ -2200,6 +2257,30 @@ async function start() {
             this.sparkleLayer.fillStyle(0xffe79a, 0.28 + pulse * 0.2).fillCircle(gx, gy, 5.2);
             this.sparkleLayer.fillStyle(0xfff5cf, 0.95).fillCircle(gx, gy, 2.3);
           }
+        }
+      }
+      if (this.dailySurpriseRender?.surprise && this.current?.id === this.dailySurpriseRender.surprise.scene) {
+        const sp = this.dailySurpriseRender.surprise;
+        const [sx, sy] = sp.point ?? [0, 0];
+        if (sp.effectKind === 'meteor') {
+          const cycle = (time % 3400) / 3400;
+          if (cycle < 0.36) {
+            const p = cycle / 0.36;
+            const mx = sx - 58 + p * 124;
+            const my = (sy - 110 + p * 68) * this.floorScale;
+            this.sparkleLayer.lineStyle(2.2, 0xfff8d8, (1 - p) * 0.85).lineBetween(mx, my, mx - 24, my - 13);
+            this.sparkleLayer.fillStyle(0xffffff, 0.95).fillCircle(mx, my, 2.4);
+          }
+        } else if (sp.effectKind === 'butterflies') {
+          for (let i = 0; i < 4; i++) {
+            const bx = sx - 12 + i * 8 + Math.sin(time * 0.0024 + i * 1.6) * 9;
+            const by = (sy - 10 + Math.cos(time * 0.0031 + i * 1.9) * 5) * this.floorScale;
+            const flap = 2 + Math.abs(Math.sin(time * 0.015 + i * 1.3)) * 2.5;
+            const col = i % 2 ? 0xa5d8f3 : 0xf9db9c;
+            this.sparkleLayer.fillStyle(col, 0.9).fillEllipse(bx - flap * 0.7, by, flap, 2.4).fillEllipse(bx + flap * 0.7, by, flap, 2.4);
+          }
+        } else if (sp.effectKind === 'ship' && this.dailySurpriseRender.ship && Number.isFinite(this.dailySurpriseRender.shipBaseX)) {
+          this.dailySurpriseRender.ship.x = this.dailySurpriseRender.shipBaseX + Math.sin(time / 2400) * 14;
         }
       }
       if (this.current?.id === 'park' && hasMayorPolicy(state, 'park')) {
@@ -3280,6 +3361,40 @@ async function start() {
         }
         const heading = visitor.title ? visitor.title + '・' + visitor.name : visitor.name;
         this.ui.show('⛵ 港口今日訪客', heading, lines);
+      } else if (item.kind === 'daily-surprise') {
+        const surprise = item.surprise ?? this.activeDailySurprise();
+        if (!surprise) return;
+        const freshToday = !surprise.resolved;
+        if (freshToday) {
+          recordDailySurprise(state, surprise);
+          state.badges = (state.badges ?? 0) + 1;
+          sound.play('finish');
+          this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 26, 'sparkle', surprise.icon + '+1', { targetPx: 26, life: 1.9, color: '#9c6428' });
+          this.refreshInteractions();
+          this.save();
+          const lines = [
+            ...surprise.storyLines,
+            '✨ 已將這刻記錄收進「手札」每日與稀有小驚喜紀錄，並獲得 +1 島嶼徽章！'
+          ];
+          const heading = surprise.icon + ' ' + surprise.title;
+          const choices = Array.isArray(surprise.wishChoices) && surprise.wishChoices.length
+            ? surprise.wishChoices.slice(0, 3).map(ch => ({
+              label: ch.label,
+              handler: () => {
+                sound.play('page');
+                recordDailySurprise(state, surprise, ch);
+                this.save();
+                this.ui.show(surprise.area, heading, [ch.reply]);
+              }
+            }))
+            : null;
+          this.ui.show(surprise.area, heading, lines, null, null, null, choices ? { choices } : null);
+        } else {
+          sound.play('talk');
+          const lines = [...surprise.afterLines];
+          if (surprise.wishLabel) lines.push('🌠 今晚許下的心願：「' + surprise.wishLabel + '」');
+          this.ui.show(surprise.area, surprise.icon + ' ' + surprise.title, lines);
+        }
       } else if (item.kind === 'journal') {
         this.ui.openNotebook();
       } else if (item.kind === 'rest') {
@@ -4393,6 +4508,7 @@ async function start() {
       state.morningDreamTalked = { day: state.day, bears: [] };
       state.outfitCommentedToday = { day: state.day, bears: [] };
       state.trackWinToday = false;
+      this.previousSurpriseWeather = null;
       state.dailyGoals = { day: state.day, done: [], bonusClaimed: false };
       state.postcards = resetPostcardDay(state.postcards, state.day);
       deliverDuePostcardReplies(state, { day: state.day });
@@ -7077,6 +7193,7 @@ async function start() {
           this.checkDeliveredPostcardReplies(true);
         }
         this.syncResidentVisibility(false);
+        this.syncDailySurprise();
       }
       const camera = this.cameras.main;
       if (this.inputState.follow) {

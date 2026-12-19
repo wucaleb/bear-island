@@ -176,7 +176,12 @@ import {
   setHarborVisitors,
   harborVisitorForDay,
   harborVisitorDialogue,
-  pickHarborVisitorResidentLine
+  pickHarborVisitorResidentLine,
+  setDailySurprises,
+  getDailySurprises,
+  dailySurpriseForDay,
+  recordDailySurprise,
+  pickDailySurpriseResidentLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3510,4 +3515,56 @@ for (const brokenRel of [
   });
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, and relationship event tests passed!');
+// Daily rare surprises (#144): deterministic rotation, weather/time conditions, max 1 per day lock, 5-bear lines & [0] priority
+const dailySurprisesData = JSON.parse(fs.readFileSync(new URL('../assets/scenery/daily-surprises.json', import.meta.url), 'utf8'));
+setDailySurprises(dailySurprisesData);
+assert.equal(getDailySurprises().length, 5);
+
+// Sunny days 1..5 cover all 5 distinct surprises deterministically
+const sunnyCycle = [1, 2, 3, 4, 5].map(d => dailySurpriseForDay(d, { weather: 'sunny', minutes: 600 }));
+assert.equal(new Set(sunnyCycle.map(s => s.id)).size, 5, '5 consecutive sunny days rotate through all 5 surprises');
+assert.deepEqual(dailySurpriseForDay(1, { weather: 'sunny', minutes: 600 }), sunnyCycle[0], 'same day+weather always yields identical surprise');
+
+// Weather conditions enforced
+for (let d = 1; d <= 10; d++) {
+  const rainSurprise = dailySurpriseForDay(d, { weather: 'rain', minutes: 720 });
+  assert.ok(rainSurprise && ['beach-bottle', 'lighthouse-ship'].includes(rainSurprise.id), `rain day ${d} never picks meteor/rainbow/butterflies`);
+  const cloudySurprise = dailySurpriseForDay(d, { weather: 'cloudy', minutes: 720 });
+  assert.ok(cloudySurprise && !['meteor-shower', 'plaza-rainbow'].includes(cloudySurprise.id), `cloudy day ${d} never picks sunny-only meteor or rainbow`);
+}
+
+// Rain -> sunny transition triggers plaza rainbow
+const afterRain = dailySurpriseForDay(2, { weather: 'sunny', previousWeather: 'rain', minutes: 720 });
+assert.equal(afterRain.id, 'plaza-rainbow', 'rain to sunny transition picks plaza-rainbow');
+assert.equal(afterRain.activeNow, true);
+
+// Time window gating: meteor-shower active only at night, rainbow/butterflies only daytime
+assert.equal(dailySurpriseForDay(1, { weather: 'sunny', minutes: 720 }).activeNow, false, 'meteor-shower inactive at noon');
+assert.equal(dailySurpriseForDay(1, { weather: 'sunny', minutes: 1200 }).activeNow, true, 'meteor-shower active at sunny night');
+assert.equal(dailySurpriseForDay(3, { weather: 'sunny', minutes: 1320 }).activeNow, false, 'plaza-rainbow inactive at midnight');
+
+// Max 1 main surprise per day: resolving rain surprise locks that day even if weather clears later
+const sameDayState = { ...freshSave(), day: 2, weather: 'rain', minutes: 720 };
+const morningSurprise = dailySurpriseForDay(2, sameDayState);
+const recRes = recordDailySurprise(sameDayState, morningSurprise);
+assert.equal(recRes.isNewToday, true);
+assert.equal(recRes.isFirstCollection, true);
+const clearedLater = dailySurpriseForDay(2, { ...sameDayState, weather: 'sunny', previousWeather: 'rain' });
+assert.equal(clearedLater.id, morningSurprise.id, 'same day remains locked to already-experienced surprise (max 1 per day)');
+assert.equal(clearedLater.resolved, true);
+
+// 5-bear reactions & [0] priority preserved
+for (const bear of residents) {
+  for (const sp of getDailySurprises()) {
+    assert.ok(typeof sp.bearComments[bear.id] === 'string' && sp.bearComments[bear.id].trim().length > 0, `${sp.id} defines comment for ${bear.id}`);
+  }
+  const line = pickDailySurpriseResidentLine(bear.id, { ...freshSave(), day: 1, weather: 'sunny' }, { includeDailySurprise: true });
+  assert.ok(line.includes('流星'), `${bear.id} mentions meteor-shower on day 1 sunny`);
+}
+const mayorSurpriseLines = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 1, weather: 'sunny', minutes: 720 }, { room: 'island', includeDailySurprise: true });
+assert.match(mayorSurpriseLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved on daily surprise day');
+assert.ok(mayorSurpriseLines.some(l => l.includes('流星')), 'Mayor includes surprise comment after greeting');
+const electionSurpriseLines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 1, weather: 'sunny', minutes: 720, ongoingElectionDay: 1 }, { room: 'island', includeDailySurprise: true });
+assert.match(electionSurpriseLines[0], /選戰第 1 天/, 'Election [0] priority preserved on daily surprise day');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, and daily surprise tests passed!');
