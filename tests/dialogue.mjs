@@ -195,7 +195,11 @@ import {
   canInviteResidentStroll,
   pickPlayerStrollLandmarks,
   evaluatePlayerStrollStatus,
-  pickPlayerStrollLine
+  pickPlayerStrollLine,
+  FISHING_TIMING_DEFAULTS,
+  createFishingSession,
+  advanceFishingSession,
+  evaluateFishingReel
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3801,4 +3805,76 @@ for (const brokenState of [
   assert.match(electionLines[0], /選戰第 1 天/);
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, and invited player stroll tests passed!');
+// Fishing feel & timing state machine (#152): waiting -> approaching -> nibble -> bite -> caught/miss, generous window, zero penalty
+{
+  assert.equal(FISHING_TIMING_DEFAULTS.biteWindow, 2.4, 'generous 2.4s bite window');
+  const seedA = createFishingSession({ seed: 42 });
+  const seedB = createFishingSession({ seed: 42 });
+  assert.deepEqual(seedA, seedB, 'seed produces deterministic fishing session timings');
+
+  const s = createFishingSession({
+    waitingDuration: 0.6,
+    approachDuration: 1.6,
+    nibbleDuration: 0.85,
+    biteWindow: 2.4
+  });
+  assert.equal(s.phase, 'waiting');
+
+  let t = advanceFishingSession(s, 0.3);
+  assert.equal(t.phase, 'waiting');
+  assert.equal(t.event, null);
+
+  t = advanceFishingSession(s, 0.35); // total 0.65 -> approaching (0.05/1.6)
+  assert.equal(t.phase, 'approaching');
+  assert.equal(t.event, 'approaching');
+  assert.ok(t.approachProgress > 0 && t.approachProgress < 1);
+
+  t = advanceFishingSession(s, 0.8); // midpoint of approaching
+  assert.equal(t.phase, 'approaching');
+  assert.ok(t.approachProgress > 0.5 && t.approachProgress < 1);
+
+  t = advanceFishingSession(s, 0.8); // past approachDuration 1.6 -> nibble
+  assert.equal(t.phase, 'nibble');
+  assert.equal(t.event, 'nibble');
+  assert.equal(t.approachProgress, 1);
+
+  t = advanceFishingSession(s, 0.9); // past nibbleDuration 0.85 -> bite
+  assert.equal(t.phase, 'bite');
+  assert.equal(t.event, 'bite');
+  assert.ok(t.biteRemainingRatio > 0.9);
+
+  // Advance close to the end of generous 2.4s window and reel -> caught
+  t = advanceFishingSession(s, 2.1);
+  assert.equal(t.phase, 'bite');
+  const reelWin = evaluateFishingReel(s);
+  assert.equal(reelWin.outcome, 'caught');
+  assert.equal(s.phase, 'caught');
+
+  // Timeout past 2.4s -> gentle miss, zero penalty, can immediately recast
+  const missSession = createFishingSession({ waitingDuration: 0.5, approachDuration: 1.5, nibbleDuration: 0.8, biteWindow: 2.4 });
+  advanceFishingSession(missSession, 2.9); // into bite
+  assert.equal(missSession.phase, 'bite');
+  const over = advanceFishingSession(missSession, 2.45);
+  assert.equal(over.phase, 'miss');
+  assert.equal(over.event, 'miss');
+  assert.equal(missSession.missReason, 'timeout');
+  const afterTimeout = evaluateFishingReel(missSession);
+  assert.equal(afterTimeout.outcome, 'miss');
+  assert.equal(afterTimeout.reason, 'timeout');
+
+  // Early reel during approaching / nibble -> gentle miss & immediate recast ok
+  const earlySession = createFishingSession({ waitingDuration: 0.5, approachDuration: 1.5, nibbleDuration: 0.8, biteWindow: 2.4 });
+  advanceFishingSession(earlySession, 1.0); // approaching
+  const earlyRes = evaluateFishingReel(earlySession);
+  assert.equal(earlyRes.outcome, 'miss');
+  assert.equal(earlyRes.reason, 'early');
+  assert.ok(earlyRes.message.includes('！'));
+  const recast = createFishingSession({ seed: 43 });
+  assert.equal(recast.phase, 'waiting');
+
+  // Invalid inputs safe fallback
+  assert.equal(advanceFishingSession(null, 1).phase, 'miss');
+  assert.equal(evaluateFishingReel(null).outcome, 'miss');
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, and fishing feel tests passed!');

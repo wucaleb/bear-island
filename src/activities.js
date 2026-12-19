@@ -10075,3 +10075,176 @@ export function pickPlayerStrollLine(bearId, kind = 'accept', landmarkName = '')
   if (typeof entry === 'function') return entry(landmarkName || '附近');
   return typeof entry === 'string' ? entry : '';
 }
+
+export const FISHING_TIMING_DEFAULTS = Object.freeze({
+  waitingMin: 0.5,
+  waitingSpan: 0.45,
+  approachMin: 1.4,
+  approachSpan: 0.9,
+  nibbleDuration: 0.85,
+  biteWindow: 2.4
+});
+
+function pickRng(options, step = 0) {
+  if (typeof options?.rng === 'function') {
+    const v = options.rng(step);
+    if (Number.isFinite(v)) return Math.max(0, Math.min(0.9999, v));
+  }
+  if (Number.isFinite(options?.seed)) {
+    const x = Math.sin((options.seed + step * 37.17) * 12.9898) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  return Math.random();
+}
+
+export function createFishingSession(options = {}) {
+  const r1 = pickRng(options, 0);
+  const r2 = pickRng(options, 1);
+  const r3 = pickRng(options, 2);
+  const waitingDuration = Number.isFinite(options?.waitingDuration) && options.waitingDuration >= 0
+    ? options.waitingDuration
+    : Number((FISHING_TIMING_DEFAULTS.waitingMin + r1 * FISHING_TIMING_DEFAULTS.waitingSpan).toFixed(3));
+  const approachDuration = Number.isFinite(options?.approachDuration) && options.approachDuration > 0
+    ? options.approachDuration
+    : Number((FISHING_TIMING_DEFAULTS.approachMin + r2 * FISHING_TIMING_DEFAULTS.approachSpan).toFixed(3));
+  const nibbleDuration = Number.isFinite(options?.nibbleDuration) && options.nibbleDuration > 0
+    ? options.nibbleDuration
+    : FISHING_TIMING_DEFAULTS.nibbleDuration;
+  const biteWindow = Number.isFinite(options?.biteWindow) && options.biteWindow > 0
+    ? options.biteWindow
+    : FISHING_TIMING_DEFAULTS.biteWindow;
+  const side = r3 >= 0.5 ? 1 : -1;
+  const dist = 26 + r2 * 10;
+  const waterPt = Array.isArray(options?.waterPt) && options.waterPt.length === 2 && options.waterPt.every(Number.isFinite)
+    ? [options.waterPt[0], options.waterPt[1]]
+    : [435, 566];
+
+  return {
+    phase: 'waiting',
+    elapsed: 0,
+    totalElapsed: 0,
+    waitingDuration,
+    approachDuration,
+    nibbleDuration,
+    biteWindow,
+    approachProgress: 0,
+    waterPt,
+    shadowStartOffset: [Math.round(side * dist), Math.round(14 + r1 * 8)],
+    missReason: null
+  };
+}
+
+export function advanceFishingSession(session, dt = 0) {
+  if (!session || typeof session !== 'object') {
+    return { phase: 'miss', previousPhase: 'miss', event: null, approachProgress: 0, nibblePulse: 0, biteRemainingRatio: 0 };
+  }
+  const previousPhase = session.phase;
+  if (session.phase === 'caught' || session.phase === 'miss') {
+    return {
+      phase: session.phase,
+      previousPhase,
+      event: null,
+      approachProgress: session.approachProgress ?? 0,
+      nibblePulse: 0,
+      biteRemainingRatio: 0
+    };
+  }
+  const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  session.totalElapsed = (session.totalElapsed ?? 0) + stepDt;
+  let remaining = stepDt;
+  let event = null;
+
+  for (let guard = 0; guard < 5; guard++) {
+    if (session.phase === 'waiting') {
+      session.elapsed += remaining;
+      if (session.elapsed >= session.waitingDuration) {
+        remaining = session.elapsed - session.waitingDuration;
+        session.phase = 'approaching';
+        session.elapsed = 0;
+        session.approachProgress = 0;
+        event = 'approaching';
+        continue;
+      }
+      break;
+    }
+    if (session.phase === 'approaching') {
+      session.elapsed += remaining;
+      const denom = session.approachDuration > 0 ? session.approachDuration : 1;
+      session.approachProgress = Math.max(0, Math.min(1, session.elapsed / denom));
+      if (session.elapsed >= session.approachDuration) {
+        remaining = session.elapsed - session.approachDuration;
+        session.phase = 'nibble';
+        session.elapsed = 0;
+        session.approachProgress = 1;
+        event = 'nibble';
+        continue;
+      }
+      break;
+    }
+    if (session.phase === 'nibble') {
+      session.elapsed += remaining;
+      session.approachProgress = 1;
+      if (session.elapsed >= session.nibbleDuration) {
+        remaining = session.elapsed - session.nibbleDuration;
+        session.phase = 'bite';
+        session.elapsed = 0;
+        event = 'bite';
+        continue;
+      }
+      break;
+    }
+    if (session.phase === 'bite') {
+      session.elapsed += remaining;
+      session.approachProgress = 1;
+      if (session.elapsed > session.biteWindow) {
+        session.phase = 'miss';
+        session.missReason = 'timeout';
+        event = 'miss';
+      }
+      break;
+    }
+    break;
+  }
+
+  const nibblePulse = session.phase === 'nibble'
+    ? Math.max(0, Math.sin((session.elapsed / (session.nibbleDuration || 0.85)) * Math.PI * 2))
+    : 0;
+  const biteRemainingRatio = session.phase === 'bite' && session.biteWindow > 0
+    ? Math.max(0, 1 - session.elapsed / session.biteWindow)
+    : 0;
+
+  return {
+    phase: session.phase,
+    previousPhase,
+    event,
+    approachProgress: session.approachProgress ?? 0,
+    nibblePulse,
+    biteRemainingRatio
+  };
+}
+
+export function evaluateFishingReel(session) {
+  if (!session || typeof session !== 'object') {
+    return { outcome: 'miss', reason: 'invalid', message: '收起釣竿了，想釣魚時隨時再拋竿喔。' };
+  }
+  if (session.phase === 'bite' && session.elapsed <= session.biteWindow) {
+    session.phase = 'caught';
+    return { outcome: 'caught', reason: null, message: null };
+  }
+  if (session.phase === 'waiting' || session.phase === 'approaching' || session.phase === 'nibble') {
+    session.phase = 'miss';
+    session.missReason = 'early';
+    return {
+      outcome: 'miss',
+      reason: 'early',
+      message: '魚兒還在悄悄靠近試探呢，等出現「！」時再按下 Space 收竿吧！'
+    };
+  }
+  session.phase = 'miss';
+  session.missReason = 'timeout';
+  return {
+    outcome: 'miss',
+    reason: 'timeout',
+    message: '差一點點，魚兒悠悠游走啦…沒有關係，再拋一竿試試吧！'
+  };
+}
