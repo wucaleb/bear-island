@@ -2690,6 +2690,8 @@ function normalizeHiddenSpot(raw) {
   const area = typeof raw.area === 'string' && raw.area.trim() ? raw.area.trim() : '小熊島角落';
   const hint = typeof raw.hint === 'string' && raw.hint.trim() ? raw.hint.trim() : area;
   const icon = typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : '✨';
+  const bearId = typeof raw.bearId === 'string' && raw.bearId.trim() ? raw.bearId.trim() : null;
+  const bearQuote = typeof raw.bearQuote === 'string' && raw.bearQuote.trim() ? raw.bearQuote.trim() : null;
   if (!id || !room || !title || !text) return null;
   if (!Array.isArray(raw.point) || raw.point.length !== 2 || !raw.point.every(Number.isFinite)) return null;
   const radius = Number.isFinite(raw.radius) && raw.radius > 0 ? raw.radius : 24;
@@ -2700,6 +2702,8 @@ function normalizeHiddenSpot(raw) {
     title,
     hint,
     icon,
+    ...(bearId ? { bearId } : {}),
+    ...(bearQuote ? { bearQuote } : {}),
     point: [raw.point[0], raw.point[1]],
     radius,
     text

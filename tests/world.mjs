@@ -261,7 +261,7 @@ for (const pt of [map.spawn, locations.find(place => place.id === 'forest').pin]
 // Hidden exploration discovery spots: data-driven, walkable, reachable, non-blocking
 setHiddenSpots(hiddenSpotsRaw);
 const hiddenSpots = getHiddenSpots();
-assert.equal(hiddenSpots.length, 3, 'exactly 3 hidden discovery spots must be configured');
+assert.equal(hiddenSpots.length, 8, 'exactly 8 hidden discovery spots must be configured (batch 1 + batch 2)');
 assert.equal(new Set(hiddenSpots.map(s => s.id)).size, hiddenSpots.length, 'hidden spot IDs must be unique');
 for (const spot of hiddenSpots) {
   const world = spot.room === 'island' ? map : roomById.get(spot.room);

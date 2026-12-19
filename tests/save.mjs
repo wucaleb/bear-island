@@ -545,7 +545,7 @@ assert.equal(soundCtrl.setVolume(Number.NaN), 0.8);
 // 9b. Hidden exploration spots: discovery trigger, no-repeat guard, save round-trip & legacy save compatibility
 assert.deepEqual(defaults.hiddenSpots, []);
 const spots = getHiddenSpots();
-assert.equal(spots.length, 3);
+assert.equal(spots.length, 8);
 
 // Legacy v1 save without hiddenSpots field loads safely with empty list
 const legacyNoHidden = readSave(memStore({
@@ -581,6 +581,22 @@ const dirtyHiddenLoaded = readSave(memStore({
   [SAVE_KEY]: JSON.stringify({ version: 1, hiddenSpots: [islandSpot.id, '', 42, null, islandSpot.id, beachSpot.id] })
 }));
 assert.deepEqual(dirtyHiddenLoaded.hiddenSpots, [islandSpot.id, beachSpot.id]);
+
+// Batch-2 hidden spots (#166): legacy batch-1 save loads cleanly and can still discover all batch-2 corners
+const batch2Spot = spots.find(s => s.id === 'hall-north-meadow');
+const beachEastSpot = spots.find(s => s.id === 'beach-east-cove');
+const parkEastSpot = spots.find(s => s.id === 'park-east-meadow');
+assert.ok(batch2Spot && beachEastSpot && parkEastSpot);
+assert.ok(typeof batch2Spot.bearQuote === 'string' && batch2Spot.bearQuote.includes('胖胖'));
+const legacyBatch1Loaded = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, hiddenSpots: ['lighthouse-overlook', 'beach-tidepool', 'park-clover-corner'] })
+}));
+assert.equal(countDiscoveredHiddenSpots(legacyBatch1Loaded.hiddenSpots), 3);
+assert.equal(findNearbyHiddenSpot('island', batch2Spot.point[0], batch2Spot.point[1], legacyBatch1Loaded)?.id, batch2Spot.id);
+assert.equal(findNearbyHiddenSpot('beach', beachEastSpot.point[0], beachEastSpot.point[1], legacyBatch1Loaded)?.id, beachEastSpot.id);
+assert.equal(findNearbyHiddenSpot('park', parkEastSpot.point[0], parkEastSpot.point[1], legacyBatch1Loaded)?.id, parkEastSpot.id);
+assert.equal(recordHiddenSpotDiscovery(legacyBatch1Loaded, batch2Spot), true);
+assert.equal(countDiscoveredHiddenSpots(legacyBatch1Loaded.hiddenSpots), 4);
 
 // 10. Fish catalog completion reward: persistence, legacy save migration, no-spam & incomplete guard
 assert.equal(defaults.fishCatalogReward, null);
