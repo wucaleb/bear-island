@@ -977,6 +977,10 @@ export function residentDialogue(resident, state, options = {}) {
     const surpriseLine = pickDailySurpriseResidentLine(id, state, options);
     if (surpriseLine) lines.push(surpriseLine);
   }
+  if (options?.includeHallGallery === true || (!isSpecialContext && shouldIncludeHallGalleryLine(id, state, options))) {
+    const galleryLine = pickHallGalleryLine(id, state, options);
+    if (galleryLine) lines.push(galleryLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
@@ -9565,4 +9569,173 @@ export function pickDailySurpriseResidentLine(bearId, state = {}, options = {}) 
   const surprise = dailySurpriseForDay(day, state);
   if (!surprise) return '';
   return surprise.bearComments?.[bearId] ?? '';
+}
+
+export const DAILY_SURPRISE_DEFAULT_TOTAL = 5;
+
+export const HALL_GALLERY_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze({
+    empty: '市政廳一樓多了一面收藏展示牆喔，等以後遇見喜歡的小物或海魚，都可以去那裡看看。',
+    progress: '市政廳收藏展示牆上已經亮起好幾個回憶小框了，路過一樓大廳時看了會覺得好安心！'
+  }),
+  'bear-02': Object.freeze({
+    empty: '一樓大廳左邊牆面掛了空白展示架，不用急著填滿，以後慢慢散步遇到什麼就多一格記憶。',
+    progress: '看著市政廳展示牆慢慢收集了你的島上足跡，就像在讀一本不催時間的圖畫筆記呢。'
+  }),
+  'bear-03': Object.freeze({
+    empty: '市政廳牆面留了一塊柔和的淡紙色展示牆角，以後多放上彩色的小貝殼或海魚一定像水彩畫廊！',
+    progress: '一樓展示牆上那些閃著暖暖微光的小格子顏色搭配得好治癒，每次經過都想多看幾眼。'
+  }),
+  'bear-04': Object.freeze({
+    empty: '……一樓大廳牆上有新的木頭展示牆。不用為了填滿特地奔波，散步經過再看就好。',
+    progress: '……展示牆上那些安靜亮起來的小收藏格，看得出你在這座島上走過不少地方。'
+  }),
+  'bear-05': Object.freeze({
+    empty: '哇！！市政廳一樓多了一個超級酷的收藏展示角！以後我也要去看看上面多了什麼發現！',
+    progress: '展示牆上面的小格子亮起來超級神氣的！！每多一件小收藏，整個大廳就好像變得更溫暖了！'
+  })
+});
+
+export function buildHallCollectionShowcase(state = {}, options = {}) {
+  const safeState = (state && typeof state === 'object' && !Array.isArray(state)) ? state : {};
+  const loadedSurprises = getDailySurprises();
+  const surpriseTotal = Number.isInteger(options?.surpriseTotal) && options.surpriseTotal >= 1
+    ? options.surpriseTotal
+    : (loadedSurprises.length >= 1 ? loadedSurprises.length : DAILY_SURPRISE_DEFAULT_TOTAL);
+
+  const treasuresCount = countCollectedTreasures(safeState.treasures);
+  const treasuresTotal = TREASURES.length;
+  const treasureIcons = TREASURES
+    .filter(t => Array.isArray(safeState.treasures) && safeState.treasures.includes(t.id))
+    .map(t => ({ icon: t.icon, name: t.name }));
+
+  const fishCount = countCaughtFish(safeState.fishCaught);
+  const fishTotal = FISH_CATALOG.length;
+  const fishIcons = FISH_CATALOG
+    .filter(f => Array.isArray(safeState.fishCaught) && safeState.fishCaught.includes(f.id))
+    .map(f => ({ icon: f.icon, name: f.name }));
+
+  const validSurpriseIds = loadedSurprises.length ? new Set(loadedSurprises.map(s => s.id)) : null;
+  const cleanSurprises = sanitizeSurprisesSeen(safeState.surprisesSeen)
+    .filter(id => !validSurpriseIds || validSurpriseIds.has(id));
+  const surpriseCount = cleanSurprises.length;
+  const surpriseIcons = loadedSurprises.length
+    ? loadedSurprises.filter(s => cleanSurprises.includes(s.id)).map(s => ({ icon: s.icon, name: s.title }))
+    : cleanSurprises.map(id => ({ icon: '✨', name: id }));
+
+  const postcards = sanitizePostcards(safeState.postcards, safeState.day ?? 1);
+  const postcardSent = postcards.totalSent;
+  const albumCount = Number.isInteger(options?.albumCount) && options.albumCount >= 0 ? options.albumCount : 0;
+
+  const wishSummary = getDailyWishJournalSummary(safeState);
+  const wishCount = wishSummary.totalCompleted;
+
+  const entries = [
+    {
+      id: 'treasures',
+      title: '寶物圖鑑',
+      icon: '🐚',
+      collected: treasuresCount,
+      total: treasuresTotal,
+      complete: treasuresCount >= treasuresTotal,
+      progressLabel: `${treasuresCount} / ${treasuresTotal}`,
+      note: treasuresCount === 0
+        ? '島上的小貝殼與小物件還在草地和屋角裡等你慢慢遇見。'
+        : (treasuresCount >= treasuresTotal
+          ? '所有島上小物都收齊進回憶了，隨時可以回來欣賞！'
+          : `已經收藏 ${treasuresCount} 件小物，剩下的還在島上等你慢慢遇見。`),
+      items: treasureIcons
+    },
+    {
+      id: 'fishes',
+      title: '魚類圖鑑',
+      icon: '🐟',
+      collected: fishCount,
+      total: fishTotal,
+      complete: fishCount >= fishTotal,
+      progressLabel: `${fishCount} / ${fishTotal}`,
+      note: fishCount === 0
+        ? '南邊港口與沙灘的海水裡還有好幾種海魚在悠閒游水呢。'
+        : (fishCount >= fishTotal
+          ? '每一種小熊島近海的小魚都在圖鑑裡留下身影囉！'
+          : `已經遇見 ${fishCount} 種海魚，海裡還有夥伴等你慢慢遇見。`),
+      items: fishIcons
+    },
+    {
+      id: 'surprises',
+      title: '每日小驚喜',
+      icon: '🌠',
+      collected: surpriseCount,
+      total: surpriseTotal,
+      complete: surpriseCount >= surpriseTotal,
+      progressLabel: `${surpriseCount} / ${surpriseTotal}`,
+      note: surpriseCount === 0
+        ? '晴夜流星、海灘瓶中信、彩虹與蝴蝶，正在不同天氣等你慢慢遇見。'
+        : (surpriseCount >= surpriseTotal
+          ? '五種晴雨日夜小驚喜都見過了，依然歡迎再回味這份溫柔！'
+          : `已經見過 ${surpriseCount} 種稀有小驚喜，其餘的還在小島時光裡等你遇見。`),
+      items: surpriseIcons
+    },
+    {
+      id: 'postcards',
+      title: '明信片與相簿',
+      icon: '📮',
+      collected: postcardSent,
+      total: null,
+      complete: postcardSent > 0 || albumCount > 0,
+      progressLabel: albumCount > 0 ? `寄出 ${postcardSent} 封 · 相簿 ${albumCount} 張` : `已寄出 ${postcardSent} 封`,
+      note: (postcardSent === 0 && albumCount === 0)
+        ? '去各個場景寄張明信片給小熊，或按下 P 拍一張明信片留念吧，不趕時間的。'
+        : '每一封漂著花香與海風的問候，都替小熊島留下一頁溫馨風景。',
+      items: postcardSent > 0 ? [{ icon: '✉️', name: `寄出 ${postcardSent} 封明信片` }] : []
+    },
+    {
+      id: 'wishes',
+      title: '今日心願完成',
+      icon: '✿',
+      collected: wishCount,
+      total: null,
+      complete: wishCount > 0,
+      progressLabel: `已完成 ${wishCount} 次`,
+      note: wishCount === 0
+        ? '每天的三件小小心願只是散步參考，沒做完也完全沒有關係。'
+        : `已經完成 ${wishCount} 次小熊島日常心願，每一步都是暖呼呼的記憶。`,
+      items: wishCount > 0 ? [{ icon: '✿', name: `完成 ${wishCount} 次心願` }] : []
+    }
+  ];
+
+  const totalCollectedScore = treasuresCount + fishCount + surpriseCount + postcardSent + wishCount;
+  const completedCatalogs = entries.filter(e => e.total !== null && e.complete).length;
+  let headline = '這裡安靜收錄著你在小熊島慢慢累積的相遇，不催進度、也不比較分數。';
+  if (totalCollectedScore === 0) {
+    headline = '展示牆剛掛好暖木框，還留著滿滿空白等你之後散步慢慢填進記憶。';
+  } else if (completedCatalogs === 3) {
+    headline = '寶物、海魚與稀有小驚喜都已好好收在展示牆上了，謝謝你陪小熊島走過這麼多日子！';
+  }
+
+  return {
+    entries,
+    totalCollectedScore,
+    completedCatalogs,
+    headline
+  };
+}
+
+export function shouldIncludeHallGalleryLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  if (options?.includeHallGallery === true) return true;
+  if (options?.includeHallGallery === false) return false;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? Math.floor(state.minutes / 60) : 0;
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+  const roomBonus = options?.room === 'hall' ? 2 : 0;
+  return (day * 13 + bearNum * 7 + minutes + roomBonus) % 5 === 0;
+}
+
+export function pickHallGalleryLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return '';
+  const pool = HALL_GALLERY_DIALOGUES[bearId];
+  if (!pool) return '';
+  const showcase = buildHallCollectionShowcase(state, options);
+  return showcase.totalCollectedScore > 0 ? pool.progress : pool.empty;
 }

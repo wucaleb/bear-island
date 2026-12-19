@@ -1048,6 +1048,17 @@ body[data-overlay=true] #touch-stick{
 .mayor-hall-tenure{font-size:.77rem;color:#6c5a46;}
 .mayor-hall-policy{margin:0;font-size:.8rem;color:#355642;line-height:1.45;}
 
+/* Town Hall Collection Gallery (#collection-gallery-modal) */
+#collection-gallery-modal{
+  position:relative;width:min(540px,92vw);max-height:84vh;padding:20px 22px;border-radius:20px;
+  border:1.5px solid rgba(124,96,65,.32);background:linear-gradient(180deg,#fffaf0,#f7eedc);
+  color:#423326;box-shadow:0 18px 48px rgba(38,27,16,.28);overflow:auto;
+}
+#collection-gallery-modal::backdrop{background:rgba(28,36,34,.52);backdrop-filter:blur(3px);}
+#collection-gallery-title{margin:0 28px 4px 0;font-size:1.16rem;color:#5c3d22;font-family:Georgia,"Noto Serif CJK TC",serif;}
+.gallery-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;}
+.gallery-chip{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;font-size:.7rem;background:#f5ecda;color:#4a3827;border:1px solid rgba(132,102,68,.2);}
+
 /* Location Postcard Sender (#postcard-modal) */
 #postcard-modal{
   position:relative;width:min(520px,92vw);max-height:86vh;padding:20px 22px;border-radius:20px;

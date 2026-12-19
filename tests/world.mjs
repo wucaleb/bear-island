@@ -384,4 +384,16 @@ for (const sp of surpriseSpots) {
   }
 }
 
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+// Hall collection showcase wall (#146): walkable, reachable, non-blocking to doors/stairs/props/NPCs
+const hallRoom = roomById.get('hall');
+assert.ok(hallRoom, 'hall room must exist');
+const gallerySpot = hallRoom.interactions.find(i => i.kind === 'collection-gallery');
+assert.ok(gallerySpot, 'hall must define collection-gallery interaction');
+assert.ok(walkable(hallRoom, ...gallerySpot.point), 'collection-gallery point must be walkable');
+assert.ok(flood(hallRoom, hallRoom.spawn)(gallerySpot.point), 'collection-gallery point must be reachable from hall spawn');
+assert.ok(findPath(hallRoom, hallRoom.spawn, gallerySpot.point).length >= 1, 'collection-gallery point must have clear path from hall spawn');
+for (const other of [hallRoom.exit, hallRoom.spawn, [560, 238], ...hallRoom.interactions.filter(i => i !== gallerySpot).map(i => i.point)]) {
+  assert.ok(Math.hypot(other[0] - gallerySpot.point[0], other[1] - gallerySpot.point[1]) >= 28, `collection-gallery must not block ${other}`);
+}
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, building/pier collision and '+(route.length-1)+' marathon sections passed.');

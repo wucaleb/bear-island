@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1466,4 +1466,51 @@ assert.deepEqual(corruptSurprise.dailySurprise, { day: 0, id: null, seen: false,
 assert.deepEqual(corruptSurprise.surprisesSeen, ['beach-bottle']);
 assert.equal(({}).polluted, undefined);
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, and daily surprise save tests passed.');
+// Hall collection showcase pure derivation (#146): empty, partial, full, malformed inputs & legacy save compatibility
+const emptyShowcase = buildHallCollectionShowcase(defaults);
+assert.equal(emptyShowcase.totalCollectedScore, 0);
+assert.equal(emptyShowcase.completedCatalogs, 0);
+assert.equal(emptyShowcase.entries.length, 5);
+assert.equal(emptyShowcase.entries.find(e => e.id === 'treasures').collected, 0);
+assert.match(emptyShowcase.entries.find(e => e.id === 'treasures').note, /慢慢遇見/);
+assert.match(emptyShowcase.headline, /暖木框|慢慢/);
+
+const partialShowcase = buildHallCollectionShowcase({
+  treasures: [TREASURES[0].id, TREASURES[1].id, 'bad-id', TREASURES[0].id],
+  fishCaught: [FISH_CATALOG[0].id],
+  surprisesSeen: ['meteor-shower', 'plaza-rainbow'],
+  postcards: { day: 4, totalSent: 3 },
+  dailyWishRecord: { totalCompleted: 2 }
+}, { albumCount: 2, surpriseTotal: 5 });
+assert.equal(partialShowcase.entries.find(e => e.id === 'treasures').collected, 2);
+assert.equal(partialShowcase.entries.find(e => e.id === 'fishes').collected, 1);
+assert.equal(partialShowcase.entries.find(e => e.id === 'surprises').collected, 2);
+assert.equal(partialShowcase.entries.find(e => e.id === 'postcards').collected, 3);
+assert.match(partialShowcase.entries.find(e => e.id === 'postcards').progressLabel, /相簿 2 張/);
+assert.equal(partialShowcase.entries.find(e => e.id === 'wishes').collected, 2);
+assert.equal(partialShowcase.totalCollectedScore, 10);
+
+const fullShowcase = buildHallCollectionShowcase({
+  treasures: TREASURES.map(t => t.id),
+  fishCaught: FISH_CATALOG.map(f => f.id),
+  surprisesSeen: ['meteor-shower', 'beach-bottle', 'plaza-rainbow', 'rare-butterflies', 'lighthouse-ship'],
+  postcards: { day: 10, totalSent: 5 },
+  dailyWishRecord: { totalCompleted: 7 }
+}, { surpriseTotal: 5 });
+assert.equal(fullShowcase.completedCatalogs, 3);
+assert.ok(fullShowcase.entries.every(e => e.complete === true));
+
+for (const badState of [null, undefined, 'bad', 123, { treasures: 'bad', fishCaught: null, surprisesSeen: {}, postcards: [], dailyWishRecord: 'bad' }]) {
+  assert.doesNotThrow(() => {
+    const safe = buildHallCollectionShowcase(badState);
+    assert.equal(safe.entries.length, 5);
+    assert.equal(safe.totalCollectedScore, 0);
+  });
+}
+
+// Legacy save without surprisesSeen/dailySurprise safely yields valid hall showcase
+const legacyShowcase = buildHallCollectionShowcase(legacyNoVisitorGift);
+assert.equal(legacyShowcase.entries.length, 5);
+assert.equal(legacyShowcase.entries.find(e => e.id === 'surprises').collected, 0);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, daily surprise, and hall collection showcase tests passed.');

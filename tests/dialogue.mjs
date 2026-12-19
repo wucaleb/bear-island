@@ -181,7 +181,9 @@ import {
   getDailySurprises,
   dailySurpriseForDay,
   recordDailySurprise,
-  pickDailySurpriseResidentLine
+  pickDailySurpriseResidentLine,
+  HALL_GALLERY_DIALOGUES,
+  pickHallGalleryLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3567,4 +3569,24 @@ assert.ok(mayorSurpriseLines.some(l => l.includes('流星')), 'Mayor includes su
 const electionSurpriseLines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 1, weather: 'sunny', minutes: 720, ongoingElectionDay: 1 }, { room: 'island', includeDailySurprise: true });
 assert.match(electionSurpriseLines[0], /選戰第 1 天/, 'Election [0] priority preserved on daily surprise day');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, and daily surprise tests passed!');
+// Hall collection showcase dialogue (#146): 5-bear personality comments & [0] priority preserved
+assert.equal(Object.keys(HALL_GALLERY_DIALOGUES).length, 5);
+const galleryProgressState = { ...freshSave(), player: 'bear-01', day: 2, treasures: ['pine-cone'], fishCaught: ['sea-bream'] };
+for (const bear of residents) {
+  const emptyLine = pickHallGalleryLine(bear.id, freshSave());
+  const progressLine = pickHallGalleryLine(bear.id, galleryProgressState);
+  assert.ok(emptyLine.trim().length > 0 && progressLine.trim().length > 0 && emptyLine !== progressLine);
+}
+assert.match(HALL_GALLERY_DIALOGUES['bear-02'].empty, /慢慢/);
+assert.match(HALL_GALLERY_DIALOGUES['bear-03'].empty, /水彩|色彩/);
+assert.match(HALL_GALLERY_DIALOGUES['bear-04'].empty, /……/);
+assert.match(HALL_GALLERY_DIALOGUES['bear-05'].empty, /超級/);
+
+const mayorGalleryLines = residentDialogue(pangpang, { ...galleryProgressState, minutes: 720 }, { room: 'hall', includeHallGallery: true });
+assert.match(mayorGalleryLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved with hall gallery comment');
+assert.ok(mayorGalleryLines.includes(HALL_GALLERY_DIALOGUES['bear-02'].progress));
+
+const electionGalleryLines = residentDialogue(xiaotao, { ...galleryProgressState, player: 'bear-02', minutes: 720, ongoingElectionDay: 1 }, { room: 'hall', includeHallGallery: true });
+assert.match(electionGalleryLines[0], /選戰第 1 天/, 'Election [0] priority preserved with hall gallery comment');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, and hall collection gallery tests passed!');

@@ -3,11 +3,11 @@ import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWal
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
-import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise } from './scenery.js';
+import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -294,6 +294,7 @@ async function start() {
         consumeTreat:idx => this.consumeBagTreat(idx),
         getPhotoStamps:() => POSTCARD_STAMPS,
         getAlbumEntries:() => readAlbum(),
+        getAlbumCount:() => readAlbum().length,
         saveAlbumEntry:entry => saveAlbumPhoto(entry),
         deleteAlbumEntry:id => deleteAlbumPhoto(id),
         sendPostcard:(sceneId, recipientId) => this.sendPostcardFromScene(sceneId, recipientId),
@@ -1472,16 +1473,26 @@ async function start() {
           }
         }
         this.dailySurpriseRender = null;
+        this.hallGalleryRender = null;
         this.syncDailySurprise(true);
         this.refreshInteractions();
       } else {
         this.harborVisitorRender = null;
         this.dailySurpriseRender = null;
+        this.hallGalleryRender = null;
         this.world.push(this.add.image(0,0,'room-' + destination.id).setOrigin(0).setDisplaySize(width,this.sceneHeight));
         this._baseSceneLamps = [...(this.sceneEffects.lamps ?? [])];
         if (destination.id === 'beach') this.syncMilestoneDecor(false);
         this.syncDailySurprise(true);
         this.renderCottageDecor(destination.id);
+        if (destination.id === 'hall') {
+          const galleryItem = destination.interactions?.find(it => it.kind === 'collection-gallery');
+          const showcase = buildHallCollectionShowcase(state, { albumCount: readAlbum().length });
+          this.hallGalleryRender = renderHallCollectionWall(this, showcase, galleryItem?.point ?? [365, 228], this.floorScale);
+          if (this.hallGalleryRender?.objects?.length) {
+            this.world.push(...this.hallGalleryRender.objects);
+          }
+        }
         if (hasMayorPolicy(state, 'library') && (destination.id === 'hall-3f' || destination.id === 'home-4')) {
           const shelf = destination.interactions?.find(it => it.name === '島嶼藏書架' || it.name === '胡桃木書架');
           if (shelf) {
@@ -2320,6 +2331,10 @@ async function start() {
           this.sparkleLayer.fillStyle(0xffe79a, 0.25 + pulse * 0.22).fillCircle(sx - 12, glowY, 6 + pulse * 2);
           this.sparkleLayer.fillStyle(0xfff7d6, 0.92).fillCircle(sx - 12, glowY, 2.4);
         }
+      }
+      if (this.current?.id === 'hall' && this.hallGalleryRender?.frameGlowCenter) {
+        const [gx, gy] = this.hallGalleryRender.frameGlowCenter;
+        this.sparkleLayer.fillStyle(0xffe8a8, 0.14 + pulse * 0.16).fillEllipse(gx, gy, 54, 34);
       }
       if (this.marathon && this.current === map) {
         const cp = this.marathon.checkpoints[this.marathon.step];
@@ -3395,6 +3410,9 @@ async function start() {
           if (surprise.wishLabel) lines.push('🌠 今晚許下的心願：「' + surprise.wishLabel + '」');
           this.ui.show(surprise.area, surprise.icon + ' ' + surprise.title, lines);
         }
+      } else if (item.kind === 'collection-gallery') {
+        sound.play('page');
+        this.ui.openCollectionGallery?.();
       } else if (item.kind === 'journal') {
         this.ui.openNotebook();
       } else if (item.kind === 'rest') {
