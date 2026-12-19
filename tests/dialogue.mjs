@@ -14,6 +14,9 @@ import {
   isEncounterOnCooldown,
   hasSpecialEncounterPair,
   pickEncounterDialogue,
+  relationshipEventForDay,
+  isRelationshipEventDay,
+  pickRelationshipEvent,
   evaluateResidentEncounter,
   evaluateCompanionStroll,
   isOutdoorRoom,
@@ -3352,4 +3355,159 @@ assert.ok(mayorVisitorLines.some(l => l.includes('露露')), 'Mayor still append
 const electionVisitorLines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 2, minutes: 720, ongoingElectionDay: 1 }, { room: 'island', includeHarborVisitor: true });
 assert.match(electionVisitorLines[0], /選戰第 1 天/, 'Election [0] priority preserved on harbor visit day');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, and harbor visitor tests passed!');
+// Resident relationship events phase 1 (#142): misunderstanding -> warm reconciliation, deterministic cadence, fallback safety, & [0] priority
+const relEventsMap = interactions.relationshipEvents ?? {};
+const relPairKeys = Object.keys(relEventsMap);
+assert.ok(relPairKeys.length >= 4, 'relationshipEvents must configure at least 4 distinct bear pairs');
+
+const allRelLinesText = [];
+for (const key of relPairKeys) {
+  const [idA, idB] = key.split(':');
+  assert.ok(residentPairKey(idA, idB) === key, `Invalid pair key ${key} in relationshipEvents`);
+  const list = relEventsMap[key];
+  assert.ok(Array.isArray(list) && list.length >= 1, `Missing events for ${key}`);
+  for (const ev of list) {
+    assert.ok(typeof ev.id === 'string' && ev.id.trim().length > 0, `Missing id in ${key}`);
+    assert.ok(Array.isArray(ev.lines) && ev.lines.length >= 4 && ev.lines.length <= 6, `${key}/${ev.id} must have 4-6 alternating lines`);
+    for (let k = 0; k < ev.lines.length; k++) {
+      const turn = ev.lines[k];
+      assert.ok(turn.speaker === idA || turn.speaker === idB, `Invalid speaker ${turn.speaker} in ${key}/${ev.id}`);
+      assert.ok(typeof turn.text === 'string' && turn.text.trim().length > 0);
+      assert.equal(/扣分|好感|懲罰|罰款|冷戰/.test(turn.text), false, `${key}/${ev.id} must stay warm and non-punitive`);
+      if (k > 0) assert.notEqual(turn.speaker, ev.lines[k - 1].speaker, `${key}/${ev.id} turns must alternate`);
+      allRelLinesText.push(turn.text);
+    }
+    const speakers = new Set(ev.lines.map(l => l.speaker));
+    assert.equal(speakers.size, 2, `${key}/${ev.id} must include both bears`);
+    const closingText = ev.lines.slice(-2).map(l => l.text).join(' ');
+    assert.match(closingText, /沒關係|謝謝|和好|一起|更好吃|對不起|暖|更溫柔|最好/, `${key}/${ev.id} must end with clear reconciliation`);
+  }
+}
+
+// Personality & catchphrase fidelity across relationship events
+const joinedRelText = allRelLinesText.join('\n');
+assert.match(joinedRelText, /好我會在思考看看/);
+assert.match(joinedRelText, /慢慢來就好/);
+assert.match(joinedRelText, /今年的楓葉緩緩的飄落……/);
+assert.match(joinedRelText, /……嗯，我聽見了。/);
+assert.match(joinedRelText, /哇！.*超級/);
+
+// Deterministic day + pair rotation (not every day, not every encounter bucket; same day + same pair is consistent)
+for (const key of relPairKeys) {
+  const [idA, idB] = key.split(':');
+  // Days 1 & 2 are non-event days
+  assert.equal(isRelationshipEventDay(idA, idB, 1), false, `${key} day 1 must not trigger relationship event`);
+  assert.equal(isRelationshipEventDay(idA, idB, 2), false, `${key} day 2 must not trigger relationship event`);
+
+  const eventDays = [];
+  const offDays = [];
+  for (let d = 3; d <= 10; d++) {
+    const evA = relationshipEventForDay(idA, idB, d);
+    const evB = relationshipEventForDay(idB, idA, d);
+    assert.deepEqual(evA, evB, `${key} relationshipEventForDay must be symmetric on day ${d}`);
+    if (evA) eventDays.push(d);
+    else offDays.push(d);
+  }
+  assert.equal(eventDays.length, 2, `${key} should trigger on 2 out of 8 days (every 4 days)`);
+  assert.equal(offDays.length, 6, `${key} should not trigger on non-event days`);
+
+  const evDay = eventDays[0];
+  const offDay = offDays[0];
+  assert.equal(pickRelationshipEvent(idA, idB, { day: offDay, minutes: 720 }), null, `${key} must not pick relationship event on non-event day ${offDay}`);
+  assert.notEqual(pickEncounterDialogue(idA, idB, { ...freshSave(), day: offDay, minutes: 720 }).exchangeSource, 'relationship');
+
+  let sawRelEncounter = false;
+  let sawRegularEncounter = false;
+  for (let b = 0; b < 6; b++) {
+    const minutes = 540 + b * DEFAULT_ENCOUNTER_COOLDOWN_MINUTES;
+    const enc = pickEncounterDialogue(idA, idB, { ...freshSave(), weather: 'sunny', day: evDay, minutes }, interactions, { room: 'island' });
+    const encSym = pickEncounterDialogue(idB, idA, { ...freshSave(), weather: 'sunny', day: evDay, minutes }, interactions, { room: 'island' });
+    assert.deepEqual(enc, encSym, `${key} encounter selection must be deterministic & symmetric`);
+    if (enc.exchangeSource === 'relationship') {
+      sawRelEncounter = true;
+      assert.equal(enc.relationshipEventId, relationshipEventForDay(idA, idB, evDay).id);
+      assert.ok(enc.lines.length >= 4 && enc.lines.length <= 6);
+    } else {
+      sawRegularEncounter = true;
+    }
+  }
+  assert.equal(sawRelEncounter, true, `${key} must trigger relationship event on event day ${evDay}`);
+  assert.equal(sawRegularEncounter, true, `${key} must also allow regular chitchat on event day (not every encounter)`);
+}
+
+// evaluateResidentEncounter surfaces relationship event when pair meets on active bucket & respects mayor guard & [0] priority
+const pangZionEventDay = [3, 4, 5, 6].find(d => isRelationshipEventDay('bear-02', 'bear-05', d));
+assert.ok(pangZionEventDay, 'bear-02:bear-05 must have an event day in days 3..6');
+let activeRelBucketMinutes = null;
+for (let b = 0; b < 4; b++) {
+  const m = 1020 + b * DEFAULT_ENCOUNTER_COOLDOWN_MINUTES; // evening after 17:00 mayor office hours
+  if (pickRelationshipEvent('bear-02', 'bear-05', { day: pangZionEventDay, minutes: m })) {
+    activeRelBucketMinutes = m;
+    break;
+  }
+}
+assert.ok(activeRelBucketMinutes !== null);
+const relEvalState = { ...freshSave(), player: 'bear-01', weather: 'sunny', day: pangZionEventDay, minutes: activeRelBucketMinutes };
+const relEvaluated = evaluateResidentEncounter(
+  [
+    { bearId: 'bear-05', room: 'island', x: 430, y: 310 },
+    { bearId: 'bear-02', room: 'island', x: 445, y: 315 }
+  ],
+  relEvalState,
+  { currentRoom: 'island' }
+);
+assert.ok(relEvaluated && relEvaluated.exchangeSource === 'relationship' && relEvaluated.relationshipEventId === 'missed-stroll-time');
+assert.equal(
+  evaluateResidentEncounter(
+    [
+      { bearId: 'bear-05', room: 'hall-3f', x: 430, y: 180 },
+      { bearId: 'bear-02', room: 'hall-3f', x: 445, y: 180 }
+    ],
+    { ...relEvalState, minutes: 600 },
+    { currentRoom: 'hall-3f' }
+  ),
+  null,
+  'Mayor office hours guard must still block relationship encounter during duty'
+);
+
+// residentDialogue(...)[0] mayor / election / morning dream priority remains untouched on relationship event days
+const relMayorDialogue = residentDialogue(pangpang, { ...relEvalState, minutes: 720 }, { room: 'island' });
+assert.match(relMayorDialogue[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority unaffected on relationship event day');
+const relElectionDialogue = residentDialogue(xiaotao, { ...relEvalState, ongoingElectionDay: 1 }, { room: 'island' });
+assert.match(relElectionDialogue[0], /選戰第 1 天/, 'Election [0] priority unaffected on relationship event day');
+const relMorningState = { ...freshSave(), player: 'bear-01', weather: 'sunny', day: pangZionEventDay, minutes: 420 };
+const relDreamExpected = pickMorningDreamLine('bear-03', relMorningState);
+assert.equal(residentDialogue(residents.find(r => r.id === 'bear-03'), relMorningState, { room: 'island' })[0], relDreamExpected, 'Morning dream [0] priority unaffected on relationship event day');
+
+// Invalid inputs & malformed relationshipEvents override fall back safely without throwing
+for (const badPair of [['bear-01', 'bear-01'], ['__proto__', 'bear-01'], ['bear-99', 'bear-02'], [null, 'bear-01']]) {
+  assert.equal(relationshipEventForDay(badPair[0], badPair[1], 4), null);
+  assert.equal(isRelationshipEventDay(badPair[0], badPair[1], 4), false);
+  assert.equal(pickRelationshipEvent(badPair[0], badPair[1], { day: 4, minutes: 720 }), null);
+}
+for (const badDay of [0, -2, 1.5, NaN, null, undefined, '4']) {
+  assert.equal(relationshipEventForDay('bear-02', 'bear-05', badDay), null);
+}
+for (const brokenRel of [
+  { ...interactions, relationshipEvents: null },
+  { ...interactions, relationshipEvents: [] },
+  {
+    ...interactions,
+    relationshipEvents: {
+      'bear-02:bear-05': [
+        null,
+        { id: 'too-short', lines: [{ speaker: 'bear-02', text: 'a' }, { speaker: 'bear-05', text: 'b' }] },
+        { id: 'non-alt', lines: [{ speaker: 'bear-02', text: 'a' }, { speaker: 'bear-02', text: 'b' }, { speaker: 'bear-05', text: 'c' }, { speaker: 'bear-02', text: 'd' }] },
+        { id: 'bad-speaker', lines: [{ speaker: 'bear-01', text: 'a' }, { speaker: 'bear-05', text: 'b' }, { speaker: 'bear-02', text: 'c' }, { speaker: 'bear-05', text: 'd' }] }
+      ]
+    }
+  }
+]) {
+  assert.doesNotThrow(() => {
+    assert.equal(relationshipEventForDay('bear-02', 'bear-05', pangZionEventDay, brokenRel), null);
+    const enc = pickEncounterDialogue('bear-02', 'bear-05', relEvalState, brokenRel, { room: 'island' });
+    assert.ok(enc && enc.lines.length >= 3 && enc.exchangeSource !== 'relationship');
+  });
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, and relationship event tests passed!');

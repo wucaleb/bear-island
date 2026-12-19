@@ -4094,16 +4094,110 @@ export function canResidentInteract(bearId, state, context = {}) {
   return true;
 }
 
-function normalizeExchangeLines(exchange, bearA, bearB) {
+const RELATIONSHIP_EVENT_CADENCE_DAYS = 4;
+const RELATIONSHIP_EVENT_MIN_DAY = 3;
+
+function normalizeExchangeLines(exchange, bearA, bearB, maxLines = 5) {
   if (!exchange || !Array.isArray(exchange.lines)) return null;
   const validLines = exchange.lines
     .filter(item => item
       && (item.speaker === bearA || item.speaker === bearB)
       && typeof item.text === 'string'
       && item.text.trim().length > 0)
-    .slice(0, 5)
+    .slice(0, maxLines)
     .map(item => ({ speaker: item.speaker, text: item.text.trim() }));
   return validLines.length >= 2 ? validLines : null;
+}
+
+function hashPairKey(pairKey) {
+  return [...pairKey].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
+}
+
+function normalizeRelationshipEvents(rawList, bearA, bearB) {
+  if (!Array.isArray(rawList)) return [];
+  const valid = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const raw = rawList[i];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const lines = normalizeExchangeLines(raw, bearA, bearB, 6);
+    if (!lines || lines.length < 4 || lines.length > 6) continue;
+    let alternates = true;
+    for (let k = 1; k < lines.length; k++) {
+      if (lines[k].speaker === lines[k - 1].speaker) {
+        alternates = false;
+        break;
+      }
+    }
+    if (!alternates) continue;
+    const speakers = new Set(lines.map(l => l.speaker));
+    if (!speakers.has(bearA) || !speakers.has(bearB)) continue;
+    const id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `rel-event-${i + 1}`;
+    const theme = typeof raw.theme === 'string' && raw.theme.trim() ? raw.theme.trim() : 'misunderstanding-reconcile';
+    const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : null;
+    valid.push({ id, theme, title, lines });
+  }
+  return valid;
+}
+
+/**
+ * Deterministically resolve a pair's relationship misunderstanding-and-reconciliation event for a given day.
+ * Returns null on non-event days, for invalid/unknown pairs, or when event data is missing/malformed.
+ */
+export function relationshipEventForDay(bearA, bearB, day = 1, interactionsOverride) {
+  const pairKey = residentPairKey(bearA, bearB);
+  if (!pairKey) return null;
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  if (safeDay < RELATIONSHIP_EVENT_MIN_DAY) return null;
+
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const relMap = data && typeof data.relationshipEvents === 'object' && !Array.isArray(data.relationshipEvents)
+    ? data.relationshipEvents
+    : null;
+  if (!relMap || !Object.hasOwn(relMap, pairKey)) return null;
+
+  const [idA, idB] = pairKey.split(':');
+  const pool = normalizeRelationshipEvents(relMap[pairKey], idA, idB);
+  if (!pool.length) return null;
+
+  const hash = hashPairKey(pairKey);
+  if ((safeDay + hash) % RELATIONSHIP_EVENT_CADENCE_DAYS !== 0) return null;
+
+  const cycle = Math.floor((safeDay - RELATIONSHIP_EVENT_MIN_DAY) / RELATIONSHIP_EVENT_CADENCE_DAYS);
+  const chosen = pool[(cycle + hash) % pool.length];
+  return {
+    pairKey,
+    day: safeDay,
+    id: chosen.id,
+    theme: chosen.theme,
+    title: chosen.title,
+    lines: chosen.lines
+  };
+}
+
+export function isRelationshipEventDay(bearA, bearB, day = 1, interactionsOverride) {
+  return Boolean(relationshipEventForDay(bearA, bearB, day, interactionsOverride));
+}
+
+/**
+ * Pick a pair's relationship event for an encounter when today is that pair's event day
+ * and the encounter cadence allows it (not every day, not every encounter bucket).
+ */
+export function pickRelationshipEvent(bearA, bearB, state = {}, interactionsOverride, options = {}) {
+  const data = interactionsOverride !== undefined ? interactionsOverride : getResidentInteractions();
+  const { cooldownMinutes } = encounterTimingFor(data);
+  const { day, bucket } = encounterBucket(state, cooldownMinutes);
+  const event = relationshipEventForDay(bearA, bearB, day, data);
+  if (!event) return null;
+
+  const room = typeof options?.room === 'string' && options.room.trim() ? options.room.trim() : null;
+  if (isSunnyNightOutdoors(state, room)) return null;
+
+  if (options?.forceRelationshipEvent === false) return null;
+  const hash = hashPairKey(event.pairKey);
+  if (options?.forceRelationshipEvent !== true && (bucket + hash) % 2 !== 0) {
+    return null;
+  }
+  return event;
 }
 
 function selectEncounterPool(rawList, bearA, bearB, { weather, period, room } = {}) {
@@ -4129,7 +4223,7 @@ function selectEncounterPool(rawList, bearA, bearB, { weather, period, room } = 
 }
 
 function pickPoolExchange(pool, pairKey, day, bucket) {
-  const hash = [...pairKey].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 0);
+  const hash = hashPairKey(pairKey);
   return pool[(day + bucket + hash) % pool.length];
 }
 
@@ -4187,6 +4281,25 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
   const weather = ['sunny', 'cloudy', 'rain'].includes(state?.weather) ? state.weather : 'sunny';
   const room = typeof options?.room === 'string' && options.room.trim() ? options.room.trim() : null;
   const context = { weather, period, room };
+
+  const relEvent = pickRelationshipEvent(bearA, bearB, state, data, options);
+  if (relEvent) {
+    return {
+      pairKey,
+      day,
+      minutes,
+      bucket,
+      weather,
+      period,
+      turnDurationSeconds,
+      isSpecialPair: hasSpecialEncounterPair(bearA, bearB, data),
+      exchangeSource: 'relationship',
+      relationshipEventId: relEvent.id,
+      theme: relEvent.theme,
+      title: relEvent.title,
+      lines: relEvent.lines
+    };
+  }
 
   const specialPairs = data && typeof data.specialPairs === 'object' && data.specialPairs !== null ? data.specialPairs : null;
   const rawSpecialList = specialPairs && Object.hasOwn(specialPairs, pairKey) && Array.isArray(specialPairs[pairKey])

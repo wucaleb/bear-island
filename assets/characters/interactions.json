@@ -542,5 +542,77 @@
       "reply": "超級棒！等一下也一起看看新風景吧！",
       "follow": "出發！有什麼新發現我也可以一起幫忙看！"
     }
+  },
+  "relationshipEvents": {
+    "bear-01:bear-02": [
+      {
+        "id": "last-cinnamon-roll",
+        "theme": "misunderstanding-last-snack",
+        "title": "最後一塊肉桂捲",
+        "lines": [
+          { "speaker": "bear-01", "text": "咦，麵包店盤子上最後一塊肉桂捲怎麼不見了……剛才明明還在的呀。" },
+          { "speaker": "bear-02", "text": "呵呵，小濤在找那塊肉桂捲嗎？剛才是我拿進廚房的喔。" },
+          { "speaker": "bear-01", "text": "啊，原來是胖胖想吃嗎……沒關係沒關係，好我會在思考看看待會點別的。" },
+          { "speaker": "bear-02", "text": "不是自己吃啦，我拿去切成兩半稍微烤熱了。慢慢來就好，這一半給你暖暖胃。" },
+          { "speaker": "bear-01", "text": "原來是這樣啊……謝謝胖胖！剛烤熱的肉桂捲分一半吃更好吃了呢。" }
+        ]
+      }
+    ],
+    "bear-01:bear-03": [
+      {
+        "id": "overwatered-flower",
+        "theme": "misunderstanding-overwatered-flower",
+        "title": "多澆了兩瓢水的小花",
+        "lines": [
+          { "speaker": "bear-03", "text": "咦？西邊花圃這株淺粉色小花怎麼葉片濕漉漉的，好像被澆了好多水……" },
+          { "speaker": "bear-01", "text": "啊……對不起美美！早上我看土表乾乾的，悄悄幫你多澆了兩瓢水……是不是太多了？" },
+          { "speaker": "bear-03", "text": "原來是小濤呀，我早上其實剛澆過一次呢……不過你看，水珠在晨光下閃得像透明水彩一樣亮！" },
+          { "speaker": "bear-01", "text": "呼，還好沒傷到小花……下次我會在花盆旁放個小木牌做記號，免得重複澆水。" },
+          { "speaker": "bear-03", "text": "嗯嗯，沒關係的！謝謝你這麼細心幫忙看顧花圃，這株小花一定會開得更溫柔呢～" }
+        ]
+      }
+    ],
+    "bear-02:bear-05": [
+      {
+        "id": "missed-stroll-time",
+        "theme": "misunderstanding-stroll-time",
+        "title": "早到半天的散步約定",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！胖胖老大你終於來了！我從早上就在噴泉旁等你散步，等得腳都酸了啦！" },
+          { "speaker": "bear-02", "text": "哎呀，小 zion 怎麼早上就來了呢？我們昨天不是約傍晚看夕陽的時候散步嗎？" },
+          { "speaker": "bear-05", "text": "咦——是傍晚嗎？！我還以為是早上一睡醒就出發……害我超級早起跑來搶頭香！" },
+          { "speaker": "bear-02", "text": "呵呵，慢慢來就好，繞遠路是最快的捷徑。既然碰面了，我先請你吃剛出爐的麵包，傍晚我們再一起散步吧。" },
+          { "speaker": "bear-05", "text": "哇！這樣早上傍晚都能玩，超級棒！胖胖老大最好了，傍晚我也會準時報到！" }
+        ]
+      }
+    ],
+    "bear-03:bear-04": [
+      {
+        "id": "borrowed-book",
+        "theme": "misunderstanding-borrowed-book",
+        "title": "夾著花瓣書籤的舊圖鑑",
+        "lines": [
+          { "speaker": "bear-03", "text": "哈瑞寶，上次借你的那本植物水彩圖鑑……你看完的話，我可以先拿回來對照花色嗎？" },
+          { "speaker": "bear-04", "text": "……嗯，我聽見了。可是，我早就還到你門邊的籃子裡了。" },
+          { "speaker": "bear-03", "text": "咦，真的嗎？難怪我翻遍書桌都沒看見……啊！原來它就安靜地壓在我自己的壓花筆記下面，對不起害你被誤會了！" },
+          { "speaker": "bear-04", "text": "……沒關係。書中的故事還是要靠自己的努力去實踐……裡面還夾著你畫的夕陽書籤呢。" },
+          { "speaker": "bear-03", "text": "今年的楓葉緩緩的飄落……謝謝哈瑞寶幫我收得這麼整齊，待會一起去喝杯茶吧！" }
+        ]
+      }
+    ],
+    "bear-04:bear-05": [
+      {
+        "id": "misplaced-shell",
+        "theme": "misunderstanding-misplaced-shell",
+        "title": "被收進口袋的亮晶晶貝殼",
+        "lines": [
+          { "speaker": "bear-05", "text": "哇！不見了！我放在沙灘長椅旁邊的那顆超級亮小貝殼不見了啦！" },
+          { "speaker": "bear-04", "text": "……嗯，我聽見了。小 zion 在找這顆嗎？" },
+          { "speaker": "bear-05", "text": "對！就是這顆！為什麼會在哈瑞寶哥哥的口袋裡……我還以為被海浪搶走了！" },
+          { "speaker": "bear-04", "text": "剛才漲潮……怕浪打濕了，先幫你收起來。還沒來得及告訴你。" },
+          { "speaker": "bear-05", "text": "原來哥哥是幫我保護寶藏！對不起我太急了，下次我們一起找超級多貝殼，我也可以分哥哥一顆！" }
+        ]
+      }
+    ]
   }
 }
