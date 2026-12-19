@@ -649,6 +649,10 @@ export function islandSound() {
     } else if (kind === 'oven') {
       tone(659.25, 0.18, 0.044, 'triangle', 0);
       tone(987.77, 0.28, 0.046, 'sine', 0.09);
+    } else if (kind === 'shutter') {
+      burst(0.032, 0.026, 2600 * jitter, 1.8, 'highpass', 0);
+      tone(1120 * jitter, 0.036, 0.02, 'triangle', 0.012, 740);
+      burst(0.042, 0.022, 1800 * jitter, 1.4, 'bandpass', 0.055);
     }
   };
 

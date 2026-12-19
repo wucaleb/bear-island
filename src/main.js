@@ -5,9 +5,9 @@ import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
 import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
-import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
+import { readSave, writeSave, resolveSaveLocation, readAlbum, trySaveAlbumPhoto, deleteAlbumPhoto, MAX_ALBUM_PHOTOS, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItems, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, buildPhotoMetadata, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItems, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -311,7 +311,8 @@ async function start() {
         getPhotoStamps:() => POSTCARD_STAMPS,
         getAlbumEntries:() => readAlbum(),
         getAlbumCount:() => readAlbum().length,
-        saveAlbumEntry:entry => saveAlbumPhoto(entry),
+        getMaxAlbumCount:() => MAX_ALBUM_PHOTOS,
+        saveAlbumEntry:entry => trySaveAlbumPhoto(entry),
         deleteAlbumEntry:id => deleteAlbumPhoto(id),
         sendPostcard:(sceneId, recipientId) => this.sendPostcardFromScene(sceneId, recipientId),
         getFriendshipRows:() => bears.filter(b => b.id !== state.player).map(b => {
@@ -348,7 +349,7 @@ async function start() {
         interact:() => this.interact(),
         openElection:() => this.election?.open(),
         getElectionState:() => this.election?.getState?.() ?? null,
-        takePhoto:() => this.takePhoto(),
+        takePhoto:opts => this.takePhoto(opts),
         sendEmote:id => this.mp?.sendEmote(id),
         warpToPeer:peer => this.warpToPeer(peer),
         choose:id => {
@@ -4598,9 +4599,39 @@ async function start() {
       this.ui.notify('已來到 ' + (peer.name || '朋友') + ' 身邊 ✿');
     }
 
-    takePhoto() {
+    findNearestPhotoBear(maxDistance = 95) {
+      if (!this.position) return null;
+      const candidates = [];
+      for (const w of this.walkers ?? []) {
+        if (!w?.data || !this.isWalkerVisible(w)) continue;
+        const pt = this.walkerTalkPoint(w);
+        if (pt) candidates.push({ id: w.data.id, name: w.data.name, pt });
+      }
+      if (this.companion?.bear && this.companion.slot?.point) {
+        candidates.push({ id: this.companion.bear.id, name: this.companion.bear.name, pt: this.companion.slot.point });
+      }
+      if (this.playerStroll?.walker?.data) {
+        const w = this.playerStroll.walker;
+        const pt = this.walkerTalkPoint(w);
+        if (pt) candidates.push({ id: w.data.id, name: w.data.name, pt });
+      }
+      let nearest = null;
+      let bestDist = maxDistance;
+      for (const c of candidates) {
+        if (c.id === state.player) continue;
+        const d = Math.hypot(c.pt[0] - this.position.x, c.pt[1] - this.position.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          nearest = { id: c.id, name: c.name };
+        }
+      }
+      return nearest;
+    }
+
+    takePhoto(options = {}) {
       if (!this.game?.canvas) return;
-      sound.play('page');
+      const quickSave = options?.quickSave === true;
+      sound.play('shutter');
       // Capture clean storybook frame without interactive pins, selection rings, walk guides, or route overlay
       const hiddenLayers = [this.marker, this.selection, this.sparkleLayer, this.route]
         .filter(layer => layer?.visible);
@@ -4668,16 +4699,27 @@ async function start() {
       const padX = 28;
       const padTop = 26;
       const padBottom = 74;
+      const sceneId = this.current?.id ?? 'island';
       const placeName = this.current === map ? '小熊島環島散步' : this.current.name;
       const periodText = document.querySelector('#period')?.textContent ?? '';
       const timeText = document.querySelector('#time')?.textContent ?? '';
       const weatherText = weatherNames[state.weather] ?? '晴天';
       const defaultMeta = '第 ' + (state.day ?? 1) + ' 天 · ' + (periodText ? periodText + ' ' : '') + timeText + ' · ' + weatherText;
-      const filename = 'bear-island-day' + (state.day ?? 1) + '-' + this.current.id + '.png';
+      const nearbyBear = this.findNearestPhotoBear();
+      const filename = 'bear-island-day' + (state.day ?? 1) + '-' + sceneId + '.png';
       const roomBg = this.current === map ? '#2b6973' : '#3b4339';
 
       const renderPostcard = noteText => {
         const cleanNote = String(noteText ?? '').trim().slice(0, 24);
+        const meta = buildPhotoMetadata({
+          sceneId,
+          sceneName: placeName,
+          day: state.day ?? 1,
+          periodText,
+          weatherLabel: weatherText,
+          nearbyBear,
+          customNote: cleanNote
+        });
         const out = document.createElement('canvas');
         out.width = drawW + padX * 2;
         out.height = drawH + padTop + padBottom;
@@ -4694,10 +4736,10 @@ async function start() {
         ctx.lineWidth = 1.5;
         ctx.strokeRect(padX, padTop, drawW, drawH);
         ctx.textBaseline = 'middle';
-        if (cleanNote) {
+        if (cleanNote || meta.bearName) {
           ctx.fillStyle = '#2d453b';
           ctx.font = '700 18px Georgia, "Noto Serif CJK TC", serif';
-          ctx.fillText(cleanNote, padX + 4, padTop + drawH + 28);
+          ctx.fillText(cleanNote || ('🐻 與「' + meta.bearName + '」合影'), padX + 4, padTop + drawH + 28);
           ctx.fillStyle = '#738170';
           ctx.font = '600 13px system-ui, "Noto Sans TC", sans-serif';
           ctx.fillText('✿ ' + placeName + ' · ' + defaultMeta, padX + 4, padTop + drawH + 53);
@@ -4710,25 +4752,49 @@ async function start() {
           ctx.textAlign = 'right';
           ctx.fillText(defaultMeta, padX + drawW - 4, padTop + drawH + 38);
         }
-        const thumbW = 460;
+        const thumbW = 360;
         const thumbH = Math.round(thumbW * out.height / out.width);
         const thumb = document.createElement('canvas');
         thumb.width = thumbW;
         thumb.height = thumbH;
         thumb.getContext('2d').drawImage(out, 0, 0, thumbW, thumbH);
         return {
-          dataUrl: out.toDataURL('image/png'),
+          dataUrl: quickSave ? '' : out.toDataURL('image/png'),
           filename,
+          meta,
           entry: {
-            id: 'p-' + Date.now().toString(36),
-            title: cleanNote ? cleanNote : placeName + '（第 ' + (state.day ?? 1) + ' 天）',
+            id: 'p-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000).toString(36),
+            title: cleanNote ? cleanNote : meta.title,
             filename,
-            dataUrl: thumb.toDataURL('image/jpeg', 0.84)
+            sceneId: meta.sceneId,
+            sceneName: meta.sceneName,
+            day: meta.day,
+            dateLabel: meta.dateLabel,
+            bearId: meta.bearId,
+            bearName: meta.bearName,
+            caption: meta.caption,
+            dataUrl: thumb.toDataURL('image/jpeg', 0.78)
           }
         };
       };
 
       this.completeDailyGoal('photo');
+      if (quickSave) {
+        const snapshot = renderPostcard('');
+        const res = trySaveAlbumPhoto(snapshot.entry);
+        if (res.saved) {
+          this.ui.refreshAlbum?.();
+          const label = snapshot.meta.bearName
+            ? '📷 已存相簿（' + res.album.length + '/' + MAX_ALBUM_PHOTOS + '） · 🐻 ' + snapshot.meta.bearName
+            : '📷 已存相簿（' + res.album.length + '/' + MAX_ALBUM_PHOTOS + '） · ' + snapshot.meta.sceneName;
+          this.ui.notify(label, 3400);
+        } else if (res.full) {
+          this.ui.notify('📷 相簿已滿 ' + MAX_ALBUM_PHOTOS + ' 張，請先到手札「相簿」刪除舊照！', 4000);
+        } else {
+          this.ui.notify('瀏覽器儲存空間不足，請先刪除舊照片再試。');
+        }
+        return;
+      }
       this.ui.openPhotoModal({ render: renderPostcard });
     }
 

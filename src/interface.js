@@ -51,6 +51,7 @@ export function bindInterface(state, bears, places, actions) {
   const chatForm = by('chat-form');
   const chatInput = by('chat-input');
   const chatPeek = by('chat-peek');
+  const cameraQuickBtn = by('camera-quick-btn');
   const photoBtn = by('photo-btn');
   const photoModal = by('photo-modal');
   const photoPreview = by('photo-preview');
@@ -78,6 +79,7 @@ export function bindInterface(state, bears, places, actions) {
   const fontGroup = by('setting-font-group');
   const leaderboardOpenBtn = by('leaderboard-open');
   const bagPills = by('bag-pills');
+  const albumCountEl = by('album-count');
   const albumGrid = by('album-grid');
   const albumEmpty = by('album-empty');
   const ovenHud = by('oven-hud');
@@ -354,26 +356,106 @@ export function bindInterface(state, bears, places, actions) {
       : dayText;
   };
   const tabMainBtn = by('notebook-tab-main');
+  const tabAlbumBtn = by('notebook-tab-album');
   const tabWeeklyBtn = by('notebook-tab-weekly');
   const mainPage = by('notebook-main-page');
+  const albumPage = by('notebook-album-page');
   const weeklyPage = by('notebook-weekly-page');
+  const renderAlbum = () => {
+    if (!albumGrid || !actions.getAlbumEntries) return;
+    const entries = actions.getAlbumEntries();
+    const maxPhotos = actions.getMaxAlbumCount?.() ?? 24;
+    if (albumCountEl) {
+      albumCountEl.replaceChildren(createStatProgressRow('📷 ' + entries.length + '／' + maxPhotos, entries.length, maxPhotos));
+    }
+    if (albumEmpty) albumEmpty.hidden = entries.length > 0;
+    albumGrid.replaceChildren(...entries.map(entry => {
+      const card = document.createElement('div');
+      card.className = 'album-card';
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'album-open';
+      const img = document.createElement('img');
+      img.src = entry.dataUrl;
+      img.alt = entry.title || '小熊島合照';
+      const meta = document.createElement('div');
+      meta.className = 'album-meta';
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'album-title';
+      titleSpan.textContent = entry.sceneName || entry.title || '小熊島回憶';
+      meta.appendChild(titleSpan);
+      if (entry.bearName) {
+        const bearBadge = document.createElement('span');
+        bearBadge.className = 'album-bear-pill';
+        bearBadge.textContent = '🐻 ' + entry.bearName;
+        meta.appendChild(bearBadge);
+      }
+      openBtn.append(img, meta);
+      openBtn.onclick = () => {
+        hideNotebook();
+        openPhotoModal({ dataUrl: entry.dataUrl, filename: entry.filename, archived: true });
+      };
+      const drawer = createMoreDrawer('🔍 細節', [entry.dateLabel, entry.caption].filter(Boolean));
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'album-del';
+      delBtn.setAttribute('aria-label', '刪除這張照片');
+      delBtn.textContent = '×';
+      let confirmResetTimer = null;
+      delBtn.onclick = e => {
+        e.stopPropagation();
+        if (delBtn.dataset.confirm !== 'true') {
+          delBtn.dataset.confirm = 'true';
+          delBtn.textContent = '✓ 刪';
+          delBtn.setAttribute('aria-label', '再次點擊確認刪除');
+          clearTimeout(confirmResetTimer);
+          confirmResetTimer = setTimeout(() => {
+            if (delBtn.isConnected) {
+              delete delBtn.dataset.confirm;
+              delBtn.textContent = '×';
+              delBtn.setAttribute('aria-label', '刪除這張照片');
+            }
+          }, 3200);
+          return;
+        }
+        clearTimeout(confirmResetTimer);
+        actions.deleteAlbumEntry?.(entry.id);
+        renderAlbum();
+        notify('🗑️ 已從相簿刪除照片');
+      };
+      card.append(openBtn, ...(drawer ? [drawer] : []), delBtn);
+      return card;
+    }));
+  };
   const setNotebookTab = (tab = 'main') => {
-    const isWeekly = tab === 'weekly';
-    if (mainPage) mainPage.hidden = isWeekly;
-    if (weeklyPage) weeklyPage.hidden = !isWeekly;
+    const active = tab === 'weekly' ? 'weekly' : (tab === 'album' ? 'album' : 'main');
+    if (mainPage) mainPage.hidden = active !== 'main';
+    if (albumPage) albumPage.hidden = active !== 'album';
+    if (weeklyPage) weeklyPage.hidden = active !== 'weekly';
     if (tabMainBtn) {
-      tabMainBtn.classList.toggle('active', !isWeekly);
-      tabMainBtn.setAttribute('aria-selected', String(!isWeekly));
+      tabMainBtn.classList.toggle('active', active === 'main');
+      tabMainBtn.setAttribute('aria-selected', String(active === 'main'));
+    }
+    if (tabAlbumBtn) {
+      tabAlbumBtn.classList.toggle('active', active === 'album');
+      tabAlbumBtn.setAttribute('aria-selected', String(active === 'album'));
     }
     if (tabWeeklyBtn) {
-      tabWeeklyBtn.classList.toggle('active', isWeekly);
-      tabWeeklyBtn.setAttribute('aria-selected', String(isWeekly));
+      tabWeeklyBtn.classList.toggle('active', active === 'weekly');
+      tabWeeklyBtn.setAttribute('aria-selected', String(active === 'weekly'));
     }
   };
   if (tabMainBtn) {
     tabMainBtn.onclick = () => {
       actions.onPage?.();
       setNotebookTab('main');
+    };
+  }
+  if (tabAlbumBtn) {
+    tabAlbumBtn.onclick = () => {
+      actions.onPage?.();
+      renderAlbum();
+      setNotebookTab('album');
     };
   }
   if (tabWeeklyBtn) {
@@ -464,7 +546,7 @@ export function bindInterface(state, bears, places, actions) {
     notebookReturn = document.activeElement;
     actions.onPage?.();
     renderWeeklyJournal();
-    setNotebookTab(options?.tab === 'weekly' ? 'weekly' : 'main');
+    setNotebookTab(options?.tab === 'weekly' ? 'weekly' : (options?.tab === 'album' ? 'album' : 'main'));
     const seasonBox = by('season-note-box');
     if (seasonBox) {
       const season = seasonForDay(state.day);
@@ -722,42 +804,6 @@ export function bindInterface(state, bears, places, actions) {
           return btn;
         }));
       }
-    };
-    const renderAlbum = () => {
-      if (!albumGrid || !actions.getAlbumEntries) return;
-      const entries = actions.getAlbumEntries();
-      if (albumEmpty) albumEmpty.hidden = entries.length > 0;
-      albumGrid.replaceChildren(...entries.map(entry => {
-        const card = document.createElement('div');
-        card.className = 'album-card';
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'album-open';
-        const img = document.createElement('img');
-        img.src = entry.dataUrl;
-        img.alt = entry.title || '小熊島明信片';
-        const meta = document.createElement('div');
-        meta.className = 'album-meta';
-        meta.textContent = entry.title || '小熊島回憶';
-        openBtn.append(img, meta);
-        openBtn.onclick = () => {
-          hideNotebook();
-          openPhotoModal({ dataUrl: entry.dataUrl, filename: entry.filename, archived: true });
-        };
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'album-del';
-        delBtn.setAttribute('aria-label', '刪除這張明信片');
-        delBtn.textContent = '×';
-        delBtn.onclick = e => {
-          e.stopPropagation();
-          actions.deleteAlbumEntry?.(entry.id);
-          renderAlbum();
-          notify('已從相簿移除這張明信片');
-        };
-        card.append(openBtn, delBtn);
-        return card;
-      }));
     };
     renderBag();
     renderAlbum();
@@ -1506,20 +1552,31 @@ export function bindInterface(state, bears, places, actions) {
   if (photoAlbum) {
     photoAlbum.onclick = () => {
       if (!currentPhotoEntry || !actions.saveAlbumEntry) return;
-      const saved = actions.saveAlbumEntry(currentPhotoEntry);
-      if (saved) {
+      const res = actions.saveAlbumEntry(currentPhotoEntry);
+      if (res && res.saved === false && res.full) {
+        notify('📷 相簿已滿 24 張，請先到手札「相簿」刪除舊照再存！');
+        return;
+      }
+      if (res && res.saved !== false) {
         photoAlbum.textContent = '✓ 已收藏';
         photoAlbum.disabled = true;
-        notify('已收藏進手札「我的明信片相簿」！');
+        renderAlbum();
+        notify('📷 已存進手札「相簿」分頁！');
       } else {
-        notify('瀏覽器儲存空間已滿，請先刪除舊明信片再試。');
+        notify('瀏覽器儲存空間不足，請先刪除舊照片再試。');
       }
+    };
+  }
+  if (cameraQuickBtn) {
+    cameraQuickBtn.onclick = () => {
+      setMenu(false);
+      actions.takePhoto?.({ quickSave: true });
     };
   }
   if (photoBtn) {
     photoBtn.onclick = () => {
       setMenu(false);
-      actions.takePhoto?.();
+      actions.takePhoto?.({ quickSave: false });
     };
   }
   if (photoClose && photoModal) {
@@ -2682,7 +2739,7 @@ export function bindInterface(state, bears, places, actions) {
       }
       if (e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        actions.takePhoto?.();
+        actions.takePhoto?.({ quickSave: true });
         return;
       }
     }
@@ -2702,7 +2759,7 @@ export function bindInterface(state, bears, places, actions) {
   });
   by('save').onclick = () => notify(actions.save() ? '進度已儲存到這個瀏覽器' : '瀏覽器目前無法儲存進度');
   return {
-    notify, close, show, openNotebook, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openCollectionGallery, openPostcardModal, openWardrobe, updateMultiplayer, pushChatLine,
+    notify, close, show, openNotebook, refreshAlbum: renderAlbum, openPicker, closePickerModal, openElevator, openPhotoModal, openLeaderboard, openMayorHall, openCollectionGallery, openPostcardModal, openWardrobe, updateMultiplayer, pushChatLine,
     prompt(label) {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
       const display = coarse ? label : label + '  [Space]';
