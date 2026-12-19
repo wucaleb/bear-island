@@ -1187,6 +1187,49 @@ body[data-overlay=true] #touch-stick{
 .wardrobe-cancel{background:#efe3cc;color:#5c3d22;border:1px solid rgba(132,102,68,.28);}
 .wardrobe-cancel:hover{background:#e5d3b3;}
 
-
-
+/* Condensed Pictographic UI Helpers (Sneaky Sasquatch-inspired scannable UI) */
+.ui-stat-row{
+  display:flex;align-items:center;gap:8px;margin:4px 0 6px;flex-wrap:wrap;
+}
+.ui-stat-label{
+  font-size:.82rem;font-weight:750;color:#354941;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.ui-progress-track{
+  flex:1;min-width:72px;height:8px;border-radius:999px;overflow:hidden;
+  background:#e9dec4;border:1px solid rgba(132,102,68,.22);
+}
+.ui-progress-fill{
+  height:100%;border-radius:999px;transition:width .3s ease;
+  background:linear-gradient(90deg,#5d8b6b,#466e59);
+}
+.ui-progress-fill[data-complete="true"]{
+  background:linear-gradient(90deg,#6ea16f,#4f8458);
+}
+.ui-more-toggle{
+  margin:2px 0 4px;font-size:.75rem;color:#5b4b38;
+}
+.ui-more-toggle summary{
+  display:inline-flex;align-items:center;gap:4px;cursor:pointer;user-select:none;
+  padding:2px 8px;border-radius:999px;font-size:.72rem;font-weight:700;
+  background:#efe4cb;border:1px solid rgba(132,102,68,.24);color:#5c442c;
+  list-style:none;
+}
+.ui-more-toggle summary::-webkit-details-marker{display:none;}
+.ui-more-toggle summary:hover{background:#e7d7b6;}
+.ui-more-body{
+  margin:5px 0 2px;padding:6px 9px;border-radius:9px;
+  background:#f6edd9;border:1px solid rgba(132,102,68,.2);color:#4b5d50;
+  font-size:.76rem;line-height:1.45;display:grid;gap:4px;
+}
+.guide-grid{display:grid;gap:6px;margin:8px 0 4px;}
+.guide-row{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  font-size:calc(.8rem * var(--ui-font-scale,1));color:#354941;
+}
+.guide-grid kbd{
+  font:700 .7rem/1 system-ui,sans-serif;padding:2px 6px;border-radius:5px;
+  background:#ede0c4;border:1px solid #c5b492;color:#4a5a50;white-space:nowrap;
+}
+.gallery-chip-thumb{width:16px;height:16px;object-fit:contain;flex-shrink:0;}
 

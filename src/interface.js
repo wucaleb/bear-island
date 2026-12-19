@@ -118,6 +118,40 @@ export function bindInterface(state, bears, places, actions) {
     img.src = src;
     return img;
   };
+  const createStatProgressRow = (labelText, done, total) => {
+    const row = document.createElement('div');
+    row.className = 'ui-stat-row';
+    const label = document.createElement('span');
+    label.className = 'ui-stat-label';
+    label.textContent = labelText;
+    const track = document.createElement('div');
+    track.className = 'ui-progress-track';
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+    const fill = document.createElement('div');
+    fill.className = 'ui-progress-fill';
+    fill.style.width = pct + '%';
+    fill.dataset.complete = String(total > 0 && done >= total);
+    track.appendChild(fill);
+    row.append(label, track);
+    return row;
+  };
+  const createMoreDrawer = (summaryText, lines) => {
+    const list = (Array.isArray(lines) ? lines : [lines]).filter(Boolean);
+    if (!list.length) return null;
+    const details = document.createElement('details');
+    details.className = 'ui-more-toggle';
+    const summary = document.createElement('summary');
+    summary.textContent = summaryText || '🔍 細節';
+    const body = document.createElement('div');
+    body.className = 'ui-more-body';
+    for (const line of list) {
+      const span = document.createElement('span');
+      span.textContent = line;
+      body.appendChild(span);
+    }
+    details.append(summary, body);
+    return details;
+  };
   const syncViewport = () => {
     const h = window.visualViewport?.height || window.innerHeight;
     document.documentElement.style.setProperty('--vvh', Math.round(h) + 'px');
@@ -355,9 +389,11 @@ export function bindInterface(state, bears, places, actions) {
     if (!introEl && !emptyEl && !listEl) return;
     const summary = buildWeeklyJournalSummary(state);
     if (introEl) {
-      introEl.textContent = '🗓️ 每 7 個遊戲天記下一頁島嶼時光（目前第 '
-        + summary.currentWeek + ' 週 · ' + summary.currentSeason.icon + ' ' + summary.currentSeason.label
-        + '，第 ' + summary.currentSeason.dayOfSeason + '／' + SEASON_LENGTH_DAYS + ' 天）。照自己的步調散步就好，中斷也不會歸零。';
+      const line = document.createElement('span');
+      line.textContent = '🗓️ 第 ' + summary.currentWeek + ' 週 · ' + summary.currentSeason.icon + ' '
+        + summary.currentSeason.label + ' ' + summary.currentSeason.dayOfSeason + '／' + SEASON_LENGTH_DAYS + ' 天';
+      const drawer = createMoreDrawer('📖 說明', '每 7 個遊戲天記下一頁島嶼時光，照自己的步調散步，中斷也不會歸零。');
+      introEl.replaceChildren(...[line, drawer].filter(Boolean));
     }
     if (!summary.hasRecords || !summary.entries.length) {
       if (emptyEl) {
@@ -471,34 +507,32 @@ export function bindInterface(state, bears, places, actions) {
       const summary = getDailyWishJournalSummary(state);
       const countLine = document.createElement('p');
       countLine.textContent = summary.totalCompleted > 0
-        ? '✿ 心願紀錄：累計完成 ' + summary.totalCompleted + ' 次（中斷不歸零）'
-        : '🌿 心願紀錄：累計完成 0 次（依自己的步調慢慢完成即可，中斷不歸零）';
+        ? '✿ 心願累計：' + summary.totalCompleted + ' 次（不歸零）'
+        : '🌿 心願累計：0 次（依步調完成）';
       const nodes = [countLine];
+      const detailLines = [];
       if (summary.completedDays.length > 0) {
-        const daysLine = document.createElement('p');
         const shownDays = summary.completedDays.length <= 8
           ? summary.completedDays
           : summary.completedDays.slice(-6);
         const dayText = shownDays.map(d => '第 ' + d + ' 天').join('、');
-        daysLine.textContent = summary.completedDays.length <= 8
+        detailLines.push(summary.completedDays.length <= 8
           ? '完成日期：' + dayText
-          : '最近完成日期：' + dayText + '（共 ' + summary.totalCompleted + ' 次）';
-        nodes.push(daysLine);
+          : '最近完成日期：' + dayText + '（共 ' + summary.totalCompleted + ' 次）');
       }
       if (summary.lastCongrats) {
-        const quote = document.createElement('p');
-        quote.className = 'daily-wish-quote';
-        quote.textContent = '💬 第 ' + summary.lastCongrats.day + ' 天 · ' + summary.lastCongrats.speakerName + '：「' + summary.lastCongrats.line + '」';
-        nodes.push(quote);
+        detailLines.push('💬 第 ' + summary.lastCongrats.day + ' 天 · ' + summary.lastCongrats.speakerName + '：「' + summary.lastCongrats.line + '」');
       }
+      const wishDrawer = createMoreDrawer('📋 歷史與祝賀', detailLines);
+      if (wishDrawer) nodes.push(wishDrawer);
       wishRecordEl.replaceChildren(...nodes);
     }
     const evNoteEl = by('daily-event-note');
     if (evNoteEl) {
       const ev = dailyEventForDay(state.day ?? 1, state);
       evNoteEl.textContent = ev.resolved
-        ? '✓ 今日島嶼日常小插曲「' + ev.title + '」已完成（可隨時自由探索其他角落）'
-        : '✨ 今日可選小插曲 · ' + ev.title + '：' + ev.hint;
+        ? '✓ 今日小插曲「' + ev.title + '」已完成'
+        : '✨ 今日小插曲 · ' + ev.title + '：' + ev.hint;
     }
     const surpriseNoteEl = by('daily-surprise-note');
     const dailySurprise = dailySurpriseForDay(state.day ?? 1, state);
@@ -506,10 +540,10 @@ export function bindInterface(state, bears, places, actions) {
       if (!dailySurprise) {
         surpriseNoteEl.textContent = '';
       } else if (dailySurprise.resolved) {
-        const wishPart = dailySurprise.wishLabel ? '（許下心願：「' + dailySurprise.wishLabel + '」）' : '';
-        surpriseNoteEl.textContent = '✓ 今日小驚喜「' + dailySurprise.icon + ' ' + dailySurprise.title + '」已收進手札記憶' + wishPart + '。';
+        const wishPart = dailySurprise.wishLabel ? '（' + dailySurprise.wishLabel + '）' : '';
+        surpriseNoteEl.textContent = '✓ 小驚喜「' + dailySurprise.icon + ' ' + dailySurprise.title + '」已收錄' + wishPart;
       } else {
-        surpriseNoteEl.textContent = dailySurprise.icon + ' 今日稀有小驚喜 · ' + dailySurprise.title + '：' + dailySurprise.hint;
+        surpriseNoteEl.textContent = dailySurprise.icon + ' 今日驚喜 · ' + dailySurprise.title + '：' + dailySurprise.hint;
       }
     }
     const surprisePool = getDailySurprises();
@@ -518,7 +552,9 @@ export function bindInterface(state, bears, places, actions) {
     const surpriseListEl = by('daily-surprises');
     if (surpriseCountEl && surpriseListEl) {
       const totalSeen = surprisePool.filter(s => seenSurprises.has(s.id)).length;
-      surpriseCountEl.textContent = '已遇見 ' + totalSeen + '／' + surprisePool.length + ' 種小熊島季節與晴雨驚喜（慢慢遇見就好，錯過不會有任何懲罰）';
+      const surpriseRow = createStatProgressRow('🌠 ' + totalSeen + '／' + surprisePool.length, totalSeen, surprisePool.length);
+      const surpriseDrawer = createMoreDrawer('📖 說明', '依晴雨日夜慢慢遇見小驚喜，錯過不會有任何懲罰。');
+      surpriseCountEl.replaceChildren(...[surpriseRow, surpriseDrawer].filter(Boolean));
       surpriseListEl.replaceChildren(...surprisePool.map(item => {
         const seen = seenSurprises.has(item.id);
         const isToday = dailySurprise?.id === item.id;
@@ -526,11 +562,14 @@ export function bindInterface(state, bears, places, actions) {
         li.dataset.found = String(seen);
         if (seen) {
           const extraWish = (isToday && dailySurprise?.wishLabel) ? '｜心願：「' + dailySurprise.wishLabel + '」' : '';
-          li.textContent = item.icon + ' ' + item.title + '（' + item.area + '）：' + item.notebookNote + extraWish;
+          const head = document.createElement('span');
+          head.textContent = item.icon + ' ' + item.title + ' · ' + item.area;
+          const noteDrawer = createMoreDrawer('📝 記憶', item.notebookNote + extraWish);
+          li.append(...[head, noteDrawer].filter(Boolean));
         } else {
           li.textContent = isToday
             ? item.icon + ' 今日線索 · ' + item.title + '：' + item.hint
-            : '✧ 尚未遇見的驚喜 · ' + item.area;
+            : '✧ 未遇見 · ' + item.area;
         }
         return li;
       }));
@@ -555,7 +594,8 @@ export function bindInterface(state, bears, places, actions) {
 
       weatherBox.replaceChildren(head, quote);
     }
-    by('discovery-count').textContent = '已發現 ' + places.filter(p => state.discovered.includes(p.id)).length + '／' + places.length;
+    const visitedTotal = places.filter(p => state.discovered.includes(p.id)).length;
+    by('discovery-count')?.replaceChildren(createStatProgressRow('🗺️ ' + visitedTotal + '／' + places.length, visitedTotal, places.length));
     const list = by('discoveries');
     list.replaceChildren(...places.map(p => {
       const visited = state.discovered.includes(p.id);
@@ -583,14 +623,21 @@ export function bindInterface(state, bears, places, actions) {
     const hiddenList = by('hidden-spots');
     if (hiddenCount && hiddenList) {
       const discoveredTotal = hiddenSpots.filter(s => foundHiddenSet.has(s.id)).length;
-      hiddenCount.textContent = '已發現 ' + discoveredTotal + '／' + hiddenSpots.length + ' 處（多到島上與景點邊緣的可走角落散散步吧）';
+      const hiddenRow = createStatProgressRow('🧭 ' + discoveredTotal + '／' + hiddenSpots.length, discoveredTotal, hiddenSpots.length);
+      const hiddenDrawer = createMoreDrawer('📖 提示', '到島上與景點邊緣的可走角落散步即可發現。');
+      hiddenCount.replaceChildren(...[hiddenRow, hiddenDrawer].filter(Boolean));
       hiddenList.replaceChildren(...hiddenSpots.map(spot => {
         const found = foundHiddenSet.has(spot.id);
         const li = document.createElement('li');
         li.dataset.found = String(found);
-        li.textContent = found
-          ? (spot.icon ? spot.icon + ' ' : '✨ ') + spot.title + '（' + spot.area + '）：' + spot.text
-          : '🧭 尚未發現 · ' + (spot.hint || spot.area);
+        if (found) {
+          const head = document.createElement('span');
+          head.textContent = (spot.icon ? spot.icon + ' ' : '✨ ') + spot.title + ' · ' + spot.area;
+          const noteDrawer = createMoreDrawer('📝 筆記', spot.text);
+          li.append(...[head, noteDrawer].filter(Boolean));
+        } else {
+          li.textContent = '🧭 未發現 · ' + (spot.hint || spot.area);
+        }
         return li;
       }));
     }
@@ -753,13 +800,13 @@ export function bindInterface(state, bears, places, actions) {
         const box = getNotebookLetters(state);
         if (box.unreadTotal > 0) {
           const parts = [];
-          if (box.unreadEventCount > 0) parts.push('有 ' + box.unreadEventCount + ' 封事件來信尚未拆閱（可直接點下方展開，或到中央廣場郵筒領讀）');
-          if (box.unreadStoryCount > 0) parts.push('廣場郵筒另有 ' + box.unreadStoryCount + ' 封島民禮物信待領');
-          mailboxSummary.textContent = '📬 ' + parts.join('；') + (box.total > 0 ? ' · 已收錄 ' + box.total + ' 封' : '');
+          if (box.unreadEventCount > 0) parts.push('未讀事件 ' + box.unreadEventCount);
+          if (box.unreadStoryCount > 0) parts.push('郵筒待領 ' + box.unreadStoryCount);
+          mailboxSummary.textContent = '📬 ' + parts.join(' · ') + (box.total > 0 ? ' · 共 ' + box.total + ' 封' : '');
         } else if (box.total > 0) {
-          mailboxSummary.textContent = '✉️ 已收錄 ' + box.total + ' 封小熊來信（點選信件可重溫內容）';
+          mailboxSummary.textContent = '✉️ 已收錄 ' + box.total + ' 封';
         } else {
-          mailboxSummary.textContent = '📭 尚未收到小熊來信——去中央廣場郵筒讀歡迎信，或在各地點寄明信片、完成心願、釣稀有魚、連日下雨與參加選戰看看吧！';
+          mailboxSummary.textContent = '📭 尚無來信 · 至廣場郵筒／寄明信片獲得';
         }
         return box;
       };
@@ -810,12 +857,15 @@ export function bindInterface(state, bears, places, actions) {
     const treasureHint = by('treasure-hint');
     const treasureList = by('treasures');
     if (treasureCount && treasureList) {
-      treasureCount.textContent = '已收藏 ' + catalog.filter(t => foundSet.has(t.id)).length + '／' + catalog.length + '（每天睡到清晨會更新島上小發現）';
+      const foundTreasures = catalog.filter(t => foundSet.has(t.id)).length;
+      const tRow = createStatProgressRow('🐚 ' + foundTreasures + '／' + catalog.length, foundTreasures, catalog.length);
+      const tDrawer = createMoreDrawer('📖 說明', '每天睡到清晨會更新島上小發現。');
+      treasureCount.replaceChildren(...[tRow, tDrawer].filter(Boolean));
       if (treasureHint) {
         const missingTreasureHint = pickMissingCollectionHint(state, { kind: 'treasure' });
         treasureHint.textContent = missingTreasureHint
-          ? '🔎 缺漏提示：' + missingTreasureHint.message
-          : '✨ 島嶼小物已全數收集完成！';
+          ? '🔎 ' + missingTreasureHint.message
+          : '✨ 小物全數收集完成！';
       }
       treasureList.replaceChildren(...catalog.map(t => {
         const li = document.createElement('li');
@@ -836,12 +886,15 @@ export function bindInterface(state, bears, places, actions) {
     const fishHint = by('fish-hint');
     const fishList = by('fishes');
     if (fishCount && fishList) {
-      fishCount.textContent = '已釣獲 ' + fishCatalog.filter(f => caughtSet.has(f.id)).length + '／' + fishCatalog.length + '（走上南岸碼頭木棧道即可拋竿）';
+      const caughtFish = fishCatalog.filter(f => caughtSet.has(f.id)).length;
+      const fRow = createStatProgressRow('🎣 ' + caughtFish + '／' + fishCatalog.length, caughtFish, fishCatalog.length);
+      const fDrawer = createMoreDrawer('📖 說明', '走上南岸碼頭木棧道即可拋竿。');
+      fishCount.replaceChildren(...[fRow, fDrawer].filter(Boolean));
       if (fishHint) {
         const missingFishHint = pickMissingCollectionHint(state, { kind: 'fish' });
         fishHint.textContent = missingFishHint
-          ? '🔎 缺漏提示：' + missingFishHint.message
-          : '✨ 港口魚種已全數登錄完成！';
+          ? '🔎 ' + missingFishHint.message
+          : '✨ 港口魚種全數登錄！';
       }
       fishList.replaceChildren(...fishCatalog.map(f => {
         const li = document.createElement('li');
@@ -868,13 +921,13 @@ export function bindInterface(state, bears, places, actions) {
         const badge = document.createElement('span');
         badge.className = 'fish-memorial-badge';
         badge.textContent = memorial.legacy
-          ? '全 ' + memorial.totalFish + ' 種已集滿'
-          : '第 ' + memorial.completedDay + ' 天全收集';
+          ? '全 ' + memorial.totalFish + ' 種集滿'
+          : '第 ' + memorial.completedDay + ' 天集滿';
         head.append(title, badge);
 
         const desc = document.createElement('p');
         desc.className = 'fish-memorial-desc';
-        desc.textContent = '南岸碼頭的晨霧、晴空與星夜，都替你記下了全數 ' + memorial.totalFish + ' 種海灣釣獲的陪伴時光。';
+        desc.textContent = '🎣 南岸碼頭全 ' + memorial.totalFish + ' 種海灣釣獲';
 
         const stamps = document.createElement('div');
         stamps.className = 'fish-memorial-stamps';
@@ -951,9 +1004,13 @@ export function bindInterface(state, bears, places, actions) {
         const note = document.createElement('p');
         note.className = 'policy-rally-note';
         note.textContent = rallySummary.isOngoing
-          ? '選戰期間每日 ' + rallySummary.windowsText + ' 在市政廳前廣場舉辦短暫發表會；可自由旁觀或離開，錯過也能在此輕鬆瀏覽每位候選人的政見摘要。'
-          : '整理近期在市政廳前廣場舉辦的政見發表會回顧，隨時都能輕鬆翻閱。';
+          ? '📢 每日 ' + rallySummary.windowsText + ' · 市政廳前廣場'
+          : '📢 市政廳前發表會回顧';
         nodes.push(note);
+        const rallyDrawer = createMoreDrawer('📖 說明', rallySummary.isOngoing
+          ? '可自由旁觀或離開，錯過也能在此輕鬆瀏覽每位候選人的政見摘要。'
+          : '整理近期在市政廳前廣場舉辦的政見發表會回顧，隨時都能輕鬆翻閱。');
+        if (rallyDrawer) nodes.push(rallyDrawer);
 
         const renderSpeechList = items => {
           const ul = document.createElement('ul');
@@ -1029,9 +1086,13 @@ export function bindInterface(state, bears, places, actions) {
         const note = document.createElement('p');
         note.className = 'election-ceremony-note';
         note.textContent = ceremonySummary.watchedLive
-          ? '第 ' + ceremonySummary.term + ' 屆開票之夜已在市政廳前圓滿慶祝，以下記錄當選感言與大家溫暖的回應。'
-          : '就算錯過市政廳前的開票小儀式，也能在這裡和「✉️ 小熊來信匣」回顧當選感言與候選人們的溫暖回應。';
+          ? '🎊 第 ' + ceremonySummary.term + ' 屆開票之夜已慶祝完成'
+          : '📜 第 ' + ceremonySummary.term + ' 屆開票之夜感言摘要';
         nodes.push(note);
+        const ceremonyDrawer = createMoreDrawer('📖 說明', ceremonySummary.watchedLive
+          ? '已在市政廳前圓滿慶祝，以下記錄當選感言與大家溫暖的回應。'
+          : '就算錯過市政廳前的開票小儀式，也能在此和「✉️ 小熊來信匣」回顧感言與回應。');
+        if (ceremonyDrawer) nodes.push(ceremonyDrawer);
 
         const ul = document.createElement('ul');
         ul.className = 'policy-rally-list';
@@ -1080,9 +1141,13 @@ export function bindInterface(state, bears, places, actions) {
         const note = document.createElement('p');
         note.className = 'election-ceremony-note';
         note.textContent = inaugSummary.watchedLive
-          ? '已在市政廳 3F 市長辦公室見證第 ' + inaugSummary.term + ' 屆市長上任！新政見效果已同步展開（傍晚與夜晚作息維持既有步調）。'
-          : '就算錯過就職當天在市政廳 3F 的上任小事件，也能在此回顧市長就職台詞、居民祝賀，並查看已經開始生效的新政見效果。';
+          ? '🏛️ 第 ' + inaugSummary.term + ' 屆就職日 · 新政見生效中'
+          : '🏛️ 第 ' + inaugSummary.term + ' 屆市長就職摘要';
         nodes.push(note);
+        const inaugDrawer = createMoreDrawer('📖 說明', inaugSummary.watchedLive
+          ? '已在市政廳 3F 見證上任！新政見效果已展開，傍晚與夜晚作息維持既有步調。'
+          : '就算錯過市政廳 3F 的上任小事件，也能在此回顧台詞、祝賀與新政見效果。');
+        if (inaugDrawer) nodes.push(inaugDrawer);
 
         const ul = document.createElement('ul');
         ul.className = 'policy-rally-list';
@@ -1132,8 +1197,8 @@ export function bindInterface(state, bears, places, actions) {
           const head = document.createElement('p');
           head.className = 'policy-effects-title';
           head.textContent = inaugSummary?.isInaugurationDay
-            ? '📜 新任島長政見效果已開始生效（依島長政見即時更新）'
-            : '📜 現任島長政見效果提示（依島長政見即時更新）';
+            ? '📜 新任政見生效中'
+            : '📜 現任政見效果';
           const ul = document.createElement('ul');
           ul.className = 'policy-effects-list';
           for (const eff of effectSummaries) {
@@ -1909,7 +1974,7 @@ export function bindInterface(state, bears, places, actions) {
 
     const sub = document.createElement('p');
     sub.className = 'mayor-hall-sub';
-    sub.textContent = '不限時間、不排名，把你在小熊島慢慢收集到的相遇與回憶溫柔擺放在這裡。';
+    sub.textContent = '🕰️ 自由步調 · 不限時間不排名';
 
     const banner = document.createElement('p');
     banner.className = 'mayor-hall-founding';
@@ -1945,24 +2010,43 @@ export function bindInterface(state, bears, places, actions) {
       pills.appendChild(pill);
       cardHead.append(strong, pills);
 
+      info.appendChild(cardHead);
+      if (entry.total !== null && entry.total > 0) {
+        const barTrack = document.createElement('div');
+        barTrack.className = 'ui-progress-track';
+        const barFill = document.createElement('div');
+        barFill.className = 'ui-progress-fill';
+        const pct = Math.max(0, Math.min(100, Math.round((entry.collected / entry.total) * 100)));
+        barFill.style.width = pct + '%';
+        barFill.dataset.complete = String(entry.complete);
+        barTrack.appendChild(barFill);
+        info.appendChild(barTrack);
+      }
+
       const note = document.createElement('p');
       note.className = 'mayor-hall-policy';
       note.textContent = entry.note;
+      info.appendChild(note);
 
-      info.append(cardHead, note);
+      if (entry.detailNote && entry.detailNote !== entry.note) {
+        const drawer = createMoreDrawer('🔍 細節', entry.detailNote);
+        if (drawer) info.appendChild(drawer);
+      }
+
       if (entry.items?.length) {
         const chips = document.createElement('div');
         chips.className = 'gallery-chips';
         for (const it of entry.items.slice(0, 8)) {
           const chip = document.createElement('span');
           chip.className = 'gallery-chip';
-          chip.textContent = it.icon + ' ' + it.name;
+          const vis = makeVisualOrFallback(resolveItemImage(it), it.icon, 'gallery-chip-thumb', it.name);
+          chip.append(vis, document.createTextNode(it.name));
           chips.appendChild(chip);
         }
         if (entry.items.length > 8) {
           const more = document.createElement('span');
           more.className = 'gallery-chip';
-          more.textContent = '…等共 ' + entry.items.length + ' 項';
+          more.textContent = '+' + (entry.items.length - 8) + ' 項';
           chips.appendChild(more);
         }
         info.appendChild(chips);
