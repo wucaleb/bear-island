@@ -10534,3 +10534,50 @@ export function createGatherNotifyThrottler(cooldownMs = GATHER_FEEDBACK_DEFAULT
     }
   };
 }
+
+export const PHOTO_BEAR_REACTIONS = Object.freeze({
+  'bear-01': '小濤：「剛剛好把這陣微風一起拍下來了呢！」',
+  'bear-02': '胖胖：「慢慢站著合照，這一刻安安穩穩的。」',
+  'bear-03': '紅毛熊美美：「光線像水彩一樣柔，剛好映在臉頰上。」',
+  'bear-04': '哈瑞寶小熊：「……嗯，站在旁邊一起拍一張吧。」',
+  'bear-05': 'zion：「哇！把我和小熊島超級風景一起收進來了！」'
+});
+
+export const PHOTO_SCENE_CAPTIONS = Object.freeze({
+  island: '風吹過草坡的島嶼散步一刻',
+  beach: '海浪輕拍細沙的溫柔時光',
+  park: '圍欄外飄著草香的紅土午後',
+  harbor: '木棧道與海色靜靜相映',
+  bakery: '剛出爐的甜香留在空氣裡',
+  cafe: '窗邊飄著咖啡暖意的一瞬',
+  grocer: '籃子裝滿日常微光的午間',
+  'clothing-shop': '鏡前暖光與布料輕柔的顏色',
+  lighthouse: '海角高處安靜眺望浪聲',
+  hall: '木窗透進市政廳大廳的微光'
+});
+
+export function buildPhotoMetadata(input = {}) {
+  const safe = (input && typeof input === 'object' && !Array.isArray(input)) ? input : {};
+  const { sceneId = 'island', sceneName = '小熊島環島散步', day = 1, periodText = '', weatherLabel = '晴天', nearbyBear = null, customNote = '' } = safe;
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const cleanScene = typeof sceneName === 'string' && sceneName.trim() ? sceneName.trim().slice(0, 32) : '小熊島';
+  const cleanPeriod = typeof periodText === 'string' ? periodText.trim().slice(0, 12) : '';
+  const cleanWeather = typeof weatherLabel === 'string' && weatherLabel.trim() ? weatherLabel.trim().slice(0, 12) : '晴天';
+  const dateLabel = `第 ${safeDay} 天 · ${cleanPeriod ? cleanPeriod + ' · ' : ''}${cleanWeather}`;
+  const bearId = nearbyBear && typeof nearbyBear.id === 'string' && PHOTO_BEAR_REACTIONS[nearbyBear.id] ? nearbyBear.id : '';
+  const bearName = bearId && typeof nearbyBear.name === 'string' ? nearbyBear.name.trim().slice(0, 20) : '';
+  const cleanCustom = typeof customNote === 'string' ? customNote.trim().slice(0, 32) : '';
+  const caption = cleanCustom
+    || (bearId ? PHOTO_BEAR_REACTIONS[bearId] : (PHOTO_SCENE_CAPTIONS[sceneId] ?? '留在小熊島的溫馨一刻'));
+  const title = bearName ? `${cleanScene} · 🐻 ${bearName}` : cleanScene;
+  return {
+    sceneId: typeof sceneId === 'string' && sceneId.trim() ? sceneId.trim().slice(0, 32) : 'island',
+    sceneName: cleanScene,
+    day: safeDay,
+    dateLabel,
+    bearId,
+    bearName,
+    caption,
+    title
+  };
+}

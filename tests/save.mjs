@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
+import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, trySaveAlbumPhoto, deleteAlbumPhoto, sanitizeAlbumEntry, MAX_ALBUM_PHOTOS, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
 import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
@@ -364,19 +364,70 @@ try {
   globalThis.localStorage = memStore({ [ALBUM_KEY]: '{"id":"1"}' });
   assert.deepEqual(readAlbum(), []);
 
-  // Normal album save, cap at 6, deduplicate by id, delete
+  // Normal album save, cap at 24 without silently overwriting oldest when full, deduplicate by id, delete (#168)
+  assert.equal(MAX_ALBUM_PHOTOS, 24);
   const albumMem = memStore();
   globalThis.localStorage = albumMem;
-  for (let i = 1; i <= 7; i++) {
-    saveAlbumPhoto({ id: 'p' + i, dataUrl: 'data:image/png;base64,AA' });
+  for (let i = 1; i <= 24; i++) {
+    const res = trySaveAlbumPhoto({
+      id: 'p' + i,
+      dataUrl: 'data:image/jpeg;base64,AA',
+      sceneName: '中央廣場',
+      bearId: 'bear-02',
+      bearName: '胖胖',
+      caption: '慢慢站著合照，這一刻安安穩穩的。'
+    });
+    assert.equal(res.saved, true);
+    assert.equal(res.full, false);
   }
-  assert.equal(readAlbum().length, 6);
-  assert.equal(readAlbum()[0].id, 'p7');
+  assert.equal(readAlbum().length, 24);
+  assert.equal(readAlbum()[0].id, 'p24');
+  // Attempting to add a 25th new photo warns full and preserves existing 24 photos (never overwrites p1)
+  const fullRes = trySaveAlbumPhoto({ id: 'p25', dataUrl: 'data:image/jpeg;base64,ZZ' });
+  assert.equal(fullRes.saved, false);
+  assert.equal(fullRes.full, true);
+  assert.equal(fullRes.reason, 'full');
+  assert.equal(saveAlbumPhoto({ id: 'p25', dataUrl: 'data:image/jpeg;base64,ZZ' }), null);
+  assert.equal(readAlbum().length, 24);
+  assert.equal(readAlbum().some(item => item.id === 'p1'), true);
+  assert.equal(readAlbum().some(item => item.id === 'p25'), false);
+
+  // Updating an existing photo id while full is allowed and moves it to top
   saveAlbumPhoto({ id: 'p2', dataUrl: 'data:image/png;base64,BB' });
   assert.equal(readAlbum()[0].id, 'p2');
-  assert.equal(readAlbum().length, 6);
+  assert.equal(readAlbum().length, 24);
   const afterDelete = deleteAlbumPhoto('p2');
   assert.equal(afterDelete.some(item => item.id === 'p2'), false);
+  assert.equal(readAlbum().length, 23);
+
+  // Deleting a photo frees a slot so a new photo can be saved cleanly
+  const afterFreeRes = trySaveAlbumPhoto({ id: 'p25', dataUrl: 'data:image/jpeg;base64,ZZ' });
+  assert.equal(afterFreeRes.saved, true);
+  assert.equal(readAlbum().length, 24);
+  assert.equal(readAlbum()[0].id, 'p25');
+
+  // Legacy 4-field album entry loads safely & sanitizer rejects malformed/oversized/unsafe URLs
+  globalThis.localStorage = memStore({
+    [ALBUM_KEY]: JSON.stringify([
+      { id: 'legacy-1', title: '散步留念', filename: 'legacy.png', dataUrl: 'data:image/png;base64,OLD' },
+      { id: 'bad-proto', dataUrl: 'javascript:alert(1)' },
+      { id: 'bad-http', dataUrl: 'https://example.com/a.png' },
+      { id: '', dataUrl: 'data:image/png;base64,AA' }
+    ])
+  });
+  const legacyAlbum = readAlbum();
+  assert.equal(legacyAlbum.length, 1);
+  assert.equal(legacyAlbum[0].id, 'legacy-1');
+  assert.equal(legacyAlbum[0].title, '散步留念');
+  assert.equal(sanitizeAlbumEntry({ id: 'huge', dataUrl: 'data:image/png;base64,' + 'A'.repeat(200000) }), null);
+  const longMeta = sanitizeAlbumEntry({
+    id: 'trim-meta',
+    dataUrl: 'data:image/png;base64,AA',
+    bearName: '這是一段超過二十個字的超長名稱測試字串用來驗證裁切',
+    caption: '長句'.repeat(50)
+  });
+  assert.ok(longMeta.bearName.length <= 20);
+  assert.ok(longMeta.caption.length <= 64);
 
   // Quota-limited album storage trims oldest entries instead of crashing
   let storedAlbum = JSON.stringify([

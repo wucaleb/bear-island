@@ -6,6 +6,9 @@ import {
   pickLocationLine,
   pickPolicyFeedbackLine,
   canvassLineFor,
+  PHOTO_BEAR_REACTIONS,
+  PHOTO_SCENE_CAPTIONS,
+  buildPhotoMetadata,
   residentDialogue,
   residentActivityFor,
   residentLocationFor,
@@ -3929,5 +3932,34 @@ for (const brokenState of [
   assert.equal(advanceGatherFeedback(null, 1).phase, 'done');
   assert.doesNotThrow(() => createGatherFeedback(null, { point: 'bad', riseDuration: -1 }));
 }
+
+// Photo Mode phase 1 (#168): 5-bear personality photo captions, scene short phrases & [0] priority safety
+assert.equal(Object.keys(PHOTO_BEAR_REACTIONS).length, 5);
+for (const bear of residents) {
+  const meta = buildPhotoMetadata({
+    sceneId: 'beach',
+    sceneName: '貝殼沙灘',
+    day: 4,
+    periodText: '午後',
+    weatherLabel: '晴天',
+    nearbyBear: { id: bear.id, name: bear.name }
+  });
+  assert.equal(meta.bearId, bear.id);
+  assert.equal(meta.bearName, bear.name);
+  assert.equal(meta.caption, PHOTO_BEAR_REACTIONS[bear.id]);
+  assert.ok(meta.title.includes(bear.name));
+  assert.ok(meta.dateLabel.includes('第 4 天'));
+}
+assert.match(PHOTO_BEAR_REACTIONS['bear-02'], /慢慢/);
+assert.match(PHOTO_BEAR_REACTIONS['bear-03'], /水彩|光線/);
+assert.match(PHOTO_BEAR_REACTIONS['bear-04'], /……/);
+assert.match(PHOTO_BEAR_REACTIONS['bear-05'], /超級|哇/);
+
+const soloPhotoMeta = buildPhotoMetadata({ sceneId: 'cafe', sceneName: '海濱咖啡廳', day: 2, periodText: '清晨', weatherLabel: '晴天' });
+assert.equal(soloPhotoMeta.bearId, '');
+assert.equal(soloPhotoMeta.caption, PHOTO_SCENE_CAPTIONS.cafe);
+const customNoteMeta = buildPhotoMetadata({ sceneId: 'island', sceneName: '小熊島環島散步', nearbyBear: { id: 'bear-01', name: '小濤' }, customNote: '今日晴朗散步' });
+assert.equal(customNoteMeta.caption, '今日晴朗散步');
+assert.doesNotThrow(() => buildPhotoMetadata(null));
 
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, fishing feel, and gathering feedback tests passed!');

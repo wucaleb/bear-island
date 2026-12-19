@@ -426,38 +426,103 @@ export function writeSave(state, storage = globalThis.localStorage) {
   }
 }
 
-export function readAlbum() {
+export const ALBUM_KEY = albumKey;
+export const MAX_ALBUM_PHOTOS = 24;
+export const MAX_ALBUM_DATA_URL_LENGTH = 180000;
+
+function cleanAlbumField(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  return val.replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
+}
+
+export function sanitizeAlbumEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = cleanAlbumField(raw.id, 48);
+  const dataUrl = typeof raw.dataUrl === 'string' ? raw.dataUrl.trim() : '';
+  if (!id || dataUrl.length < 5 || dataUrl.length > MAX_ALBUM_DATA_URL_LENGTH) return null;
+  // Require data: URI (blocks javascript:, http:, arbitrary strings while keeping unit test fixtures compatible)
+  if (!/^data:(?:image\/(?:png|jpeg|webp);base64,|[^,;]{1,32}$|[a-z0-9.+-]+\/[a-z0-9.+-]+|[0-9a-zA-Z+/=])/i.test(dataUrl) && !dataUrl.startsWith('data:')) {
+    return null;
+  }
+  if (!dataUrl.startsWith('data:')) return null;
+  if (/^data:text\/html/i.test(dataUrl)) return null;
+  const entry = { id, dataUrl };
+  const title = cleanAlbumField(raw.title, 48);
+  const filename = cleanAlbumField(raw.filename, 64);
+  const sceneId = cleanAlbumField(raw.sceneId, 32);
+  const sceneName = cleanAlbumField(raw.sceneName, 32);
+  const dateLabel = cleanAlbumField(raw.dateLabel, 40);
+  const bearId = cleanAlbumField(raw.bearId, 16);
+  const bearName = cleanAlbumField(raw.bearName, 20);
+  const caption = cleanAlbumField(raw.caption, 64);
+  if (title) entry.title = title;
+  if (filename) entry.filename = filename;
+  if (sceneId) entry.sceneId = sceneId;
+  if (sceneName) entry.sceneName = sceneName;
+  if (dateLabel) entry.dateLabel = dateLabel;
+  if (Number.isInteger(raw.day) && raw.day >= 1) entry.day = raw.day;
+  if (bearId) entry.bearId = bearId;
+  if (bearName) entry.bearName = bearName;
+  if (caption) entry.caption = caption;
+  return entry;
+}
+
+export function sanitizeAlbum(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const clean = sanitizeAlbumEntry(item);
+    if (!clean || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    out.push(clean);
+    if (out.length >= MAX_ALBUM_PHOTOS) break;
+  }
+  return out;
+}
+
+export function readAlbum(storage = globalThis.localStorage) {
   try {
-    const raw = JSON.parse(localStorage.getItem(albumKey));
-    if (!Array.isArray(raw)) return [];
-    return raw.filter(item => item && typeof item.id === 'string' && typeof item.dataUrl === 'string').slice(0, 6);
+    if (!storage?.getItem) return [];
+    const raw = JSON.parse(storage.getItem(albumKey));
+    return sanitizeAlbum(raw);
   } catch {
     return [];
   }
 }
 
-export function saveAlbumPhoto(entry) {
-  const list = readAlbum().filter(item => item.id !== entry.id);
-  list.unshift(entry);
-  while (list.length > 6) list.pop();
+export function trySaveAlbumPhoto(entry, storage = globalThis.localStorage) {
+  const clean = sanitizeAlbumEntry(entry);
+  const current = readAlbum(storage);
+  if (!clean) return { saved: false, full: false, reason: 'invalid', album: current };
+  const exists = current.some(item => item.id === clean.id);
+  if (!exists && current.length >= MAX_ALBUM_PHOTOS) {
+    return { saved: false, full: true, reason: 'full', album: current };
+  }
+  const list = [clean, ...current.filter(item => item.id !== clean.id)];
   try {
-    localStorage.setItem(albumKey, JSON.stringify(list));
-    return list;
+    storage.setItem(albumKey, JSON.stringify(list));
+    return { saved: true, full: false, reason: 'ok', album: list };
   } catch {
     // Trim oldest entries if localStorage quota is tight
     while (list.length > 1) {
       list.pop();
       try {
-        localStorage.setItem(albumKey, JSON.stringify(list));
-        return list;
+        storage.setItem(albumKey, JSON.stringify(list));
+        return { saved: true, full: false, reason: 'trimmed', album: list };
       } catch {}
     }
-    return null;
+    return { saved: false, full: false, reason: 'quota', album: current };
   }
 }
 
-export function deleteAlbumPhoto(id) {
-  const list = readAlbum().filter(item => item.id !== id);
-  try { localStorage.setItem(albumKey, JSON.stringify(list)); } catch {}
+export function saveAlbumPhoto(entry, storage = globalThis.localStorage) {
+  const res = trySaveAlbumPhoto(entry, storage);
+  return res.saved ? res.album : null;
+}
+
+export function deleteAlbumPhoto(id, storage = globalThis.localStorage) {
+  const list = readAlbum(storage).filter(item => item.id !== id);
+  try { storage?.setItem?.(albumKey, JSON.stringify(list)); } catch {}
   return list;
 }
