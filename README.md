@@ -182,4 +182,4 @@ GitHub Actions CI（`.github/workflows/test.yml`）於 `pull_request` 與 `push`
 - `node tests/dialogue.mjs`：檢查 5 隻小熊晴／陰／雨多句對話與室內／夜間變體、無效天氣防呆及對話優先順序
 - `python3 build-offline.py`：產出 `bear-island-dev-offline.html` 並以 `node --check` 驗證內嵌 JS
 
-另有本機自動巡檢工具測試 `node tests/auto-dev-watch.mjs`（測試 `tools/auto-dev-watch.sh`，見 [Auto-Dev 工具說明](tools/README.md)，未納入 CI workflow）。完整開發紀錄與已知限制見 [完整進度與測試](PROGRESS.md) 及 [計畫與驗收](PLAN.md)。
+另有本機自動巡檢工具測試 `node tests/auto-dev-watch.mjs`（測試 `tools/auto-dev-watch.sh`，見 [Auto-Dev 工具說明](tools/README.md)，未納入 CI workflow）；美術投遞箱工具測試 `node tests/art-inbox.mjs`（測試 `tools/art-inbox.sh`，已納入 CI）。完整開發紀錄與已知限制見 [完整進度與測試](PROGRESS.md) 及 [計畫與驗收](PLAN.md)。
