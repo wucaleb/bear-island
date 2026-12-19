@@ -7,7 +7,7 @@ import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, rende
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -1389,6 +1389,7 @@ async function start() {
       const camera = this.cameras.main;
       this.ui.close();
       this.marker.clear();
+      this.selection?.clear();
       this.sceneEffects = {
         indoors:isIndoors(destination),
         isIsland:destination === map,
@@ -1453,8 +1454,6 @@ async function start() {
             slotKey: act.room + ':' + act.period + ':' + act.source
           };
         });
-        for (const {pin,room} of locations) this.pin(pin,room ? 0xe4a55e : 0xa17950,room ? 6.2 : 4.1);
-        this.pin([435, 530], 0x3b8ea5, 5.2);
         if (hasMayorPolicy(state, 'park')) {
           for (const [fx, fy, petal] of [[212, 444, 0xf6c5cc], [250, 442, 0xf8e5a8]]) {
             const fg = this.add.graphics().setDepth(fy);
@@ -1506,9 +1505,8 @@ async function start() {
             const [sx, sy] = shelf.point;
             const bg = this.add.graphics().setDepth(sy - 0.5);
             const y = sy * this.floorScale;
-            bg.fillStyle(0x4b778d, 0.92).fillRoundedRect(sx - 18, y - 5, 11, 4, 1);
-            bg.fillStyle(0xc86d51, 0.92).fillRoundedRect(sx - 17, y - 9, 10, 4, 1);
-            bg.fillStyle(0xe0b25c, 0.94).fillRoundedRect(sx - 16, y - 12, 9, 3, 1);
+            // 以暖木紙卷質感小光暈取代原本生硬的紅黃藍三色方塊
+            bg.fillStyle(0xf5ead2, 0.42).fillEllipse(sx - 12, y - 2, 12, 4);
             this.world.push(bg);
           }
         }
@@ -2021,30 +2019,31 @@ async function start() {
       const profile = characters.get(r.sprite);
       const scale = scaleForProfile(profile, roomHeight);
       if (visit.seated) {
-        const py = visit.point[1] * this.floorScale;
+        const placement = computeMayorSeatPlacement(profile, visit, this.floorScale, roomHeight);
         const texKey = 'mayor-seat-' + r.id;
         const srcTex = this.textures.get(r.sprite);
-        const baseFrame = srcTex.get(profile.idle[visit.facing] ?? profile.idle.down);
-        const joints = seatJoints(profile, visit.facing ?? 'down');
-        const canvasTex = this.textures.exists(texKey)
-          ? this.textures.get(texKey)
-          : this.textures.createCanvas(texKey, profile.frameWidth, profile.frameHeight);
+        const facing = visit.facing ?? 'down';
+        const baseFrame = srcTex.get(profile.idle[facing] ?? profile.idle.down);
+        const joints = seatJoints(profile, facing);
+        const illustrationKey = profile.seatIllustrations?.front;
+        const illustration = illustrationKey && this.textures.exists(illustrationKey)
+          ? this.textures.get(illustrationKey).getSourceImage()
+          : null;
+        if (this.textures.exists(texKey)) this.textures.remove(texKey);
+        const canvasTex = this.textures.createCanvas(texKey, profile.frameWidth, profile.frameHeight);
         const ctx = canvasTex.context;
         paintSeatPose(ctx, baseFrame, joints, 1);
-        if (Number.isFinite(visit.deskClipY)) {
-          const displayH = profile.displayHeight * scale;
-          const worldTop = py - profile.origin[1] * displayH;
-          const clipWorldY = visit.deskClipY * this.floorScale;
-          const ratio = (clipWorldY - worldTop) / displayH;
-          const clipPx = Math.max(0, Math.min(profile.frameHeight, Math.round(ratio * profile.frameHeight)));
-          if (clipPx < profile.frameHeight) {
-            ctx.clearRect(0, clipPx, profile.frameWidth, profile.frameHeight - clipPx);
-          }
+        if (illustration) {
+          const seatScale = profile.seatScale?.front ?? 1;
+          blendSeatIllustration(ctx, illustration, 1, false, profile.seatOriginalAbove ?? 0, seatScale, joints.hip);
+        }
+        if (placement && placement.clipPx < profile.frameHeight) {
+          ctx.clearRect(0, placement.clipPx, profile.frameWidth, profile.frameHeight - placement.clipPx);
         }
         canvasTex.refresh();
-        const sprite = this.add.image(visit.point[0], py, texKey)
-          .setOrigin(...profile.origin)
-          .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
+        const sprite = this.add.image(placement?.worldX ?? visit.point[0], placement?.worldY ?? (visit.point[1] * this.floorScale), texKey)
+          .setOrigin(placement?.originX ?? 0.5, placement?.originY ?? profile.origin[1])
+          .setDisplaySize(placement?.displayWidth ?? (profile.displayWidth * scale), placement?.displayHeight ?? (profile.displayHeight * scale))
           .setDepth(visit.point[1]);
         this.world.push(sprite);
         return {
@@ -2052,12 +2051,12 @@ async function start() {
           shadow: null,
           data: r,
           profile,
-          scale,
+          scale: placement?.scale ?? scale,
           indoorVisit: visit,
           slotKey,
-          pos: { x: visit.point[0], y: visit.point[1] },
+          pos: { x: placement?.x ?? visit.point[0], y: placement?.seatY ?? visit.point[1] },
           vel: { x: 0, y: 0 },
-          facing: visit.facing ?? 'down',
+          facing,
           walkDistance: 0,
           stall: 0,
           patrol: null,
@@ -2117,10 +2116,8 @@ async function start() {
     }
 
     pin([x,floorY],color,radius) {
-      const y = floorY * this.floorScale;
-      this.marker.fillStyle(0x503d30,0.42).fillCircle(x,y+1,radius+1);
-      this.marker.fillStyle(0xffefd0,0.96).fillCircle(x,y,radius);
-      this.marker.fillStyle(color).fillCircle(x,y,radius*.48);
+      // 不再常駐繪製白底中心色點之甜甜圈標記；改由靠近時於 drawDynamicEffects 呈現柔和微光
+      void x; void floorY; void color; void radius;
     }
 
     refreshInteractions() {
@@ -2191,16 +2188,8 @@ async function start() {
     }
 
     drawRoomPins() {
-      if (this.current === map) return;
+      // 不在室內或島上常駐甜甜圈圓圈標記，維持繪本乾淨背景
       this.marker.clear();
-      for (const item of this.interactions) {
-        if (item.kind === 'treasure' || item.kind === 'daily-event') continue;
-        if (this.trackRace && this.current.id === 'park' && item.name === '紅土起跑線') continue;
-        if (item !== (this.seat?.item?.baseItem ?? this.seat?.item) && item !== this.sleep?.item) {
-          const color = item.kind === 'exit' ? 0x648960 : (item.kind === 'portal' || item.kind === 'elevator') ? 0xc9933b : 0xaf754c;
-          this.pin(item.point,color,6);
-        }
-      }
     }
 
     drawDynamicEffects(time) {
@@ -2209,10 +2198,19 @@ async function start() {
       if (this.walkTarget) {
         const wx = this.walkTarget.x;
         const wy = this.walkTarget.y * this.floorScale;
-        const ring = 6 + pulse * 4;
-        this.sparkleLayer.fillStyle(0xfff4d0, 0.22 + pulse * 0.14).fillCircle(wx, wy, ring);
-        this.sparkleLayer.lineStyle(1.8, 0xfff7dc, 0.9).strokeCircle(wx, wy, ring);
-        this.sparkleLayer.fillStyle(0x3b7a62, 0.85).fillCircle(wx, wy, 2.4);
+        const ring = 5.5 + pulse * 3.2;
+        this.sparkleLayer.fillStyle(0xfff4d0, 0.14 + pulse * 0.1).fillEllipse(wx, wy, ring * 2, ring * 1.1);
+        this.sparkleLayer.lineStyle(1.3, 0xfff7dc, 0.65).strokeEllipse(wx, wy, ring * 2, ring * 1.1);
+      }
+      if (this.position && !this.fishing && !this.trackRace && !this.seat && !this.sleep) {
+        const nearDoor = this.nearbyEntrance(this.position.x, this.position.y);
+        const nearObj = nearDoor ? null : this.nearbyInteraction(this.position.x, this.position.y)?.item;
+        const focusPt = nearDoor?.point ?? nearObj?.point;
+        if (focusPt && (!nearObj || (nearObj.kind !== 'treasure' && nearObj.kind !== 'daily-event' && nearObj.kind !== 'daily-surprise'))) {
+          const fx = focusPt[0];
+          const fy = focusPt[1] * this.floorScale;
+          this.sparkleLayer.fillStyle(0xffe7a8, 0.18 + pulse * 0.14).fillEllipse(fx, fy, 18 + pulse * 4, 8 + pulse * 2);
+        }
       }
       let sparkleIdx = 0;
       const hasSparkleTex = this.textures.exists('fx-sparkle');

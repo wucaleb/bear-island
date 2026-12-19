@@ -2123,12 +2123,63 @@ export function dailyGoalsForDay(day = 1, state = null) {
 
 export const MAYOR_SEAT = {
   room: 'hall-3f',
-  point: [447, 174],
-  talkPoint: [447, 238],
+  point: [450, 155],
+  talkPoint: [450, 238],
   facing: 'down',
   seated: true,
-  deskClipY: 147
+  deskClipY: 158,
+  seatBounds: { minX: 432, maxX: 468, minY: 146, maxY: 162 }
 };
+
+export function computeMayorSeatPlacement(profile, seatConfig = MAYOR_SEAT, floorScale = 1, roomCharacterHeight = 60) {
+  if (!profile || typeof profile !== 'object') return null;
+  const safeScale = Number.isFinite(floorScale) && floorScale > 0 ? floorScale : 1;
+  const frameH = Number.isFinite(profile.frameHeight) && profile.frameHeight > 0 ? profile.frameHeight : 320;
+  const frameW = Number.isFinite(profile.frameWidth) && profile.frameWidth > 0 ? profile.frameWidth : 320;
+  const dispH = Number.isFinite(profile.displayHeight) && profile.displayHeight > 0 ? profile.displayHeight : 46;
+  const dispW = Number.isFinite(profile.displayWidth) && profile.displayWidth > 0 ? profile.displayWidth : 46;
+  const bodyH = Number.isFinite(profile.bodyHeight) && profile.bodyHeight > 0 ? profile.bodyHeight : frameH;
+  const sizeScale = Number.isFinite(profile.sizeScale) && profile.sizeScale > 0 ? profile.sizeScale : 1;
+  const originX = Array.isArray(profile.origin) && Number.isFinite(profile.origin[0]) ? profile.origin[0] : 0.5;
+  const originYBase = Array.isArray(profile.origin) && Number.isFinite(profile.origin[1]) ? profile.origin[1] : 0.928125;
+
+  const scale = sizeScale * (roomCharacterHeight ? roomCharacterHeight / (dispH * (bodyH / frameH)) : 1);
+  const sole = Math.round(originYBase * frameH);
+  const hip = sole - Math.round(bodyH * 0.19);
+  const originY = hip / frameH;
+
+  const baseX = Array.isArray(seatConfig?.point) && Number.isFinite(seatConfig.point[0]) ? seatConfig.point[0] : MAYOR_SEAT.point[0];
+  const baseY = Array.isArray(seatConfig?.point) && Number.isFinite(seatConfig.point[1]) ? seatConfig.point[1] : MAYOR_SEAT.point[1];
+  // 較嬌小體型 (sizeScale < 1) 坐高背椅時依身形略墊高椅墊中心，避免肩頸沉進桌面
+  const cushionLift = sizeScale < 1 ? Math.min(7, (1 - sizeScale) * 16) : 0;
+  const seatY = Number((baseY - cushionLift).toFixed(2));
+  const worldX = baseX;
+  const worldY = seatY * safeScale;
+  const displayWidth = dispW * scale;
+  const displayHeight = dispH * scale;
+
+  const deskClipY = Number.isFinite(seatConfig?.deskClipY) ? seatConfig.deskClipY : MAYOR_SEAT.deskClipY;
+  const worldTop = worldY - originY * displayHeight;
+  const clipWorldY = deskClipY * safeScale;
+  const clipRatio = (clipWorldY - worldTop) / displayHeight;
+  const clipPx = Math.max(0, Math.min(frameH, Math.round(clipRatio * frameH)));
+
+  return {
+    x: baseX,
+    seatY,
+    worldX,
+    worldY,
+    originX,
+    originY,
+    scale,
+    displayWidth,
+    displayHeight,
+    frameWidth: frameW,
+    frameHeight: frameH,
+    deskClipY,
+    clipPx
+  };
+}
 
 export const INDOOR_BEAR_VISITS = {
   'bear-01': { room: 'cafe', point: [540, 225], facing: 'left' },
