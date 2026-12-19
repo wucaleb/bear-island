@@ -504,6 +504,29 @@ export const SEASON_DIALOGUES = Object.freeze({
   })
 });
 
+export const WINTER_SOLSTICE_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze([
+    '原來一年又這樣過去了啊。明年島上會有什麼新東西呢……好我會在思考看看！',
+    '好，那就說好了。冬至快樂，大家。'
+  ]),
+  'bear-02': Object.freeze([
+    '冬至到了。慢慢來就好，先吃一顆湯圓，暖暖的。',
+    '繞遠路是最快的捷徑。今年繞了好多路，最後還是回到這張長椅。'
+  ]),
+  'bear-03': Object.freeze([
+    '今年的楓葉緩緩的飄落……湯圓是粉紅色的，像天邊那一小片晚霞。',
+    '明年我要在路上種花，走到哪裡都有花看。'
+  ]),
+  'bear-04': Object.freeze([
+    '……嗯，我聽見了。是海的聲音，還有大家的聲音。',
+    '書中的故事還是要靠自己的努力去實踐。……明年，我也試試看。'
+  ]),
+  'bear-05': Object.freeze([
+    '哇！湯圓！我也可以端一碗嗎？我也可以！',
+    '明年我要繞更大的圈！超級大的那種！'
+  ])
+});
+
 /**
  * Deterministically resolve the current season from game day (7 days per season, cycling spring -> summer -> autumn -> winter).
  * Invalid days (0, negative, non-integer, non-number) safely fall back to day 1 (spring).
@@ -545,6 +568,46 @@ export function shouldIncludeSeasonLine(bearId, state = {}, options = {}) {
   const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
   const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
   return Math.abs(day + Math.floor(minutes / 180) + bearOffset) % 3 === 1;
+}
+
+/**
+ * Pick a personality-matched winter solstice tangyuan line for a bear during winter (7-day season cycle).
+ * Returns null outside winter or when bearId/data is invalid.
+ */
+export function pickWinterSolsticeLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : state?.day;
+  const season = seasonForDay(rawDay);
+  if (season.id !== 'winter') return null;
+
+  const source = options && Object.hasOwn(options, 'winterSolsticeDialogues')
+    ? options.winterSolsticeDialogues
+    : WINTER_SOLSTICE_DIALOGUES;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
+  const raw = Object.hasOwn(source, bearId) ? source[bearId] : null;
+  const choices = normalizeLineChoices(raw);
+  if (!choices.length) return null;
+
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(season.day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
+
+/**
+ * Deterministically decide whether a bear adds a winter solstice line during general winter chitchat.
+ * Always returns false outside winter.
+ */
+export function shouldIncludeWinterSolsticeLine(bearId, state = {}, options = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return false;
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : state?.day;
+  const season = seasonForDay(rawDay);
+  if (season.id !== 'winter') return false;
+  if (options?.includeWinterSolstice === true) return true;
+  if (options?.includeWinterSolstice === false) return false;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  return Math.abs(season.day + Math.floor(minutes / 180) + bearOffset) % 3 === 2;
 }
 
 export const POLICY_DIALOGUES = {};
@@ -897,6 +960,10 @@ export function residentDialogue(resident, state, options = {}) {
   if (options?.includeSeason === true || (!isSpecialContext && shouldIncludeSeasonLine(id, state, options))) {
     const seasonLine = pickSeasonLine(id, state, options);
     if (seasonLine) lines.push(seasonLine);
+  }
+  if (options?.includeWinterSolstice === true || (!isSpecialContext && shouldIncludeWinterSolsticeLine(id, state, options))) {
+    const winterSolsticeLine = pickWinterSolsticeLine(id, state, options);
+    if (winterSolsticeLine) lines.push(winterSolsticeLine);
   }
 
   const wish = dailyWishForBear(id, state.day ?? 1);

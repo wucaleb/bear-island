@@ -141,9 +141,12 @@ import {
   deliverDuePostcardReplies,
   resetPostcardDay,
   SEASON_DIALOGUES,
+  WINTER_SOLSTICE_DIALOGUES,
   seasonForDay,
   pickSeasonLine,
   shouldIncludeSeasonLine,
+  pickWinterSolsticeLine,
+  shouldIncludeWinterSolsticeLine,
   SHOP_PERIOD_ORDER,
   SHOP_PERIOD_LABELS,
   SHOP_PERIOD_MENUS,
@@ -3093,4 +3096,145 @@ assert.ok(pickOutfitCommentLine('bear-05', outfitCommentState), 'other bear can 
 const nextDayOutfitState = { ...outfitCommentState, day: 2 };
 assert.ok(pickOutfitCommentLine('bear-03', nextDayOutfitState), 'new day resets outfit comment allowance');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, and clothing shop daily/seasonal/bear-comment tests passed!');
+// Winter solstice tangyuan lines (#131): winter-only 5-bear pool, non-winter exclusion, priority [0] preservation, & bad-input safety
+const allSolsticeLines = new Set();
+for (const bear of residents) {
+  const pool = WINTER_SOLSTICE_DIALOGUES[bear.id];
+  assert.ok(Array.isArray(pool) && pool.length === 2, `${bear.id} must have 2 winter solstice lines`);
+  for (const line of pool) {
+    assert.ok(typeof line === 'string' && line.trim().length >= 10);
+    assert.equal(/扣分|排名|輸贏|限時搶購|任務獎勵/.test(line), false, `${bear.id} solstice line must stay warm and pressure-free`);
+    allSolsticeLines.add(line);
+  }
+}
+assert.equal(allSolsticeLines.size, residents.length * 2, 'All 10 winter solstice lines must be unique');
+
+// Personality & catchphrase fidelity (each bear's catchphrase appears in its solstice lines)
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-01'].join(' '), /好我會在思考看看！/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-02'].join(' '), /慢慢來就好/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-02'].join(' '), /繞遠路是最快的捷徑/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-03'].join(' '), /今年的楓葉緩緩的飄落……/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-04'].join(' '), /……嗯，我聽見了。/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-04'].join(' '), /書中的故事還是要靠自己的努力去實踐/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-05'].join(' '), /我也可以！/);
+assert.match(WINTER_SOLSTICE_DIALOGUES['bear-05'].join(' '), /超級/);
+
+// Non-winter days (spring/summer/autumn + invalid days) must never emit winter solstice lines
+for (const nonWinterDay of [1, 7, 8, 14, 15, 21, 29, 35, 0, -1, NaN, null, undefined, '22']) {
+  for (const bear of residents) {
+    assert.equal(pickWinterSolsticeLine(bear.id, { day: nonWinterDay, minutes: 720 }), null, `day=${String(nonWinterDay)} must not pick solstice line`);
+    assert.equal(shouldIncludeWinterSolsticeLine(bear.id, { day: nonWinterDay, minutes: 720 }), false);
+    assert.equal(shouldIncludeWinterSolsticeLine(bear.id, { day: nonWinterDay, minutes: 720 }, { includeWinterSolstice: true }), false);
+    const nonWinterLines = residentDialogue(
+      bear,
+      { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: nonWinterDay, minutes: 720 },
+      { room: 'island', includeWinterSolstice: true }
+    );
+    assert.equal(
+      nonWinterLines.some(l => allSolsticeLines.has(l)),
+      false,
+      `${bear.id} must never emit winter solstice line outside winter (day=${String(nonWinterDay)})`
+    );
+  }
+}
+
+// In winter (days 22..28 & 50..56), all 5 bears can reach both lines in residentDialogue general rotation
+for (const bear of residents) {
+  const pickedSet = new Set();
+  const dialogueSet = new Set();
+  let includedCount = 0;
+  let omittedCount = 0;
+  for (let day = 22; day <= 28; day++) {
+    for (const minutes of [600, 720, 900, 1080]) {
+      const st = { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day, minutes };
+      const picked = pickWinterSolsticeLine(bear, st);
+      assert.ok(WINTER_SOLSTICE_DIALOGUES[bear.id].includes(picked), `${bear.id} winter day ${day} must pick valid solstice line`);
+      pickedSet.add(picked);
+
+      const lines = residentDialogue(bear, st, { room: 'island' });
+      const hits = lines.filter(l => WINTER_SOLSTICE_DIALOGUES[bear.id].includes(l));
+      if (hits.length > 0) {
+        includedCount++;
+        for (const h of hits) dialogueSet.add(h);
+      } else {
+        omittedCount++;
+      }
+    }
+  }
+  assert.equal(pickedSet.size, 2, `${bear.id} pickWinterSolsticeLine must rotate through both lines in winter`);
+  assert.equal(dialogueSet.size, 2, `${bear.id} residentDialogue must reach both winter solstice lines in winter`);
+  assert.ok(includedCount > 0 && omittedCount > 0, `${bear.id} winter solstice lines should rotate naturally in daily chitchat`);
+
+  const suppressed = residentDialogue(
+    bear,
+    { ...freshSave(), player: bear.id === 'bear-01' ? 'bear-02' : 'bear-01', weather: 'sunny', day: 22, minutes: 720 },
+    { room: 'island', includeWinterSolstice: false }
+  );
+  assert.equal(suppressed.some(l => WINTER_SOLSTICE_DIALOGUES[bear.id].includes(l)), false, 'includeWinterSolstice: false suppresses solstice line');
+}
+
+// Second winter cycle (day 50) also activates winter solstice lines
+assert.ok(WINTER_SOLSTICE_DIALOGUES['bear-02'].includes(pickWinterSolsticeLine('bear-02', { day: 50, minutes: 720 })));
+
+// Special contexts in winter are not crowded by unforced solstice lines, and [0] priority is preserved when forced
+const winterStargazeProbe = residentDialogue(
+  seasonChatBear,
+  { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 22, minutes: 1260 },
+  { room: 'beach' }
+);
+assert.equal(winterStargazeProbe.some(l => allSolsticeLines.has(l)), false, 'Stargazing context must not be crowded by unforced solstice line');
+
+const winterMayorPang = residentDialogue(
+  pangpang,
+  { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 22, minutes: 720 },
+  { room: 'island', includeWinterSolstice: true }
+);
+assert.match(winterMayorPang[0], /第一屆小熊島市長胖胖/, 'Default mayor [0] priority preserved with winter solstice line');
+assert.ok(winterMayorPang.some(l => WINTER_SOLSTICE_DIALOGUES['bear-02'].includes(l)));
+
+const winterElectedMayor = residentDialogue(
+  xiaotao,
+  {
+    ...freshSave(),
+    player: 'bear-04',
+    weather: 'sunny',
+    day: 23,
+    minutes: 720,
+    election: { term: 2, mayorId: 'bear-01', mayorName: '小濤', winnerVotes: 4, winnerRate: 67, avgSupport: 65, mayorPolicies: ['cafe'], standings: [] }
+  },
+  { room: 'island', includeWinterSolstice: true }
+);
+assert.match(winterElectedMayor[0], /第 2 屆小熊島長 小濤/, 'Elected mayor [0] priority preserved with winter solstice line');
+assert.ok(winterElectedMayor.some(l => WINTER_SOLSTICE_DIALOGUES['bear-01'].includes(l)));
+
+const winterElectionCampaign = residentDialogue(
+  xiaotao,
+  { ...freshSave(), player: 'bear-04', weather: 'cloudy', day: 22, minutes: 720, ongoingElectionDay: 1 },
+  { room: 'island', includeWinterSolstice: true }
+);
+assert.match(winterElectionCampaign[0], /選戰第 1 天/, 'Ongoing election [0] priority preserved with winter solstice line');
+assert.ok(winterElectionCampaign.some(l => WINTER_SOLSTICE_DIALOGUES['bear-01'].includes(l)));
+
+const winterMorningDreamBear = residents.find(r => r.id === 'bear-03');
+const winterMorningDreamState = { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 22, minutes: 420 };
+const expectedWinterDream = pickMorningDreamLine('bear-03', winterMorningDreamState);
+assert.ok(expectedWinterDream);
+const winterMorningUnforced = residentDialogue(winterMorningDreamBear, winterMorningDreamState, { room: 'island' });
+assert.equal(winterMorningUnforced[0], expectedWinterDream, 'Morning dream [0] priority preserved in winter');
+assert.equal(winterMorningUnforced.some(l => allSolsticeLines.has(l)), false, 'Morning dream context not crowded by unforced solstice line');
+const winterMorningForced = residentDialogue(winterMorningDreamBear, winterMorningDreamState, { room: 'island', includeWinterSolstice: true });
+assert.equal(winterMorningForced[0], expectedWinterDream, 'Morning dream [0] priority preserved even with includeWinterSolstice: true');
+assert.ok(winterMorningForced.some(l => WINTER_SOLSTICE_DIALOGUES['bear-03'].includes(l)));
+
+// Prototype-pollution & malformed winterSolsticeDialogues override safety
+for (const badId of [null, undefined, '', 'bear-99', '__proto__', 'constructor']) {
+  assert.equal(pickWinterSolsticeLine(badId, { day: 22, minutes: 720 }), null);
+  assert.equal(shouldIncludeWinterSolsticeLine(badId, { day: 22, minutes: 720 }), false);
+}
+for (const brokenData of [null, undefined, [], {}, { 'bear-01': [] }, { 'bear-01': ['', '   ', null, 123] }]) {
+  assert.doesNotThrow(() => {
+    assert.equal(pickWinterSolsticeLine('bear-01', { day: 22, minutes: 720 }, { winterSolsticeDialogues: brokenData }), null);
+  });
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, and clothing shop daily/seasonal/bear-comment tests passed!');
