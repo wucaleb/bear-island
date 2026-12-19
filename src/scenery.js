@@ -219,3 +219,72 @@ export function renderHarborVisitor(scene, visitor, boatPoint, visitorPoint, flo
   objects.push(g, label);
   return { objects, boat, visitorGraphic: g, label };
 }
+
+export function renderDailySurprise(scene, surprise, floorScale = 1) {
+  const objects = [];
+  if (!scene || !surprise) return { objects, surprise: null, ship: null };
+
+  const [x, y] = surprise.point ?? [0, 0];
+  const wy = y * floorScale;
+  let ship = null;
+
+  if (surprise.effectKind === 'rainbow') {
+    const g = scene.add.graphics({ x: x + 28, y: wy - 44 }).setDepth(2);
+    const arcs = [
+      [54, 0xf29a9a, 0.24],
+      [50, 0xf5be88, 0.24],
+      [46, 0xf7e396, 0.25],
+      [42, 0xa8d5a2, 0.24],
+      [38, 0x95cde2, 0.24],
+      [34, 0xb8a8de, 0.23]
+    ];
+    for (const [radius, col, alpha] of arcs) {
+      g.lineStyle(4, col, alpha);
+      g.beginPath();
+      g.arc(0, 12, radius, Math.PI, 0, false);
+      g.strokePath();
+    }
+    const ground = scene.add.graphics({ x, y: wy }).setDepth(y - 1);
+    ground.fillStyle(0xfcf6de, 0.26).fillEllipse(0, 0, 26, 9);
+    objects.push(g, ground);
+  } else if (surprise.effectKind === 'bottle') {
+    const g = scene.add.graphics({ x, y: wy }).setDepth(y);
+    g.fillStyle(0x4c4b35, 0.22).fillEllipse(0, 2, 16, 6);
+    g.fillStyle(0xffffff, 0.35).fillEllipse(-4, 4, 24, 6);
+    // 藍綠透明玻璃瓶與軟木塞
+    g.fillStyle(0x7cc4bf, 0.85).fillRoundedRect(-6, -3, 12, 6, 2.2);
+    g.lineStyle(1, 0x457d7a, 0.7).strokeRoundedRect(-6, -3, 12, 6, 2.2);
+    g.fillStyle(0xf5eedb, 0.92).fillRect(-3.5, -1.5, 6, 2.8);
+    g.fillStyle(0xa8764c, 0.95).fillRect(5.5, -1.8, 2.8, 3.6);
+    objects.push(g);
+  } else if (surprise.effectKind === 'ship') {
+    const [sx, sy] = surprise.visualPoint ?? [845, 72];
+    ship = scene.add.graphics({ x: sx, y: sy * floorScale }).setDepth(3);
+    ship.fillStyle(0xffffff, 0.22).fillEllipse(0, 6, 34, 6);
+    ship.fillStyle(0x526473, 0.78).fillRoundedRect(-12, -2, 24, 5, 2.5);
+    ship.fillStyle(0xf7f2e6, 0.82)
+      .fillTriangle(-5, -3, 2, -22, 2, -3)
+      .fillTriangle(3, -3, 10, -16, 3, -3);
+    const scope = scene.add.graphics({ x, y: wy }).setDepth(y);
+    scope.fillStyle(0x4c4b35, 0.24).fillEllipse(0, 1, 10, 4);
+    scope.fillStyle(0x7c5a3e, 0.95).fillRect(-1, -13, 2, 13);
+    scope.fillStyle(0xb5884a, 0.96).fillRoundedRect(-4.5, -15, 10, 3.4, 1.2);
+    objects.push(ship, scope);
+  } else if (surprise.effectKind === 'meteor') {
+    const g = scene.add.graphics({ x, y: wy }).setDepth(y - 1);
+    g.fillStyle(0x5c7288, 0.65).fillRoundedRect(-11, -3, 22, 7, 2);
+    g.lineStyle(1, 0xd8d3bc, 0.65).strokeRoundedRect(-11, -3, 22, 7, 2);
+    g.fillStyle(0xfff1ae, 0.92).fillCircle(-5, -1, 1.6).fillCircle(5, 0.5, 1.4);
+    objects.push(g);
+  } else {
+    // 稀有蝴蝶群棲息的野花草叢
+    const g = scene.add.graphics({ x, y: wy }).setDepth(y - 1);
+    g.fillStyle(0x6e9866, 0.75).fillEllipse(-5, 0, 15, 7).fillEllipse(6, 1, 13, 6);
+    for (const [fx, fy, col] of [[-6, -3, 0xf6c2cc], [0, -4, 0xf8e59d], [6, -2.5, 0xb8dbf2]]) {
+      g.fillStyle(col, 0.94).fillCircle(fx, fy, 2.2);
+    }
+    objects.push(g);
+  }
+
+  return { objects, surprise, ship, shipBaseX: ship?.x ?? null };
+}

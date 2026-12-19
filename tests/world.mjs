@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -355,4 +355,33 @@ for (const mSpot of milestoneSpots.filter(s => s.scene === 'island')) {
 }
 assert.ok(harborVisitorForDay(2), 'day 2 must host a deterministic harbor visitor');
 
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+// Daily rare surprises (#144): at least 5 data-driven surprises, walkable, reachable, non-blocking
+const surprisesRaw = read('scenery/daily-surprises.json');
+setDailySurprises(surprisesRaw);
+const surpriseSpots = getDailySurprises();
+assert.ok(surpriseSpots.length >= 5, 'daily-surprises.json must define at least 5 surprises');
+assert.equal(new Set(surpriseSpots.map(s => s.id)).size, surpriseSpots.length, 'surprise IDs must be unique');
+for (const expectedId of ['meteor-shower', 'beach-bottle', 'plaza-rainbow', 'rare-butterflies', 'lighthouse-ship']) {
+  assert.ok(surpriseSpots.some(s => s.id === expectedId), 'daily-surprises.json must include ' + expectedId);
+}
+for (const sp of surpriseSpots) {
+  const world = sp.scene === 'island' ? map : roomById.get(sp.scene);
+  assert.ok(world, `${sp.id} references valid scene ${sp.scene}`);
+  assert.ok(walkable(world, ...sp.point), `${sp.id} interaction point must be walkable at ${sp.point}`);
+  const sceneReach = sp.scene === 'island' ? reachable : flood(world, world.spawn);
+  assert.ok(sceneReach(sp.point), `${sp.id} must be reachable from scene spawn`);
+  const path = findPath(world, world.spawn, sp.point);
+  assert.ok(path.length >= 1, `${sp.id} must have A* path from spawn`);
+  const blockers = sp.scene === 'island'
+    ? [...topLevelRooms.map(r => r.outdoor), map.spawn, harborCfg.point, ...milestoneSpots.filter(m => m.scene === 'island').map(m => m.point), ...hiddenSpots.filter(h => h.room === 'island').map(h => h.point)]
+    : [world.spawn, ...(world.exit ? [world.exit] : []), ...(world.interactions ?? []).map(i => i.point), ...milestoneSpots.filter(m => m.scene === sp.scene).map(m => m.point), ...hiddenSpots.filter(h => h.room === sp.scene).map(h => h.point)];
+  for (const pt of blockers) {
+    assert.ok(Math.hypot(pt[0] - sp.point[0], pt[1] - sp.point[1]) >= 28, `${sp.id} must not overlap existing marker/door ${pt}`);
+  }
+  if (sp.visualPoint) {
+    assert.ok(!walkable(world, ...sp.visualPoint), `${sp.id} distant ship visualPoint must stay on water`);
+    assert.ok(sp.visualPoint[0] >= 10 && sp.visualPoint[0] <= world.size[0] - 10 && sp.visualPoint[1] >= 10 && sp.visualPoint[1] <= world.size[1] - 10);
+  }
+}
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, building/pier collision and '+(route.length-1)+' marathon sections passed.');

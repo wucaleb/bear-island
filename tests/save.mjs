@@ -1430,6 +1430,8 @@ const legacyNoVisitorGift = readSave(memStore({
   [SAVE_KEY]: JSON.stringify({ version: 1, day: 5, player: 'bear-01' })
 }));
 assert.equal(legacyNoVisitorGift.visitorGiftDay, 0, 'legacy save missing visitorGiftDay defaults to 0');
+assert.deepEqual(legacyNoVisitorGift.dailySurprise, { day: 0, id: null, seen: false, wishLabel: '' }, 'legacy save missing dailySurprise defaults cleanly');
+assert.deepEqual(legacyNoVisitorGift.surprisesSeen, [], 'legacy save missing surprisesSeen defaults to []');
 
 const visitorGiftStore = memStore();
 writeSave({ ...freshSave(), day: 5, visitorGiftDay: 5, bag: ['sea-latte'] }, visitorGiftStore);
@@ -1442,4 +1444,26 @@ for (const badGiftDay of [-1, 2.5, 'today', null]) {
   assert.equal(sanitized.visitorGiftDay, 0, 'invalid visitorGiftDay sanitizes to 0');
 }
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, and harbor visitor gift save tests passed.');
+// Daily surprise state round-trip & sanitization (#144)
+assert.deepEqual(defaults.dailySurprise, { day: 0, id: null, seen: false, wishLabel: '' });
+assert.deepEqual(defaults.surprisesSeen, []);
+
+const surpriseStore = memStore();
+writeSave({
+  ...freshSave(),
+  day: 4,
+  dailySurprise: { day: 4, id: 'meteor-shower', seen: true, wishLabel: '願小熊島一直安穩溫柔' },
+  surprisesSeen: ['plaza-rainbow', 'meteor-shower']
+}, surpriseStore);
+const surpriseLoaded = readSave(surpriseStore);
+assert.deepEqual(surpriseLoaded.dailySurprise, { day: 4, id: 'meteor-shower', seen: true, wishLabel: '願小熊島一直安穩溫柔' });
+assert.deepEqual(surpriseLoaded.surprisesSeen, ['plaza-rainbow', 'meteor-shower']);
+
+const corruptSurprise = readSave(memStore({
+  [SAVE_KEY]: '{"version":1,"day":3,"dailySurprise":{"day":-2,"id":"","seen":true,"__proto__":{"polluted":true}},"surprisesSeen":["beach-bottle",123,"beach-bottle",""]}'
+}));
+assert.deepEqual(corruptSurprise.dailySurprise, { day: 0, id: null, seen: false, wishLabel: '' });
+assert.deepEqual(corruptSurprise.surprisesSeen, ['beach-bottle']);
+assert.equal(({}).polluted, undefined);
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, and daily surprise save tests passed.');

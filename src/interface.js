@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -498,6 +498,41 @@ export function bindInterface(state, bears, places, actions) {
       evNoteEl.textContent = ev.resolved
         ? '✓ 今日島嶼日常小插曲「' + ev.title + '」已完成（可隨時自由探索其他角落）'
         : '✨ 今日可選小插曲 · ' + ev.title + '：' + ev.hint;
+    }
+    const surpriseNoteEl = by('daily-surprise-note');
+    const dailySurprise = dailySurpriseForDay(state.day ?? 1, state);
+    if (surpriseNoteEl) {
+      if (!dailySurprise) {
+        surpriseNoteEl.textContent = '';
+      } else if (dailySurprise.resolved) {
+        const wishPart = dailySurprise.wishLabel ? '（許下心願：「' + dailySurprise.wishLabel + '」）' : '';
+        surpriseNoteEl.textContent = '✓ 今日小驚喜「' + dailySurprise.icon + ' ' + dailySurprise.title + '」已收進手札記憶' + wishPart + '。';
+      } else {
+        surpriseNoteEl.textContent = dailySurprise.icon + ' 今日稀有小驚喜 · ' + dailySurprise.title + '：' + dailySurprise.hint;
+      }
+    }
+    const surprisePool = getDailySurprises();
+    const seenSurprises = new Set(state.surprisesSeen ?? []);
+    const surpriseCountEl = by('daily-surprise-count');
+    const surpriseListEl = by('daily-surprises');
+    if (surpriseCountEl && surpriseListEl) {
+      const totalSeen = surprisePool.filter(s => seenSurprises.has(s.id)).length;
+      surpriseCountEl.textContent = '已遇見 ' + totalSeen + '／' + surprisePool.length + ' 種小熊島季節與晴雨驚喜（慢慢遇見就好，錯過不會有任何懲罰）';
+      surpriseListEl.replaceChildren(...surprisePool.map(item => {
+        const seen = seenSurprises.has(item.id);
+        const isToday = dailySurprise?.id === item.id;
+        const li = document.createElement('li');
+        li.dataset.found = String(seen);
+        if (seen) {
+          const extraWish = (isToday && dailySurprise?.wishLabel) ? '｜心願：「' + dailySurprise.wishLabel + '」' : '';
+          li.textContent = item.icon + ' ' + item.title + '（' + item.area + '）：' + item.notebookNote + extraWish;
+        } else {
+          li.textContent = isToday
+            ? item.icon + ' 今日線索 · ' + item.title + '：' + item.hint
+            : '✧ 尚未遇見的驚喜 · ' + item.area;
+        }
+        return li;
+      }));
     }
     const weatherBox = by('tomorrow-weather-box');
     if (weatherBox) {
