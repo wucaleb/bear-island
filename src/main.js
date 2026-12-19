@@ -2414,7 +2414,7 @@ async function start() {
       }
       sound.play('checkpoint');
       this.ui.setRunHud(true,'🐾 0/' + session.checkpoints.length + ' · 往' + session.checkpoints[0].name,'00:00.0');
-      this.ui.notify('環島散步挑戰開始！依序走過 5 個金色光圈檢查點，慢慢欣賞島上風景吧！');
+      this.ui.notify('🐾 散步開始！依序經過 5 個光圈檢查點');
     }
 
     startTrackRace(rivalBear) {
@@ -2467,7 +2467,7 @@ async function start() {
       };
       this.drawRoomPins();
       this.ui.setRunHud(true, '🏁 準備起跑 · 對手 ' + rival.name, '3');
-      this.ui.notify('準備起跑！沿紅土跑道順時針跑 2 圈，按 Space 衝刺！');
+      this.ui.notify('🏁 跑 2 圈 · Space 衝刺！');
     }
 
     cancelTrackRace(silent = false) {
@@ -2679,7 +2679,7 @@ async function start() {
       const distClay = distanceToTrack(this.trackMetrics, this.position.x, this.position.y);
       if (distClay > 26 && !race.offTrackWarned) {
         race.offTrackWarned = true;
-        this.ui.notify('踏出紅土跑道速度會變慢喔，貼近紅土過彎最快！');
+        this.ui.notify('⚠️ 貼近紅土過彎最快');
       }
 
       // Gate checks (4 gates per lap, 2 laps)
@@ -2688,7 +2688,7 @@ async function start() {
         if (race.step === TRACK_GATES.length) {
           sound.play('checkpoint');
           this.spawnFloatingGlyph(this.position.x, this.position.y * fs - 26, '第2圈!', '#385c4e', '#fffaf0', 22, 1.3);
-          this.ui.notify('通過第 1 圈！最後一圈全力衝線！');
+          this.ui.notify('🏁 第 2 圈 · 衝刺！');
         } else if (race.step >= TRACK_GATES.length * 2) {
           this.finishTrackRace();
           return;
@@ -2720,7 +2720,7 @@ async function start() {
       this.fishing = createFishingSession({ waterPt: [435, 566] });
       sound.play('cast');
       this.spawnFloatingEffect(435, 566 * this.floorScale - 6, 'splash', '💦', { targetPx: 26, life: 0.95 });
-      this.ui.notify('拋出釣竿了！觀察魚影靠近浮標，出現「！」時按 Space 收竿 🎣');
+      this.ui.notify('🎣 拋竿！出現「！」按 Space 收竿');
     }
 
     cancelFishing(silent = false, reason = '') {
@@ -2785,18 +2785,18 @@ async function start() {
       }
       const wishOutcome = colFishWishRes?.newlyCompletedDay ? colFishWishRes : fishWishRes;
       if (catchOutcome.newlyCompleted) {
-        this.ui.notify('🏆 港口釣魚圖鑑全收集達成！已寫入手札紀念頁 ✨');
+        this.ui.notify('🏆 釣魚圖鑑全收集！');
       }
       const ecoNote = hasMayorPolicy(state, 'eco')
-        ? '🌿 環境保護政見加持：澄澈海灣讓罕見魚群更常靠近碼頭！'
+        ? '🌿 環保政見：罕見魚更常靠近'
         : '';
       const rareMailNote = rareMailRes.triggered
-        ? '✉️ 廣場郵筒剛收到來自 ' + rareMailRes.letter.senderName + ' 的驚喜來信！'
+        ? '✉️ 郵筒來信：' + rareMailRes.letter.senderName
         : '';
       const completionPages = catchOutcome.newlyCompleted
         ? [
-            '🏆 太棒了！港口釣魚圖鑑已全數集滿（' + FISH_CATALOG.length + '／' + FISH_CATALOG.length + ' 種）！第 ' + catchOutcome.reward.completedDay + ' 天的垂釣紀念頁已正式收錄進島嶼手札 ✿',
-            catchOutcome.congrats.speakerName + ' 跑來碼頭祝賀：「' + catchOutcome.congrats.line + '」'
+            '🏆 釣魚圖鑑 ' + FISH_CATALOG.length + '／' + FISH_CATALOG.length + ' 集滿！（第 ' + catchOutcome.reward.completedDay + ' 天紀念頁 ✿）',
+            catchOutcome.congrats.speakerName + '：「' + catchOutcome.congrats.line + '」'
           ]
         : [];
       const extraBtn = catchOutcome.newlyCompleted
@@ -2811,7 +2811,7 @@ async function start() {
       this.ui.show(
         catchOutcome.newlyCompleted
           ? '🏆 釣魚圖鑑全收集達成！'
-          : (isNew ? '🎣 新魚種登錄釣魚圖鑑！' : '🎣 南岸碼頭釣獲'),
+          : (isNew ? '🎣 新魚種登錄！' : '🎣 南岸釣獲'),
         caught.icon + ' ' + caught.name,
         [
           caught.text,
@@ -2819,7 +2819,7 @@ async function start() {
           ...completionPages,
           ...this.formatWishOutcomeLines(wishOutcome),
           !catchOutcome.newlyCompleted
-            ? '目前已收集 ' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length + ' 種海域釣獲（可在手札查看）。'
+            ? '🎣 魚類圖鑑：' + countCaughtFish(state.fishCaught) + '／' + FISH_CATALOG.length
             : '',
           ecoNote,
           rareMailNote
@@ -2936,10 +2936,10 @@ async function start() {
         this.spawnFloatingEffect(this.position.x, this.position.y * this.floorScale - 28, 'sparkle', '🥐', { targetPx: 24, life: 1.5, color: '#b47238' });
         this.save();
         const wishOutcome = this.completeDailyGoal('bake');
-        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '停在金色發亮區間還能烤出雙倍好感的「特濃蜂蜜可頌」喔！', ...this.formatWishOutcomeLines(wishOutcome)], '再烤一爐', () => this.startOvenGame(), null, { art: { kind: 'item', image: resolveItemImage(warmTreat), alt: '熱呼呼肉桂捲' } });
+        this.ui.show('🥐 溫柔出爐！', '熱呼呼肉桂捲', [bagMsg, '✨ 停在金色區間可得蜂蜜可頌', ...this.formatWishOutcomeLines(wishOutcome)], '再烤一爐', () => this.startOvenGame(), null, { art: { kind: 'item', image: resolveItemImage(warmTreat), alt: '熱呼呼肉桂捲' } });
       } else {
         sound.play('page');
-        this.ui.notify('火候還差一點點（停在金色區間按 Space），再試一次吧！');
+        this.ui.notify('🔥 火候差一點（停金色區間按 Space）');
       }
     }
 
@@ -2976,8 +2976,8 @@ async function start() {
       sound.play('checkpoint');
       this.ui.setRunHud(true, '🐚 已拾取 0 顆 · 退潮尋寶' + (ecoBeach ? ' (🌿7顆)' : ''), '25.0');
       this.ui.notify(ecoBeach
-        ? '🌿 環境保護政見生效：25 秒退潮尋寶，沙灘一次冒出 7 顆閃亮貝殼！'
-        : '25 秒退潮尋寶開始！沿著沙灘踩過發亮貝殼吧！');
+        ? '🌿 25s 退潮尋寶 · 7 顆貝殼登場！'
+        : '🐚 25s 退潮尋寶！踩過發亮貝殼');
     }
 
     cancelBeachHunt(silent = false) {
@@ -3439,9 +3439,9 @@ async function start() {
         if (colGoal && (isNew || t.id === colGoal.targetId || t.room === colGoal.targetRoom)) {
           wishOutcome = this.completeDailyGoal('collect-treasure');
         }
-        this.ui.show(isNew ? '✨ 新收藏登錄手札' : '島嶼小發現',t.icon + ' ' + t.name,[
+        this.ui.show(isNew ? '✨ 新收藏登錄' : '島嶼小發現',t.icon + ' ' + t.name,[
           t.text,
-          '目前已收藏 ' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length + ' 種島上小物（可在手札圖鑑查看）。',
+          '🐚 收藏圖鑑：' + countCollectedTreasures(state.treasures) + '／' + TREASURES.length,
           ...this.formatWishOutcomeLines(wishOutcome)
         ], null, null, null, { art: { kind: 'item', image: resolveItemImage(t), alt: t.name } });
       } else if (item.kind === 'daily-event') {
@@ -4411,8 +4411,8 @@ async function start() {
     sendPostcardFromScene(sceneId, recipientId) {
       const res = sendLocationPostcard(state, sceneId, recipientId, { day: state.day ?? 1 });
       if (!res.sent) {
-        if (res.reason === 'daily-limit') this.ui.notify('今天已經寄出 2 張明信片囉，明天睡醒再寄吧！');
-        else if (res.reason === 'duplicate-recipient-today') this.ui.notify('今天已經寄給這位小熊朋友囉，換一位收件小熊吧！');
+        if (res.reason === 'daily-limit') this.ui.notify('📮 今日已寄滿 2 張明信片');
+        else if (res.reason === 'duplicate-recipient-today') this.ui.notify('📮 今天已寄給這位小熊，換一位吧');
         return false;
       }
       sound.play('mail');
@@ -4422,8 +4422,8 @@ async function start() {
       this.save();
       this.syncMilestoneDecor(true);
       this.ui.notify(
-        '已從「' + res.draft.sceneName + '」寄出明信片給 ' + res.draft.recipientName + '！過一會兒或明天清晨去廣場郵筒看看回信吧 ✉️',
-        4200
+        '📮 已寄出給 ' + res.draft.recipientName + ' · 稍後至廣場郵筒看回信 ✉️',
+        3600
       );
       return true;
     }
@@ -6456,7 +6456,7 @@ async function start() {
       if (!ev) return false;
       recordPolicyRally(state, script);
       this.save();
-      this.ui.notify('📢 市政廳前政見發表會開始啦！可留在廣場旁觀，或自由散步離開。', 3600);
+      this.ui.notify('📢 市政廳前政見發表會開始！可自由旁觀', 3200);
       return true;
     }
 
@@ -6508,7 +6508,7 @@ async function start() {
       recordElectionCeremony(state, script);
       this.save();
       sound.play('collect');
-      this.ui.notify('🎊 第 ' + script.term + ' 屆開票之夜小儀式開始了！居民們正聚在市政廳前慶祝新島長誕生。', 3800);
+      this.ui.notify('🎊 第 ' + script.term + ' 屆開票之夜！居民在市政廳前慶祝', 3400);
       return true;
     }
 

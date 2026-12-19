@@ -1489,6 +1489,9 @@ assert.equal(partialShowcase.entries.find(e => e.id === 'postcards').collected, 
 assert.match(partialShowcase.entries.find(e => e.id === 'postcards').progressLabel, /相簿 2 張/);
 assert.equal(partialShowcase.entries.find(e => e.id === 'wishes').collected, 2);
 assert.equal(partialShowcase.totalCollectedScore, 10);
+assert.ok(partialShowcase.entries.find(e => e.id === 'treasures').items[0].image);
+assert.ok(emptyShowcase.headline.length <= 24);
+assert.ok(emptyShowcase.entries.every(e => typeof e.note === 'string' && e.note.length <= 24 && typeof e.detailNote === 'string' && e.detailNote.length >= e.note.length));
 
 const fullShowcase = buildHallCollectionShowcase({
   treasures: TREASURES.map(t => t.id),
@@ -1512,5 +1515,12 @@ for (const badState of [null, undefined, 'bad', 123, { treasures: 'bad', fishCau
 const legacyShowcase = buildHallCollectionShowcase(legacyNoVisitorGift);
 assert.equal(legacyShowcase.entries.length, 5);
 assert.equal(legacyShowcase.entries.find(e => e.id === 'surprises').collected, 0);
+
+const indexHtmlText = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const styleCssText = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+const interfaceJsText = fs.readFileSync(new URL('../src/interface.js', import.meta.url), 'utf8');
+assert.match(indexHtmlText, /<section id="guide"[^>]*>[\s\S]*<kbd>WASD<\/kbd>[\s\S]*<details class="ui-more-toggle">/);
+assert.match(styleCssText, /\.ui-progress-track\b[\s\S]*\.ui-more-toggle\b/);
+assert.match(interfaceJsText, /createStatProgressRow[\s\S]*createMoreDrawer/);
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, daily surprise, and hall collection showcase tests passed.');

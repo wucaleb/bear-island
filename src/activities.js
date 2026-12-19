@@ -9662,20 +9662,20 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
   const treasuresTotal = TREASURES.length;
   const treasureIcons = TREASURES
     .filter(t => Array.isArray(safeState.treasures) && safeState.treasures.includes(t.id))
-    .map(t => ({ icon: t.icon, name: t.name }));
+    .map(t => ({ id: t.id, icon: t.icon, name: t.name, image: t.image }));
 
   const fishCount = countCaughtFish(safeState.fishCaught);
   const fishTotal = FISH_CATALOG.length;
   const fishIcons = FISH_CATALOG
     .filter(f => Array.isArray(safeState.fishCaught) && safeState.fishCaught.includes(f.id))
-    .map(f => ({ icon: f.icon, name: f.name }));
+    .map(f => ({ id: f.id, icon: f.icon, name: f.name, image: f.image }));
 
   const validSurpriseIds = loadedSurprises.length ? new Set(loadedSurprises.map(s => s.id)) : null;
   const cleanSurprises = sanitizeSurprisesSeen(safeState.surprisesSeen)
     .filter(id => !validSurpriseIds || validSurpriseIds.has(id));
   const surpriseCount = cleanSurprises.length;
   const surpriseIcons = loadedSurprises.length
-    ? loadedSurprises.filter(s => cleanSurprises.includes(s.id)).map(s => ({ icon: s.icon, name: s.title }))
+    ? loadedSurprises.filter(s => cleanSurprises.includes(s.id)).map(s => ({ id: s.id, icon: s.icon, name: s.title }))
     : cleanSurprises.map(id => ({ icon: '✨', name: id }));
 
   const postcards = sanitizePostcards(safeState.postcards, safeState.day ?? 1);
@@ -9695,7 +9695,12 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
       complete: treasuresCount >= treasuresTotal,
       progressLabel: `${treasuresCount} / ${treasuresTotal}`,
       note: treasuresCount === 0
-        ? '島上的小貝殼與小物件還在草地和屋角裡等你慢慢遇見。'
+        ? '草地屋角等你慢慢遇見'
+        : (treasuresCount >= treasuresTotal
+          ? '小物全數收齊！'
+          : `已收 ${treasuresCount} 件 · 慢慢遇見其餘`),
+      detailNote: treasuresCount === 0
+        ? '島上的小貝殼與小物件還在草地和屋角裡等你慢慢遇見，每天睡醒會更新。'
         : (treasuresCount >= treasuresTotal
           ? '所有島上小物都收齊進回憶了，隨時可以回來欣賞！'
           : `已經收藏 ${treasuresCount} 件小物，剩下的還在島上等你慢慢遇見。`),
@@ -9710,7 +9715,12 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
       complete: fishCount >= fishTotal,
       progressLabel: `${fishCount} / ${fishTotal}`,
       note: fishCount === 0
-        ? '南邊港口與沙灘的海水裡還有好幾種海魚在悠閒游水呢。'
+        ? '南岸碼頭與海灣等你拋竿'
+        : (fishCount >= fishTotal
+          ? '海域小魚全數集滿！'
+          : `已遇見 ${fishCount} 種海魚`),
+      detailNote: fishCount === 0
+        ? '南邊港口與沙灘的海水裡還有好幾種海魚在悠閒游水，走上南岸碼頭即可拋竿。'
         : (fishCount >= fishTotal
           ? '每一種小熊島近海的小魚都在圖鑑裡留下身影囉！'
           : `已經遇見 ${fishCount} 種海魚，海裡還有夥伴等你慢慢遇見。`),
@@ -9725,6 +9735,11 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
       complete: surpriseCount >= surpriseTotal,
       progressLabel: `${surpriseCount} / ${surpriseTotal}`,
       note: surpriseCount === 0
+        ? '晴雨日夜的島嶼驚喜'
+        : (surpriseCount >= surpriseTotal
+          ? '5 種晴雨驚喜全遇見！'
+          : `已遇見 ${surpriseCount} 種驚喜`),
+      detailNote: surpriseCount === 0
         ? '晴夜流星、海灘瓶中信、彩虹與蝴蝶，正在不同天氣等你慢慢遇見。'
         : (surpriseCount >= surpriseTotal
           ? '五種晴雨日夜小驚喜都見過了，依然歡迎再回味這份溫柔！'
@@ -9738,11 +9753,14 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
       collected: postcardSent,
       total: null,
       complete: postcardSent > 0 || albumCount > 0,
-      progressLabel: albumCount > 0 ? `寄出 ${postcardSent} 封 · 相簿 ${albumCount} 張` : `已寄出 ${postcardSent} 封`,
+      progressLabel: albumCount > 0 ? `寄出 ${postcardSent} 封 · 相簿 ${albumCount} 張` : `寄出 ${postcardSent} 封`,
       note: (postcardSent === 0 && albumCount === 0)
+        ? '寄信或按 P 拍照留念'
+        : '花香與海風的問候風景',
+      detailNote: (postcardSent === 0 && albumCount === 0)
         ? '去各個場景寄張明信片給小熊，或按下 P 拍一張明信片留念吧，不趕時間的。'
         : '每一封漂著花香與海風的問候，都替小熊島留下一頁溫馨風景。',
-      items: postcardSent > 0 ? [{ icon: '✉️', name: `寄出 ${postcardSent} 封明信片` }] : []
+      items: postcardSent > 0 ? [{ icon: '✉️', name: `寄出 ${postcardSent} 封` }] : []
     },
     {
       id: 'wishes',
@@ -9751,21 +9769,24 @@ export function buildHallCollectionShowcase(state = {}, options = {}) {
       collected: wishCount,
       total: null,
       complete: wishCount > 0,
-      progressLabel: `已完成 ${wishCount} 次`,
+      progressLabel: `${wishCount} 次`,
       note: wishCount === 0
+        ? '每日 3 項散步小參考'
+        : `累計 ${wishCount} 次日常記憶`,
+      detailNote: wishCount === 0
         ? '每天的三件小小心願只是散步參考，沒做完也完全沒有關係。'
         : `已經完成 ${wishCount} 次小熊島日常心願，每一步都是暖呼呼的記憶。`,
-      items: wishCount > 0 ? [{ icon: '✿', name: `完成 ${wishCount} 次心願` }] : []
+      items: wishCount > 0 ? [{ icon: '✿', name: `完成 ${wishCount} 次` }] : []
     }
   ];
 
   const totalCollectedScore = treasuresCount + fishCount + surpriseCount + postcardSent + wishCount;
   const completedCatalogs = entries.filter(e => e.total !== null && e.complete).length;
-  let headline = '這裡安靜收錄著你在小熊島慢慢累積的相遇，不催進度、也不比較分數。';
+  let headline = '慢慢累積的島嶼相遇紀錄';
   if (totalCollectedScore === 0) {
-    headline = '展示牆剛掛好暖木框，還留著滿滿空白等你之後散步慢慢填進記憶。';
+    headline = '暖木框留白，散步慢慢填進記憶';
   } else if (completedCatalogs === 3) {
-    headline = '寶物、海魚與稀有小驚喜都已好好收在展示牆上了，謝謝你陪小熊島走過這麼多日子！';
+    headline = '三大圖鑑已全數暖心收錄！';
   }
 
   return {
