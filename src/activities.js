@@ -969,6 +969,10 @@ export function residentDialogue(resident, state, options = {}) {
     const decorLine = pickIslandDecorLine(id, state, options);
     if (decorLine) lines.push(decorLine);
   }
+  if (options?.includeHarborVisitor === true || (!isSpecialContext && shouldIncludeHarborVisitorLine(id, state, options))) {
+    const visitorLine = pickHarborVisitorResidentLine(id, state, options);
+    if (visitorLine) lines.push(visitorLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
@@ -2611,6 +2615,7 @@ let hiddenSpotsCache;
 let shopSpecialsCache;
 let clothingCatalogCache;
 let islandMilestonesCache;
+let harborVisitorsCache;
 
 function normalizeHiddenSpot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -9142,4 +9147,118 @@ export function pickPlayerDialogueChoices(residentOrId, state = {}, options = {}
     topic,
     choices: list.slice(0, 3).map(c => ({ id: c.id, label: c.label, reply: c.reply }))
   };
+}
+
+function normalizeHarborVisitor(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const species = typeof raw.species === 'string' ? raw.species.trim() : 'otter';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const personality = typeof raw.personality === 'string' ? raw.personality.trim() : '';
+  const giftTreatId = typeof raw.giftTreatId === 'string' ? raw.giftTreatId.trim() : '';
+  if (!id || !name || !giftTreatId) return null;
+  const dialogues = Array.isArray(raw.dialogues)
+    ? raw.dialogues.filter(line => typeof line === 'string' && line.trim()).map(line => line.trim()).slice(0, 3)
+    : [];
+  if (dialogues.length === 0) return null;
+  const afterGiftLine = typeof raw.afterGiftLine === 'string' && raw.afterGiftLine.trim()
+    ? raw.afterGiftLine.trim()
+    : '今天的風很舒服，傍晚我就會啟程離開了喔。';
+  const rawColors = raw.colors && typeof raw.colors === 'object' ? raw.colors : {};
+  const colors = {
+    fur: typeof rawColors.fur === 'string' ? rawColors.fur : '#8c6d56',
+    belly: typeof rawColors.belly === 'string' ? rawColors.belly : '#dfd1be',
+    scarf: typeof rawColors.scarf === 'string' ? rawColors.scarf : '#68a39e',
+    boat: typeof rawColors.boat === 'string' ? rawColors.boat : '#c99a6b',
+    sail: typeof rawColors.sail === 'string' ? rawColors.sail : '#f6efe2'
+  };
+  const bearComments = {};
+  if (raw.bearComments && typeof raw.bearComments === 'object') {
+    for (const [bearId, text] of Object.entries(raw.bearComments)) {
+      if (VALID_BEAR_IDS.has(bearId) && typeof text === 'string' && text.trim()) {
+        bearComments[bearId] = text.trim();
+      }
+    }
+  }
+  return { id, name, species, title, personality, giftTreatId, colors, dialogues, afterGiftLine, bearComments };
+}
+
+export function setHarborVisitors(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    harborVisitorsCache = { version: 1, visitIntervalDays: 3, visitOffset: 1, point: [466, 458], boatPoint: [474, 498], visitors: [] };
+    return harborVisitorsCache;
+  }
+  const visitIntervalDays = Number.isInteger(data.visitIntervalDays) && data.visitIntervalDays >= 2 ? data.visitIntervalDays : 3;
+  const visitOffset = Number.isInteger(data.visitOffset) && data.visitOffset >= 0 && data.visitOffset < visitIntervalDays ? data.visitOffset : 1;
+  const point = Array.isArray(data.point) && data.point.length === 2 && data.point.every(Number.isFinite)
+    ? [data.point[0], data.point[1]]
+    : [466, 458];
+  const boatPoint = Array.isArray(data.boatPoint) && data.boatPoint.length === 2 && data.boatPoint.every(Number.isFinite)
+    ? [data.boatPoint[0], data.boatPoint[1]]
+    : [474, 498];
+  const visitors = Array.isArray(data.visitors)
+    ? data.visitors.map(normalizeHarborVisitor).filter(Boolean)
+    : [];
+  harborVisitorsCache = { version: 1, visitIntervalDays, visitOffset, point, boatPoint, visitors };
+  return harborVisitorsCache;
+}
+
+export function getHarborVisitors() {
+  return harborVisitorsCache ?? { version: 1, visitIntervalDays: 3, visitOffset: 1, point: [466, 458], boatPoint: [474, 498], visitors: [] };
+}
+
+export function harborVisitorForDay(day = 1, config = null) {
+  const cfg = config ? setHarborVisitorsConfigReadOnly(config) : getHarborVisitors();
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  if (!cfg || !Array.isArray(cfg.visitors) || cfg.visitors.length === 0) return null;
+  const interval = cfg.visitIntervalDays || 3;
+  const offset = cfg.visitOffset ?? 1;
+  if ((safeDay - 1) % interval !== offset) return null;
+  const visitIndex = Math.floor((safeDay - 1 - offset) / interval);
+  const visitor = cfg.visitors[visitIndex % cfg.visitors.length];
+  if (!visitor) return null;
+  return {
+    ...visitor,
+    day: safeDay,
+    visitNumber: visitIndex + 1,
+    point: [...cfg.point],
+    boatPoint: [...cfg.boatPoint]
+  };
+}
+
+function setHarborVisitorsConfigReadOnly(data) {
+  if (!data || typeof data !== 'object') return getHarborVisitors();
+  const visitIntervalDays = Number.isInteger(data.visitIntervalDays) && data.visitIntervalDays >= 2 ? data.visitIntervalDays : 3;
+  const visitOffset = Number.isInteger(data.visitOffset) && data.visitOffset >= 0 && data.visitOffset < visitIntervalDays ? data.visitOffset : 1;
+  const point = Array.isArray(data.point) && data.point.length === 2 && data.point.every(Number.isFinite) ? data.point : [466, 458];
+  const boatPoint = Array.isArray(data.boatPoint) && data.boatPoint.length === 2 && data.boatPoint.every(Number.isFinite) ? data.boatPoint : [474, 498];
+  const visitors = Array.isArray(data.visitors) ? data.visitors.map(normalizeHarborVisitor).filter(Boolean) : [];
+  return { version: 1, visitIntervalDays, visitOffset, point, boatPoint, visitors };
+}
+
+export function harborVisitorDialogue(visitor, giftedToday = false) {
+  if (!visitor) return [];
+  if (giftedToday) return [visitor.afterGiftLine];
+  return Array.isArray(visitor.dialogues) ? visitor.dialogues.slice(0, 3) : [];
+}
+
+export function shouldIncludeHarborVisitorLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const visitor = harborVisitorForDay(day);
+  if (!visitor || !visitor.bearComments?.[bearId]) return false;
+  if (options?.includeHarborVisitor === true) return true;
+  if (options?.includeHarborVisitor === false) return false;
+  const minutes = Number.isFinite(state?.minutes) ? Math.floor(state.minutes / 45) : 0;
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+  return (day * 7 + bearNum * 3 + minutes) % 3 === 0;
+}
+
+export function pickHarborVisitorResidentLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return '';
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const visitor = harborVisitorForDay(day);
+  if (!visitor) return '';
+  return visitor.bearComments?.[bearId] ?? '';
 }

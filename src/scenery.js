@@ -124,3 +124,98 @@ export function renderMilestoneDecor(scene, spots, floorScale = 1) {
   }
   return { objects, lamps };
 }
+
+function parseHexColor(hex, fallback) {
+  if (typeof hex !== 'string') return fallback;
+  const cleaned = hex.trim().replace(/^#/, '');
+  const num = Number.parseInt(cleaned, 16);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+export function renderHarborVisitor(scene, visitor, boatPoint, visitorPoint, floorScale = 1) {
+  const objects = [];
+  if (!scene || !visitor) return { objects, boat: null, visitorGraphic: null };
+
+  const [bx, by] = boatPoint ?? visitor.boatPoint ?? [474, 498];
+  const [vx, vy] = visitorPoint ?? visitor.point ?? [466, 458];
+  const colors = visitor.colors ?? {};
+  const fur = parseHexColor(colors.fur, 0x8c6d56);
+  const belly = parseHexColor(colors.belly, 0xdfd1be);
+  const scarf = parseHexColor(colors.scarf, 0x68a39e);
+  const boatCol = parseHexColor(colors.boat, 0xc99a6b);
+  const sailCol = parseHexColor(colors.sail, 0xf6efe2);
+
+  // 小船停靠於南側水面（水彩木船 + 白帆 + 溫柔水波倒影）
+  const boat = scene.add.graphics({ x: bx, y: by * floorScale }).setDepth(by - 2);
+  boat.fillStyle(0xffffff, 0.28).fillEllipse(0, 5.5, 36, 9);
+  boat.lineStyle(1, 0xffffff, 0.45).strokeEllipse(0, 5.5, 42, 11);
+  // 船身陰影與木船弧形
+  boat.fillStyle(0x524634, 0.22).fillEllipse(0, 3.5, 30, 8);
+  boat.fillStyle(boatCol, 0.96).fillRoundedRect(-14, -4, 28, 8.5, 4);
+  boat.lineStyle(1.1, 0x6b4f35, 0.65).strokeRoundedRect(-14, -4, 28, 8.5, 4);
+  // 船緣木紋與小桅杆、布帆
+  boat.lineStyle(1, 0x7b5d40, 0.5).lineBetween(-11, -1.5, 11, -1.5);
+  boat.fillStyle(0x6e5137, 0.95).fillRect(-0.8, -22, 1.8, 19);
+  boat.fillStyle(sailCol, 0.95).fillTriangle(1, -21, 13, -7, 1, -6);
+  boat.lineStyle(0.9, 0x8b7b66, 0.55).strokeTriangle(1, -21, 13, -7, 1, -6);
+  boat.fillStyle(scarf, 0.92).fillTriangle(-1, -21, -6, -18.5, -1, -16);
+  // 繫船小木樁與繩索（在岸邊到船頭之間）
+  const rope = scene.add.graphics().setDepth(Math.min(by, vy));
+  rope.lineStyle(1, 0x7d654b, 0.62).lineBetween(vx + 8, (vy + 1) * floorScale, bx - 10, by * floorScale - 2);
+  objects.push(boat, rope);
+
+  // 動物訪客本體（站立於港口東側安全點，腳底為定位點）
+  const g = scene.add.graphics({ x: vx, y: vy * floorScale }).setDepth(vy);
+  g.fillStyle(0x4c4b35, 0.25).fillEllipse(0, 1, 15, 5.5);
+
+  if (visitor.species === 'hedgehog') {
+    // 背後的刺蝟圓刺輪廓
+    g.fillStyle(0x5b4638, 0.95).fillEllipse(0, -10.5, 15, 13.5);
+    g.fillStyle(fur, 0.96).fillCircle(-4.5, -15, 2.2).fillCircle(4.5, -15, 2.2);
+  } else if (visitor.species === 'puffin') {
+    // 小海鸚 / 海鷗翅膀輪廓
+    g.fillStyle(fur, 0.96).fillEllipse(-5.5, -8, 4.5, 9).fillEllipse(5.5, -8, 4.5, 9);
+  } else {
+    // 海獺圓尾巴與圓耳朵
+    g.fillStyle(fur, 0.94).fillEllipse(-6.5, -4, 6, 4.5);
+    g.fillStyle(fur, 0.96).fillCircle(-4.5, -15.5, 2.4).fillCircle(4.5, -15.5, 2.4);
+  }
+
+  // 短腳與圓滾身體
+  g.fillStyle(fur, 0.98).fillEllipse(-3, -1.2, 4, 2.6).fillEllipse(3, -1.2, 4, 2.6);
+  g.fillStyle(fur, 0.98).fillEllipse(0, -8.5, 12.5, 12);
+  g.fillStyle(belly, 0.96).fillEllipse(0, -7.8, 7.5, 8);
+  // 圍巾 / 領巾
+  g.fillStyle(scarf, 0.96).fillRoundedRect(-5.5, -11.8, 11, 3.2, 1.5);
+  g.fillStyle(scarf, 0.94).fillRoundedRect(2.2, -10.5, 2.8, 4.5, 1);
+
+  // 圓頭與臉部表情
+  g.fillStyle(fur, 0.98).fillCircle(0, -14.5, 5.8);
+  if (visitor.species !== 'puffin') {
+    g.fillStyle(belly, 0.95).fillEllipse(0, -13.6, 7.6, 5.2);
+  } else {
+    g.fillStyle(belly, 0.98).fillEllipse(0, -14, 8.2, 6);
+  }
+  // 眼睛與腮紅
+  g.fillStyle(0x2f2822, 0.95).fillCircle(-2.1, -15, 0.95).fillCircle(2.1, -15, 0.95);
+  g.fillStyle(0xdf8f7d, 0.55).fillCircle(-3.4, -13.6, 1.1).fillCircle(3.4, -13.6, 1.1);
+  // 鼻子或小橘喙
+  if (visitor.species === 'puffin') {
+    g.fillStyle(0xe58a44, 0.98).fillTriangle(-1.6, -13.8, 1.6, -13.8, 0, -11.8);
+  } else {
+    g.fillStyle(0x4b382c, 0.95).fillEllipse(0, -13.8, 2.4, 1.6);
+  }
+  // 繪本感柔細描邊
+  g.lineStyle(0.9, 0x4b3a2c, 0.55).strokeCircle(0, -14.5, 5.8);
+
+  const label = scene.add.text(vx, vy * floorScale - 24, visitor.name, {
+    fontFamily: '"Noto Serif TC", Georgia, serif',
+    fontSize: '10px',
+    color: '#46382b',
+    backgroundColor: 'rgba(255, 250, 240, 0.78)',
+    padding: { x: 4, y: 1.5 }
+  }).setOrigin(0.5, 1).setDepth(vy + 1);
+
+  objects.push(g, label);
+  return { objects, boat, visitorGraphic: g, label };
+}
