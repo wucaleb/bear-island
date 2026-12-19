@@ -2331,11 +2331,11 @@ const SAFE_MAYOR_PETITION_FALLBACK = {
 };
 
 const SAFE_INTERACTION_FALLBACK = {
-  'bear-01': { greet: '嗯，今天在島上散步還滿舒服的……你也在逛逛呀。', reply: '是呀，有空再去海邊慢慢看看有什麼新發現。' },
-  'bear-02': { greet: '慢慢走、吹吹海風，今天也是舒服的一天呢。', reply: '對呀，走累了就一起坐下來歇歇腳吧。' },
-  'bear-03': { greet: '這座島今天的光線和顏色都好溫柔呢。', reply: '真的呀，待會兒也去看看步道旁被日光染亮的小花吧。' },
-  'bear-04': { greet: '你好……剛好遇見，真好。', reply: '……嗯，一起聽一會兒海聲吧。' },
-  'bear-05': { greet: '哇！我正在邁開小碎步在島上探險喔！', reply: '超級棒！等一下也一起去前面看看吧！' }
+  'bear-01': { greet: '嗯，今天在島上散步還滿舒服的……你也在逛逛呀。', reply: '是呀，有空再去海邊慢慢看看有什麼新發現。', follow: '好我會在思考看看，待會去哪條步道走走。' },
+  'bear-02': { greet: '慢慢走、吹吹海風，今天也是舒服的一天呢。', reply: '對呀，走累了就一起坐下來歇歇腳吧。', follow: '慢慢來就好，島上的風景一直都在呢。' },
+  'bear-03': { greet: '這座島今天的光線和顏色都好溫柔呢。', reply: '真的呀，待會兒也去看看步道旁被日光染亮的小花吧。', follow: '陽光灑在葉子上的樣子像水彩一樣呢～' },
+  'bear-04': { greet: '你好……剛好遇見，真好。', reply: '……嗯，一起聽一會兒海聲吧。', follow: '……安靜散步，很舒服。' },
+  'bear-05': { greet: '哇！我正在邁開小碎步在島上探險喔！', reply: '超級棒！等一下也一起去前面看看吧！', follow: '出發！有什麼新發現我也可以一起幫忙看！' }
 };
 
 export const MAX_WISH_HISTORY_DAYS = 60;
@@ -4096,7 +4096,7 @@ function normalizeExchangeLines(exchange, bearA, bearB) {
       && (item.speaker === bearA || item.speaker === bearB)
       && typeof item.text === 'string'
       && item.text.trim().length > 0)
-    .slice(0, 2)
+    .slice(0, 5)
     .map(item => ({ speaker: item.speaker, text: item.text.trim() }));
   return validLines.length >= 2 ? validLines : null;
 }
@@ -4166,7 +4166,8 @@ function buildStargazeEncounterExchange(pairKey, state, room, poolLength, day, b
     theme: 'stargaze',
     lines: [
       { speaker: firstId, text: firstChoices[Math.abs(cycle) % firstChoices.length] },
-      { speaker: secondId, text: secondChoices[Math.abs(cycle + 1) % secondChoices.length] }
+      { speaker: secondId, text: secondChoices[Math.abs(cycle + 1) % secondChoices.length] },
+      { speaker: firstId, text: firstChoices[Math.abs(cycle + 2) % firstChoices.length] }
     ]
   };
 }
@@ -4237,6 +4238,9 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
   const secondReply = (fbMap && Object.hasOwn(fbMap, secondId) && typeof fbMap[secondId]?.reply === 'string' && fbMap[secondId].reply.trim())
     || SAFE_INTERACTION_FALLBACK[secondId]?.reply
     || '是呀，一起慢慢散步吧！';
+  const firstFollow = (fbMap && Object.hasOwn(fbMap, firstId) && typeof fbMap[firstId]?.follow === 'string' && fbMap[firstId].follow.trim())
+    || SAFE_INTERACTION_FALLBACK[firstId]?.follow
+    || '那就照自己的步調逛逛這座島吧。';
   return {
     pairKey,
     day,
@@ -4250,7 +4254,8 @@ export function pickEncounterDialogue(bearA, bearB, state, interactionsOverride,
     theme: null,
     lines: [
       { speaker: firstId, text: firstGreet },
-      { speaker: secondId, text: secondReply }
+      { speaker: secondId, text: secondReply },
+      { speaker: firstId, text: firstFollow }
     ]
   };
 }
@@ -9000,4 +9005,141 @@ export function pickIslandDecorLine(bearId, state = {}, options = {}) {
   const pool = ISLAND_DECOR_DIALOGUES[bearId];
   if (!pool) return null;
   return pool[category] ?? pool.flower ?? null;
+}
+
+export const PLAYER_DIALOGUE_CHOICES = Object.freeze({
+  'bear-01': Object.freeze({
+    general: Object.freeze([
+      { id: 'curious', label: '有什麼新發現嗎？', reply: '嗯……剛才在商店街轉角看到幾片特別好看的貝殼風鈴，好我會在思考看看待會再去細看。' },
+      { id: 'stroll', label: '一起慢慢逛逛吧', reply: '好呀，沿著海邊不趕路這樣走著還滿舒服的……你也別走太急喔。' },
+      { id: 'snack', label: '麵包店很香呢！', reply: '原來你也聞到了……其實我早就注意到今天剛出爐的奶油香特別濃呢。' }
+    ]),
+    rain: Object.freeze([
+      { id: 'rain-listen', label: '下雨聲很放鬆呢', reply: '是呀……坐在屋簷下聽雨滴落下來，連平常急的事都慢了半拍。' },
+      { id: 'rain-warm', label: '小心別著涼了', reply: '謝謝關心……我有戴好毛帽，也泡了杯熱飲暖暖手喔。' },
+      { id: 'rain-later', label: '雨停再去看海', reply: '嗯，等雲散開後濕沙上一定又會露出平常沒見過的小貝殼，到時候再一起去。' }
+    ]),
+    night: Object.freeze([
+      { id: 'night-stars', label: '今晚星星好亮', reply: '真的……海面上沒有雲霧的時候，連燈塔旁邊的星光都看得很清楚呢。' },
+      { id: 'night-lamp', label: '路燈好溫暖喔', reply: '嗯，傍晚燈亮起來後整條街都變得柔和多了……早點回去休息也滿好的。' },
+      { id: 'night-story', label: '晚安，明天見', reply: '晚安呀……明天清晨睡醒後再來看看島上有什麼新鮮事吧。' }
+    ]),
+    election: Object.freeze([
+      { id: 'el-chat', label: '大家討論好熱鬧', reply: '大家都很在乎小熊島的未來呢……我也一直在悄悄聽每個人的想法，好我會在思考看看！' },
+      { id: 'el-cheer', label: '祝島長選戰順利！', reply: '謝謝你呀，不管結果如何，能跟大家一起把這座島照顧好才是最重要的。' },
+      { id: 'el-walk', label: '先去廣場走走嗎？', reply: '好呀，邊散步邊聽大家聊天，心情也會輕鬆不少。' }
+    ])
+  }),
+  'bear-02': Object.freeze({
+    general: Object.freeze([
+      { id: 'slow', label: '今天慢慢走就好', reply: '呵呵，慢慢來就好呀！吹著海風看看遠方的山影，心裡最踏實了。' },
+      { id: 'bench', label: '長椅風景真舒服', reply: '對吧？坐在長椅上發發呆、看帆船輕輕搖晃，就是最棒的島嶼時光呢。' },
+      { id: 'detour', label: '繞點遠路也很棒', reply: '繞遠路是最快的捷徑！沿路說不定會遇見沒發現過的小花喔。' }
+    ]),
+    rain: Object.freeze([
+      { id: 'rain-tea', label: '一起喝杯熱茶吧', reply: '好主意呀，慢慢捧著暖呼呼的茶杯聽雨聲，整個人都療癒起來了呢。' },
+      { id: 'rain-slow', label: '雨天剛好歇歇腳', reply: '不急不趕，雨天就是小熊島提醒大家放慢腳步休息的好日子嘛。' },
+      { id: 'rain-clear', label: '期待放晴的海風', reply: '呵呵，雨停之後空氣會變得特別清新，到時候再慢慢出門散步就好。' }
+    ]),
+    night: Object.freeze([
+      { id: 'night-rest', label: '今天辛苦啦，早點睡', reply: '謝謝你呀，等一下回木屋泡個熱水慢慢睡到天亮，明天見囉。' },
+      { id: 'night-breeze', label: '夜晚海風好溫柔', reply: '晚上的浪聲穩穩的像搖籃曲一樣呢，坐在廣場吹吹風剛剛好。' },
+      { id: 'night-lantern', label: '夜燈看起來真療癒', reply: '對呀，暖黃黃的燈光照著石板路，走起來特別安心呢。' }
+    ]),
+    election: Object.freeze([
+      { id: 'el-steady', label: '穩穩照顧大家最重要', reply: '是呀，不管是誰當選，大家平平安安、每天開開心心地生活才是最棒的政見呢。' },
+      { id: 'el-tea', label: '選戰忙完要休息喔', reply: '呵呵，慢慢來就好，等投票結束後我們再一起喝茶吃肉桂捲吧。' },
+      { id: 'el-plaza', label: '去廣場聽聽大家說吧', reply: '好呀，不急不趕散步過去看看大家聊什麼。' }
+    ])
+  }),
+  'bear-03': Object.freeze({
+    general: Object.freeze([
+      { id: 'light', label: '今天光線像水彩一樣', reply: '對呀對呀！柔和的日光把屋頂跟小花都照得粉粉暖暖的，真想畫進筆記裡呢！' },
+      { id: 'flowers', label: '步道旁的小花好美', reply: '那些淡粉色的小花是我每天早起都會去看的心頭寶喔，它們也在對你微笑呢～' },
+      { id: 'dream', label: '未來的美美醫生加油！', reply: '嘻嘻，謝謝你！我一定會像溫柔的植物和日光一樣，好好守護大家健康的！' }
+    ]),
+    rain: Object.freeze([
+      { id: 'rain-petals', label: '雨滴在花瓣上閃閃的', reply: '沒錯！沾著水珠的葉片透亮得像水彩畫一樣，連雨季都有淡淡的浪漫呢。' },
+      { id: 'rain-cozy', label: '待在花葉木屋很暖吧', reply: '嗯嗯，玻璃窗外的霧氣配上一壺洋甘菊花茶，整個心都暖呼呼的呢。' },
+      { id: 'rain-rainbow', label: '雨後說不定有夕陽', reply: '哇，如果放晴時染上蜜桃金色的夕陽，我一定要寫進今天的醫學院預備日記裡！' }
+    ]),
+    night: Object.freeze([
+      { id: 'night-glow', label: '夜裡的燈光好浪漫', reply: '暖黃色的燈光映在花叢旁邊，像替夜晚的小熊島別上一朵會發光的小花呢。' },
+      { id: 'night-maple', label: '今晚的風好輕柔', reply: '今年的楓葉緩緩的飄落……連星光都變得好柔和，祝你今晚有個甜甜的好夢喔！' },
+      { id: 'night-tea', label: '睡前喝杯花茶最舒服', reply: '說得太對了！洋甘菊的香氣會讓人安穩地睡到陽光灑進窗邊呢。' }
+    ]),
+    election: Object.freeze([
+      { id: 'el-garden', label: '想把島上裝點得更美', reply: '我也是！要是到處都開滿溫柔的花朵跟小燈串，每天散步一定都像走進繪本裡呢！' },
+      { id: 'el-cheer', label: '大家都會為你加油的', reply: '謝謝你的鼓勵～不論大家投給誰，能一起討論小熊島的未來就覺得好幸福呀！' },
+      { id: 'el-sunset', label: '待會一起看夕陽吧', reply: '好呀，黃昏的蜜桃金色海灣最能讓人放鬆心情了呢！' }
+    ])
+  }),
+  'bear-04': Object.freeze({
+    general: Object.freeze([
+      { id: 'sea', label: '一起吹吹海風吧', reply: '……嗯。聽得見海聲，很安靜。' },
+      { id: 'book', label: '最近在看什麼故事？', reply: '……一本關於海角燈塔的舊書。書中的故事還是要靠自己的努力去實踐……很好看。' },
+      { id: 'coffee', label: '咖啡廳窗邊好舒服', reply: '……嗯，我聽見了。靠窗的位子，看得到海。' }
+    ]),
+    rain: Object.freeze([
+      { id: 'rain-quiet', label: '雨聲讓人很平靜', reply: '……嗯。雨滴敲在窗上，很安心。' },
+      { id: 'rain-coffee', label: '這天氣適合喝熱咖啡', reply: '……說得對。手心暖暖的，可以靜靜翻書。' },
+      { id: 'rain-hearth', label: '壁爐的光好溫暖', reply: '……嗯。想歇一下的話，隨時可以進來坐。' }
+    ]),
+    night: Object.freeze([
+      { id: 'night-quiet', label: '晚上的島嶼好安靜', reply: '……嗯。只有浪聲和遠處燈塔的光……很舒服。' },
+      { id: 'night-goodnight', label: '今晚早點休息喔', reply: '……謝謝。你也是，晚安。' },
+      { id: 'night-stars', label: '一起看看海上的星星', reply: '……嗯。安靜看著星空，心裡很亮。' }
+    ]),
+    election: Object.freeze([
+      { id: 'el-calm', label: '平靜生活最難能可貴', reply: '……嗯，我聽見了。希望大家都能照自己喜歡的步調生活。' },
+      { id: 'el-support', label: '你的想法很溫柔呢', reply: '……謝謝。只要能靜靜幫上忙，我就會全力以赴。' },
+      { id: 'el-read', label: '圖書館政見聽起來很棒', reply: '……嗯。有更多安靜讀書的角落，很好。' }
+    ])
+  }),
+  'bear-05': Object.freeze({
+    general: Object.freeze([
+      { id: 'adventure', label: '今天要去哪裡探險？', reply: '哇！！我想去貝殼沙灘和燈塔那邊看看，你走前面還是我當先鋒？我也可以！' },
+      { id: 'run', label: '操場跑兩圈超有精神！', reply: '對吧對吧！雖然我個子只有大家三分之二，衝刺起來可是超級有勁的喔！' },
+      { id: 'fountain', label: '噴泉水花好壯觀！', reply: '哇！從我仰望的視角看過去，水柱簡直像超級銀色大樹一樣閃閃發亮！' }
+    ]),
+    rain: Object.freeze([
+      { id: 'rain-puddle', label: '小心別踩濕毛毛喔', reply: '知道啦！我有繞開大水窪，只在屋簷下看雨滴跳水比賽，超級有趣！' },
+      { id: 'rain-indoor', label: '進店裡躲雨吃點心吧', reply: '哇！這個提議超級棒！肉桂捲跟彈珠汽水我都可以！' },
+      { id: 'rain-tomorrow', label: '明天放晴再衝刺！', reply: '沒問題！我先把力氣存滿，明天太陽一出來就超級出發！' }
+    ]),
+    night: Object.freeze([
+      { id: 'night-lantern', label: '夜晚的燈塔超級亮！', reply: '哇！！燈塔的光束掃過海面的樣子超級像大冒險電影！' },
+      { id: 'night-sleep', label: '玩累了記得早點睡喔', reply: '嘿嘿，回海風木屋拉上棉被聽浪聲，一定超級快就夢到新冒險！' },
+      { id: 'night-stars', label: '星星像撒在天上的糖果', reply: '哇！這樣說起來超級像的！明天我也要早早起來探險！' }
+    ]),
+    election: Object.freeze([
+      { id: 'el-park', label: '操場變得更熱鬧就好啦', reply: '哇！！如果操場跟廣場都有超級多好玩的活動，我每天都可以衝第一名！' },
+      { id: 'el-cheer', label: '小隊長今天也要加油！', reply: '收到！不管誰當島長，我都一樣超級努力幫忙跑腿探險！' },
+      { id: 'el-vote', label: '大家一起把島變更好', reply: '沒錯！小熊島超級棒，我也可以盡一份力！' }
+    ])
+  })
+});
+
+export function pickPlayerDialogueChoices(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const bearPool = PLAYER_DIALOGUE_CHOICES[bearId];
+  if (!bearPool) return null;
+
+  const ongoingDay = Number.isInteger(state?.ongoingElectionDay) ? state.ongoingElectionDay : 0;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const weather = ['sunny', 'cloudy', 'rain'].includes(state?.weather) ? state.weather : 'sunny';
+
+  let topic = 'general';
+  if (ongoingDay >= 1) topic = 'election';
+  else if (weather === 'rain') topic = 'rain';
+  else if (minutes >= 1080 || minutes < 330) topic = 'night';
+
+  const list = bearPool[topic] ?? bearPool.general;
+  if (!Array.isArray(list) || list.length < 2) return null;
+  return {
+    bearId,
+    topic,
+    choices: list.slice(0, 3).map(c => ({ id: c.id, label: c.label, reply: c.reply }))
+  };
 }

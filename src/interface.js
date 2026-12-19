@@ -19,6 +19,7 @@ export function bindInterface(state, bears, places, actions) {
   const elevatorFloors = by('elevator-floors');
   const elevatorClose = by('elevator-close');
   const purpose = by('purpose');
+  const detailChoices = by('dialogue-choices');
   const detailArtBox = by('detail-art-box');
   const detailArt = by('detail-art');
   const pageBadge = by('dialogue-page');
@@ -137,6 +138,7 @@ export function bindInterface(state, bears, places, actions) {
   let action;
   let extraAction;
   let secondaryAction;
+  let choiceItems = [];
   let closeCallback;
   let notebookReturn;
 
@@ -178,6 +180,22 @@ export function bindInterface(state, bears, places, actions) {
     if (extraBtn) extraBtn.hidden = !extraAction || !isLast;
     const secBtn = by('detail-secondary');
     if (secBtn) secBtn.hidden = !secondaryAction || !isLast;
+    if (detailChoices) {
+      if (isLast && choiceItems.length) {
+        detailChoices.replaceChildren(...choiceItems.map((ch, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'rpg-choice-btn';
+          btn.textContent = (idx + 1) + '. ' + ch.label;
+          btn.onclick = () => ch.handler();
+          return btn;
+        }));
+        detailChoices.hidden = false;
+      } else {
+        detailChoices.hidden = true;
+        detailChoices.replaceChildren();
+      }
+    }
     const chars = [...fullMessage];
     if (chars.length <= 1) {
       purpose.textContent = fullMessage;
@@ -200,6 +218,11 @@ export function bindInterface(state, bears, places, actions) {
     action = null;
     extraAction = null;
     secondaryAction = null;
+    choiceItems = [];
+    if (detailChoices) {
+      detailChoices.hidden = true;
+      detailChoices.replaceChildren();
+    }
     pages = [];
     pageIndex = 0;
     const badgeEl = by('detail-badge');
@@ -256,6 +279,9 @@ export function bindInterface(state, bears, places, actions) {
     const secBtn = by('detail-secondary');
     if (secBtn) secBtn.textContent = extra?.secondaryLabel ?? '';
     secondaryAction = extra?.secondaryHandler ?? null;
+    choiceItems = Array.isArray(extra?.choices)
+      ? extra.choices.filter(c => c && typeof c.label === 'string' && c.label.trim() && typeof c.handler === 'function').slice(0, 3)
+      : [];
     closeCallback = onClose ?? null;
     details.hidden = false;
     interact.hidden = true;
@@ -2391,6 +2417,14 @@ export function bindInterface(state, bears, places, actions) {
       return;
     }
     if (!e.repeat && panel.hidden && guide.hidden && chatPanel?.hidden && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (!details.hidden && detailChoices && !detailChoices.hidden && ['1', '2', '3'].includes(e.key)) {
+        const picked = choiceItems[Number(e.key) - 1];
+        if (picked) {
+          e.preventDefault();
+          picked.handler();
+          return;
+        }
+      }
       const emoteKeys = { '1': 'wave', '2': 'heart', '3': 'music', '4': 'sleepy', '5': 'sparkle' };
       if (emoteKeys[e.key]) {
         actions.sendEmote?.(emoteKeys[e.key]);

@@ -165,6 +165,16 @@ aside #detail-secondary{
   box-shadow:0 2px 10px #66322f38;
 }
 aside #detail-secondary:hover{background:#d17c77}
+.rpg-choices{
+  display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;
+}
+.rpg-choice-btn{
+  position:static;width:auto;height:auto;min-height:30px;padding:5px 12px;
+  border-radius:999px;font-size:.8rem;font-weight:700;cursor:pointer;
+  background:#f4ead6;color:#2c493c;border:1.5px solid #8ca789;
+  box-shadow:0 1px 4px rgba(36,58,51,.08);
+}
+.rpg-choice-btn:hover{background:#e5f1e0;border-color:#4b7657}
 .rpg-next{
   display:inline-flex;align-items:center;gap:5px;
   font-size:.74rem;font-weight:650;color:#6c7b6f;user-select:none;
