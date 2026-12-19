@@ -3392,12 +3392,13 @@ async function start() {
       this.walkQueue = [];
       sound.play('collect');
       this.spawnFloatingGlyph(this.position.x, this.position.y * this.floorScale - 26, spot.icon ?? '✨', '#9c6428', '#fffaf0', 22, 1.8);
-      this.ui.notify('手札已記下秘密角落 · ' + spot.title);
       const total = getHiddenSpots().length;
       const found = countDiscoveredHiddenSpots(state.hiddenSpots);
-      this.ui.show('✨ 秘密小角落發現', (spot.icon ? spot.icon + ' ' : '') + spot.title, [
+      this.ui.notify((spot.icon ?? '🧭') + ' ' + spot.title + '（' + found + '/' + total + '）');
+      this.ui.show('✨ 秘密小角落', (spot.icon ? spot.icon + ' ' : '') + spot.title, [
         spot.text,
-        '已將「' + spot.title + '」記進島嶼手札（' + found + '／' + total + '）。'
+        ...(spot.bearQuote ? [spot.bearQuote] : []),
+        '🧭 秘密角落：' + found + '／' + total
       ]);
       this.save();
       this.syncMilestoneDecor(true);

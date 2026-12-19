@@ -447,7 +447,7 @@ const allFishIds = FISH_CATALOG.map(f => f.id);
 const allTreasureIds = TREASURES.map(t => t.id);
 const allLetterIds = ISLAND_LETTERS.map(l => l.id);
 const allKeepsakeIds = Object.values(BEAR_KEEPSAKES).map(k => k.id);
-const allHiddenSpotIds = (hiddenSpotsData?.spots ?? []).map(s => s.id);
+const allHiddenSpotIds = (Array.isArray(hiddenSpotsData) ? hiddenSpotsData : (hiddenSpotsData?.spots ?? [])).map(s => s.id);
 const allRoomTargets = allSceneIds.slice(0, 12);
 
 let saveState = freshSave();
