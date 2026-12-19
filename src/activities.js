@@ -965,6 +965,10 @@ export function residentDialogue(resident, state, options = {}) {
     const winterSolsticeLine = pickWinterSolsticeLine(id, state, options);
     if (winterSolsticeLine) lines.push(winterSolsticeLine);
   }
+  if (options?.includeIslandDecor === true || (!isSpecialContext && shouldIncludeIslandDecorLine(id, state, options))) {
+    const decorLine = pickIslandDecorLine(id, state, options);
+    if (decorLine) lines.push(decorLine);
+  }
 
   const wish = dailyWishForBear(id, state.day ?? 1);
   if (wish && !(state.giftedToday ?? []).includes(id)) {
@@ -2606,6 +2610,7 @@ let campaignDataCache;
 let hiddenSpotsCache;
 let shopSpecialsCache;
 let clothingCatalogCache;
+let islandMilestonesCache;
 
 function normalizeHiddenSpot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -8878,4 +8883,121 @@ export function markOutfitCommented(bearId, state) {
   if (!rec.bears.includes(bearId)) rec.bears.push(bearId);
   state.outfitCommentedToday = rec;
   return rec;
+}
+
+export function setIslandMilestones(data) {
+  islandMilestonesCache = data && typeof data === 'object' ? data : null;
+}
+
+export function getIslandMilestones() {
+  if (islandMilestonesCache !== undefined) return islandMilestonesCache;
+  const loaded = readAssetJson('assets/scenery/milestones.json');
+  islandMilestonesCache = loaded && typeof loaded === 'object' ? loaded : null;
+  return islandMilestonesCache;
+}
+
+export function islandMilestoneSpots(dataOverride) {
+  const data = dataOverride !== undefined ? dataOverride : getIslandMilestones();
+  const list = Array.isArray(data?.spots) ? data.spots : [];
+  return list.filter(s => s
+    && typeof s.id === 'string' && s.id && s.id !== '__proto__'
+    && typeof s.scene === 'string' && s.scene
+    && Array.isArray(s.point) && s.point.length === 2 && s.point.every(Number.isFinite)
+    && typeof s.kind === 'string' && s.kind
+    && s.condition && typeof s.condition === 'object');
+}
+
+export function evaluateIslandMilestone(spot, state = {}) {
+  const cond = spot?.condition;
+  if (!cond || typeof cond !== 'object' || Array.isArray(cond)) return false;
+  const min = Number.isFinite(cond.min) && cond.min >= 1 ? cond.min : 1;
+  const s = state && typeof state === 'object' ? state : {};
+  let current = 0;
+  if (cond.type === 'dailyWishes') {
+    const recTotal = Number.isInteger(s.dailyWishRecord?.totalCompleted) && s.dailyWishRecord.totalCompleted >= 0
+      ? s.dailyWishRecord.totalCompleted
+      : 0;
+    const bonusDone = Boolean(s.dailyGoals?.bonusClaimed && Array.isArray(s.dailyGoals?.done) && s.dailyGoals.done.length >= 3);
+    current = Math.max(recTotal, bonusDone ? 1 : 0);
+  } else if (cond.type === 'treasures') {
+    current = countCollectedTreasures(s.treasures);
+  } else if (cond.type === 'fish') {
+    current = countCaughtFish(s.fishCaught);
+  } else if (cond.type === 'hiddenSpots') {
+    current = countDiscoveredHiddenSpots(s.hiddenSpots);
+  } else if (cond.type === 'postcards') {
+    current = Number.isInteger(s.postcards?.totalSent) && s.postcards.totalSent >= 0 ? s.postcards.totalSent : 0;
+  } else if (cond.type === 'wardrobe') {
+    current = sanitizeWardrobe(s.wardrobe).length;
+  } else if (cond.type === 'marathon') {
+    const mCount = Number.isInteger(s.marathonCount) && s.marathonCount >= 0 ? s.marathonCount : 0;
+    const hasRun = (Number.isFinite(s.bestRun) && s.bestRun > 0) || (Number.isFinite(s.bestTrackRun) && s.bestTrackRun > 0);
+    const hasBeach = Number.isInteger(s.bestBeachScore) && s.bestBeachScore >= 3;
+    current = Math.max(mCount, hasRun || hasBeach ? 1 : 0);
+  } else if (cond.type === 'badges') {
+    current = Number.isInteger(s.badges) && s.badges >= 0 ? s.badges : 0;
+  } else {
+    return false;
+  }
+  return current >= min;
+}
+
+export function unlockedIslandDecorations(state = {}, sceneId = null, dataOverride) {
+  return islandMilestoneSpots(dataOverride)
+    .filter(spot => (!sceneId || spot.scene === sceneId) && evaluateIslandMilestone(spot, state));
+}
+
+export const ISLAND_DECOR_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze({
+    flower: '仔細看才發現，廣場和路邊最近多出幾叢新開的小花呢……雖然不明顯，整座島好像悄悄變得更有朝氣了。',
+    lantern: '傍晚經過海濱商店街和碼頭的時候，發現多了幾盞暖暖的小燈呢……你悄悄替島上做了好多事吧。',
+    bench: '長椅旁邊多了可愛的小花籃裝飾……好我會在思考看看，待會也過去坐一會兒！'
+  }),
+  'bear-02': Object.freeze({
+    flower: '最近島上多出好多新開的花叢呀，吹著海風慢慢欣賞就好，不急不趕剛剛好。',
+    lantern: '夜裡島上多出那幾串暖燈光好療癒呢……坐在長椅上慢慢發呆看燈光，心裡都暖呼呼的。',
+    bench: '長椅旁多出花束裝飾後看起來更舒服了呢，走累了就慢慢來歇一會兒吧。'
+  }),
+  'bear-03': Object.freeze({
+    flower: '你看島上新綻放的花叢！淡粉與奶油色的花瓣在微光裡像水彩一樣柔，整座島都變浪漫了呢！',
+    lantern: '入夜後新點亮的暖黃燈串與水波光影交織在一起，就像把繪本裡的柔光掛滿小熊島一樣美呢！',
+    bench: '長椅旁點綴的花籃色澤好溫柔，每次經過都讓我想停下來畫進筆記裡呢。'
+  }),
+  'bear-04': Object.freeze({
+    flower: '……路邊多了新開的小花。走過的時候……聞得到淡淡花香。',
+    lantern: '……夜裡多了暖黃燈光。靜靜照著海風與石板路……很安心。',
+    bench: '……長椅旁多了花籃。安靜坐著的時候……更好看了。'
+  }),
+  'bear-05': Object.freeze({
+    flower: '哇！！島上長出超級多新花叢！從我矮矮的視角往上看，每朵花都在對我笑耶！',
+    lantern: '哇！！你看那邊新掛起來的燈串超級閃亮！晚上去海邊散步一定超級有冒險氣氛的！',
+    bench: '哇！長椅旁邊多出超級可愛的小花籃！我也要一起讓小熊島變得越來越棒！'
+  })
+});
+
+export function shouldIncludeIslandDecorLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return false;
+  if (options?.includeIslandDecor === true) return true;
+  if (options?.includeIslandDecor === false) return false;
+  if (!unlockedIslandDecorations(state, null, options?.milestones).length) return false;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  return Math.abs(day + Math.floor(minutes / 240) + bearOffset) % 4 === 2;
+}
+
+export function pickIslandDecorLine(bearId, state = {}, options = {}) {
+  if (!VALID_BEAR_IDS.has(bearId)) return null;
+  if (options?.includeIslandDecor === false) return null;
+  const unlocked = unlockedIslandDecorations(state, null, options?.milestones);
+  if (!unlocked.length) return null;
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  const picked = unlocked[(day + bearOffset) % unlocked.length];
+  const category = picked.kind === 'lantern-garland' || picked.kind === 'lantern-post'
+    ? 'lantern'
+    : (picked.kind === 'bench-trim' ? 'bench' : 'flower');
+  const pool = ISLAND_DECOR_DIALOGUES[bearId];
+  if (!pool) return null;
+  return pool[category] ?? pool.flower ?? null;
 }

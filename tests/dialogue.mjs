@@ -164,7 +164,10 @@ import {
   getClothingShopHighlights,
   clothingItemsForCatalog,
   pickOutfitCommentLine,
-  markOutfitCommented
+  markOutfitCommented,
+  ISLAND_DECOR_DIALOGUES,
+  shouldIncludeIslandDecorLine,
+  pickIslandDecorLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3237,4 +3240,36 @@ for (const brokenData of [null, undefined, [], {}, { 'bear-01': [] }, { 'bear-01
   });
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, and clothing shop daily/seasonal/bear-comment tests passed!');
+// Island visible decorations (#134): silent when locked, 5-bear personality comments when unlocked, [0] priority preserved
+const emptyDecorState = { ...freshSave(), day: 2, minutes: 720, player: 'bear-01' };
+assert.equal(pickIslandDecorLine('bear-01', emptyDecorState, { includeIslandDecor: true }), null, 'no decor comment when 0 milestones unlocked');
+assert.equal(shouldIncludeIslandDecorLine('bear-01', emptyDecorState), false);
+
+const unlockedDecorState = {
+  ...freshSave(),
+  day: 2,
+  minutes: 720,
+  player: 'bear-01',
+  dailyWishRecord: { totalCompleted: 3, completedDays: [1, 2] },
+  treasures: ['pine-cone', 'sea-glass', 'clover-bookmark']
+};
+for (const bear of residents) {
+  const pool = ISLAND_DECOR_DIALOGUES[bear.id];
+  assert.ok(pool?.flower && pool?.lantern && pool?.bench, `${bear.id} defines flower/lantern/bench decor comments`);
+  const picked = pickIslandDecorLine(bear.id, unlockedDecorState, { includeIslandDecor: true });
+  assert.ok(typeof picked === 'string' && picked.length > 0, `${bear.id} picks valid decor line`);
+}
+assert.match(ISLAND_DECOR_DIALOGUES['bear-03'].flower, /色|光|水彩|浪漫/);
+assert.match(ISLAND_DECOR_DIALOGUES['bear-05'].flower, /超級/);
+assert.match(ISLAND_DECOR_DIALOGUES['bear-02'].flower, /慢慢/);
+assert.match(ISLAND_DECOR_DIALOGUES['bear-04'].flower, /……/);
+
+const mayorWithDecor = residentDialogue(pangpang, unlockedDecorState, { room: 'island', includeIslandDecor: true });
+assert.match(mayorWithDecor[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved with island decor line');
+assert.ok(mayorWithDecor.some(l => Object.values(ISLAND_DECOR_DIALOGUES['bear-02']).includes(l)));
+
+const electionWithDecor = residentDialogue(xiaotao, { ...unlockedDecorState, ongoingElectionDay: 1 }, { room: 'island', includeIslandDecor: true });
+assert.match(electionWithDecor[0], /選戰第 1 天/, 'Ongoing election [0] priority preserved with island decor line');
+assert.ok(electionWithDecor.some(l => Object.values(ISLAND_DECOR_DIALOGUES['bear-01']).includes(l)));
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, and island milestone decor tests passed!');
