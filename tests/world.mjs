@@ -439,4 +439,11 @@ assert.ok(!mainJsSrc.includes('0x4b778d') && !mainJsSrc.includes('0xc86d51'), 'l
 const sceneryJsSrc = fs.readFileSync(new URL('../src/scenery.js', import.meta.url), 'utf8');
 assert.ok(!sceneryJsSrc.includes('slotColors'), 'hall collection wall must not render bright color-block grid');
 
+// East clothing-shop proportion, groundPatch transition & coastal road alignment (#159)
+const clothingPlace = locations.find(l => l.id === 'clothing-shop');
+assert.ok(clothingPlace?.art?.image && clothingPlace.art.size[0] >= 55 && clothingPlace.art.size[1] >= 55, 'clothing-shop scale must match east street shops');
+assert.ok(fs.existsSync(new URL('../' + clothingPlace.art.image, import.meta.url)), 'clothing-shop art asset must exist');
+assert.ok(clothingPlace?.groundPatch?.image && fs.existsSync(new URL('../' + clothingPlace.groundPatch.image, import.meta.url)), 'clothing-shop groundPatch transition asset must exist');
+assert.ok(clearSegment(map, roomById.get('clothing-shop').outdoor, [796, 336]), 'clothing-shop doorway must connect cleanly to east coastal path');
+
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');
