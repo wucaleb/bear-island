@@ -179,275 +179,615 @@ export function blendSeatIllustration(ctx,image,mix,mirror,keepOriginalAbove = 0
 }
 
 const CLOTHING_ANCHORS = {
-  'bear-01': { hat: { ratio: 0.81, sizeScale: 0.78 }, scarf: { ratio: 0.45, sizeScale: 0.88 } },
-  'bear-02': { hat: { ratio: 0.92, sizeScale: 0.82 }, scarf: { ratio: 0.46, sizeScale: 0.92 } },
-  'bear-03': { hat: { ratio: 0.89, sizeScale: 0.80 }, scarf: { ratio: 0.46, sizeScale: 0.88 } },
-  'bear-04': { hat: { ratio: 0.91, sizeScale: 0.80 }, scarf: { ratio: 0.46, sizeScale: 0.88 } },
-  'bear-05': { hat: { ratio: 0.93, sizeScale: 0.82 }, scarf: { ratio: 0.48, sizeScale: 0.90 } }
+  'bear-01': {
+    hat: { ratio: 0.81, sizeScale: 0.78, sideDx: 0.052 },
+    scarf: { ratio: 0.48, sizeScale: 0.84, sideDx: 0.032 }
+  },
+  'bear-02': {
+    hat: { ratio: 0.955, sizeScale: 0.82, sideDx: 0.042 },
+    scarf: { ratio: 0.545, sizeScale: 0.88, sideDx: 0.044 }
+  },
+  'bear-03': {
+    hat: { ratio: 0.905, sizeScale: 0.76, sideDx: 0.032 },
+    scarf: { ratio: 0.49, sizeScale: 0.86, sideDx: 0.012 }
+  },
+  'bear-04': {
+    hat: { ratio: 0.945, sizeScale: 0.80, sideDx: 0.022 },
+    scarf: { ratio: 0.485, sizeScale: 0.84, sideDx: 0.018 }
+  },
+  'bear-05': {
+    hat: { ratio: 0.955, sizeScale: 0.76, sideDx: 0.0 },
+    scarf: { ratio: 0.555, sizeScale: 0.80, sideDx: 0.028 }
+  }
 };
 
-export function clothingAnchorProfile(bearId, category) {
+/**
+ * Return calibrated anchor ratio, size scale, and facing offset for a bear accessory slot.
+ * @param {string} bearId
+ * @param {string} category
+ * @param {string} [facing='down']
+ * @returns {{ ratio: number, sizeScale: number, dx: number, dy: number }}
+ */
+export function clothingAnchorProfile(bearId, category, facing = 'down') {
   const entry = CLOTHING_ANCHORS[bearId] ?? CLOTHING_ANCHORS['bear-02'];
-  if (category === 'hat') return entry.hat;
-  if (category === 'scarf') return entry.scarf;
-  return { ratio: 0.5, sizeScale: 0.85 };
+  const base = category === 'hat'
+    ? entry.hat
+    : category === 'scarf'
+      ? entry.scarf
+      : { ratio: 0.5, sizeScale: 0.82, sideDx: 0 };
+  const sideSign = facing === 'left' ? 1 : facing === 'right' ? -1 : 0;
+  return {
+    ratio: base.ratio,
+    sizeScale: base.sizeScale,
+    dx: (base.sideDx ?? 0) * sideSign,
+    dy: 0
+  };
 }
 
+function parseColorRgb(hex, fallback = [220, 185, 130]) {
+  if (typeof hex !== 'string') return fallback;
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16)
+  ];
+}
+
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t)
+  ];
+}
+
+function rgbaStr(rgb, alpha = 1) {
+  return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
+}
+
+/** Paint soft deterministic watercolor pigment granulation inside the current clip region. */
+function paintWatercolorGrain(ctx, seedStr, cx, cy, rx, ry, darkRgb, lightRgb) {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const nextRand = () => {
+    h ^= h << 13;
+    h ^= h >>> 17;
+    h ^= h << 5;
+    return (h >>> 0) / 4294967295;
+  };
+  ctx.save();
+  for (let i = 0; i < 34; i++) {
+    const px = cx + (nextRand() * 2 - 1) * rx;
+    const py = cy + (nextRand() * 2 - 1) * ry;
+    const rad = 1.6 + nextRand() * 4.4;
+    const useLight = nextRand() > 0.48;
+    ctx.fillStyle = rgbaStr(useLight ? lightRgb : darkRgb, useLight ? 0.08 : 0.07);
+    ctx.beginPath();
+    ctx.ellipse(px, py, rad, rad * (0.65 + nextRand() * 0.5), nextRand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Stroke an organic soft-edged watercolor pigment boundary instead of a hard vector outline. */
+function strokeSoftEdge(ctx, edgeRgb, width = 1.5) {
+  ctx.save();
+  ctx.strokeStyle = rgbaStr(edgeRgb, 0.16);
+  ctx.lineWidth = width + 1.6;
+  ctx.stroke();
+  ctx.strokeStyle = rgbaStr(edgeRgb, 0.44);
+  ctx.lineWidth = width;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Paint a soft picture-book watercolor hat or scarf fallback onto a 2D canvas.
+ * Serves as the procedural fallback until sliced transparent PNGs are configured.
+ */
 export function paintClothingAccessory(ctx, item, facing = 'down', size = 128) {
   ctx.clearRect(0, 0, size, size);
   if (!item) return;
   const colors = item.colors ?? {};
-  const primary = colors.primary || '#e5c37b';
-  const secondary = colors.secondary || '#c98b44';
-  const accent = colors.accent || '#fff4e4';
-  const outline = colors.outline || '#5a422b';
+  const baseRgb = parseColorRgb(colors.primary, [229, 195, 123]);
+  const shadeRgb = parseColorRgb(colors.secondary, mixRgb(baseRgb, [90, 62, 42], 0.3));
+  const accentRgb = parseColorRgb(colors.accent, [255, 244, 228]);
+  const edgeRgb = parseColorRgb(colors.outline, mixRgb(shadeRgb, [56, 38, 28], 0.45));
+  const sunRgb = mixRgb(baseRgb, [255, 250, 236], 0.48);
+  const deepRgb = mixRgb(shadeRgb, edgeRgb, 0.4);
+
   const s = size / 128;
   const dir = facing === 'left' ? -1 : facing === 'right' ? 1 : 0;
   const isBack = facing === 'up';
+  const seed = `${item.id || item.style || 'acc'}:${facing}`;
 
   ctx.save();
   ctx.scale(s, s);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
+  const makeWash = (x0, y0, x1, y1) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, rgbaStr(sunRgb, 0.96));
+    g.addColorStop(0.45, rgbaStr(baseRgb, 0.96));
+    g.addColorStop(1, rgbaStr(shadeRgb, 0.96));
+    return g;
+  };
+
   if (item.category === 'hat') {
-    const cx = 64 + dir * 2;
-    const cy = 64;
+    const cx = 64;
+    const cy = 68;
     if (item.style === 'straw') {
-      ctx.fillStyle = primary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3;
+      const tilt = dir * 0.07;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+
+      // Soft brim shadow underneath
+      ctx.fillStyle = rgbaStr(deepRgb, 0.18);
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 4, 43, 13, dir * 0.05, 0, Math.PI * 2);
+      ctx.ellipse(0, 7, 41, 11, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
 
-      ctx.strokeStyle = secondary;
-      ctx.lineWidth = 1.6;
+      // Organic gently waved straw brim
+      const traceBrim = () => {
+        ctx.beginPath();
+        ctx.moveTo(-43, 2);
+        ctx.bezierCurveTo(-39, -9, -16, -12, 0, -11);
+        ctx.bezierCurveTo(16, -12, 39, -9, 43, 2);
+        ctx.bezierCurveTo(44, 10, 22, 14, 0, 13.5);
+        ctx.bezierCurveTo(-22, 14, -44, 10, -43, 2);
+        ctx.closePath();
+      };
+      traceBrim();
+      ctx.fillStyle = makeWash(-28, -10, 28, 14);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      // Underside shade near crown & woven concentric straw braid lines
+      ctx.fillStyle = rgbaStr(shadeRgb, 0.25);
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 4, 34, 9, dir * 0.05, 0.2, Math.PI - 0.2);
-      ctx.stroke();
+      ctx.ellipse(0, 2, 27, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      paintWatercolorGrain(ctx, seed + ':brim', 0, 2, 42, 13, shadeRgb, sunRgb);
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.45);
+      ctx.lineWidth = 1.25;
+      for (const [rx, ry] of [[37, 9.8], [31, 8.2], [25.5, 6.8]]) {
+        ctx.setLineDash([4.5, 2.5]);
+        ctx.beginPath();
+        ctx.ellipse(0, 2.5, rx, ry, 0, 0.12, Math.PI - 0.12);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+      traceBrim();
+      strokeSoftEdge(ctx, edgeRgb, 1.35);
 
-      ctx.fillStyle = primary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3;
+      // Woven straw crown (soft flat-topped dome)
+      const traceCrown = () => {
+        ctx.beginPath();
+        ctx.moveTo(-22, 1);
+        ctx.bezierCurveTo(-22, -16, -16, -24, 0, -24);
+        ctx.bezierCurveTo(16, -24, 22, -16, 22, 1);
+        ctx.quadraticCurveTo(0, 6.5, -22, 1);
+        ctx.closePath();
+      };
+      traceCrown();
+      ctx.fillStyle = makeWash(-18, -24, 20, 6);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      paintWatercolorGrain(ctx, seed + ':crown', 0, -10, 22, 15, shadeRgb, sunRgb);
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.32);
+      ctx.lineWidth = 1.1;
+      for (let wy = -18; wy <= -4; wy += 4.5) {
+        ctx.setLineDash([3.5, 2.2]);
+        ctx.beginPath();
+        ctx.moveTo(-22, wy);
+        ctx.quadraticCurveTo(0, wy + 3.2, 22, wy);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = rgbaStr(sunRgb, 0.34);
       ctx.beginPath();
-      ctx.moveTo(cx - 24, cy + 2);
-      ctx.quadraticCurveTo(cx - 22, cy - 23, cx, cy - 23);
-      ctx.quadraticCurveTo(cx + 22, cy - 23, cx + 24, cy + 2);
-      ctx.quadraticCurveTo(cx, cy + 8, cx - 24, cy + 2);
+      ctx.ellipse(-6, -16, 10, 4.5, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      traceCrown();
+      strokeSoftEdge(ctx, edgeRgb, 1.35);
+
+      // Fabric ribbon band
+      ctx.beginPath();
+      ctx.moveTo(-22, -4.5);
+      ctx.quadraticCurveTo(0, 1.5, 22, -4.5);
+      ctx.lineTo(22.4, 1.2);
+      ctx.quadraticCurveTo(0, 7.2, -22.4, 1.2);
+      ctx.closePath();
+      const ribbonGrad = ctx.createLinearGradient(-20, -4, 20, 6);
+      ribbonGrad.addColorStop(0, rgbaStr(mixRgb(accentRgb, [255, 250, 240], 0.28), 0.96));
+      ribbonGrad.addColorStop(1, rgbaStr(accentRgb, 0.96));
+      ctx.fillStyle = ribbonGrad;
+      ctx.fill();
+      strokeSoftEdge(ctx, edgeRgb, 1.1);
+
+      // Ribbon bow & trailing ends
+      const bowX = isBack ? 0 : (dir ? -dir * 16 : -17);
+      const bowY = isBack ? 2.5 : 0.8;
+      ctx.fillStyle = rgbaStr(accentRgb, 0.96);
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(bowX, bowY);
+        ctx.quadraticCurveTo(bowX + side * 8, bowY - 4.5, bowX + side * 7.5, bowY + 1.5);
+        ctx.quadraticCurveTo(bowX + side * 4, bowY + 3.5, bowX, bowY);
+        ctx.fill();
+        strokeSoftEdge(ctx, edgeRgb, 0.95);
+      }
+      ctx.beginPath();
+      ctx.moveTo(bowX - 1.5, bowY + 1.5);
+      ctx.quadraticCurveTo(bowX - 5, bowY + 9, bowX - 7.5, bowY + 12.5);
+      ctx.lineTo(bowX - 2.5, bowY + 11.2);
+      ctx.lineTo(bowX + 1.5, bowY + 13.5);
+      ctx.quadraticCurveTo(bowX + 2.5, bowY + 7, bowX + 1.5, bowY + 1.5);
       ctx.closePath();
       ctx.fill();
-      ctx.stroke();
+      strokeSoftEdge(ctx, edgeRgb, 0.95);
+      ctx.restore();
+    } else if (item.style === 'beanie') {
+      ctx.save();
+      ctx.translate(cx + dir * 1.5, cy);
+      ctx.rotate(dir * 0.04);
 
-      ctx.fillStyle = accent;
-      ctx.strokeStyle = outline;
+      // Cozy knit crown
+      const traceDome = () => {
+        ctx.beginPath();
+        ctx.moveTo(-25, 0);
+        ctx.bezierCurveTo(-26, -19, -15, -28, 0, -28);
+        ctx.bezierCurveTo(15, -28, 26, -19, 25, 0);
+        ctx.quadraticCurveTo(0, 5, -25, 0);
+        ctx.closePath();
+      };
+      traceDome();
+      ctx.fillStyle = makeWash(-18, -28, 20, 4);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      paintWatercolorGrain(ctx, seed + ':beanie', 0, -13, 25, 16, shadeRgb, sunRgb);
+      // Soft knitted rib curves & subtle chevron texture
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.36);
+      ctx.lineWidth = 1.6;
+      for (const offset of [-14, -7, 0, 7, 14]) {
+        ctx.beginPath();
+        ctx.moveTo(offset * 0.42, -26);
+        ctx.quadraticCurveTo(offset * 0.96, -14, offset * 1.28, -1);
+        ctx.stroke();
+      }
+      ctx.fillStyle = rgbaStr(sunRgb, 0.28);
+      ctx.beginPath();
+      ctx.ellipse(-7, -18, 9, 5, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      traceDome();
+      strokeSoftEdge(ctx, edgeRgb, 1.35);
+
+      // Gently arched ribbed fold-up cuff
+      const traceCuff = () => {
+        ctx.beginPath();
+        ctx.moveTo(-27, -2);
+        ctx.quadraticCurveTo(0, -7, 27, -2);
+        ctx.bezierCurveTo(29, 3, 27, 9, 24, 9.5);
+        ctx.quadraticCurveTo(0, 4.5, -24, 9.5);
+        ctx.bezierCurveTo(-27, 9, -29, 3, -27, -2);
+        ctx.closePath();
+      };
+      traceCuff();
+      const cuffGrad = ctx.createLinearGradient(-26, -6, 26, 9);
+      cuffGrad.addColorStop(0, rgbaStr(mixRgb(baseRgb, sunRgb, 0.25), 0.98));
+      cuffGrad.addColorStop(0.55, rgbaStr(shadeRgb, 0.96));
+      cuffGrad.addColorStop(1, rgbaStr(deepRgb, 0.96));
+      ctx.fillStyle = cuffGrad;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = rgbaStr(edgeRgb, 0.24);
+      ctx.lineWidth = 1.35;
+      for (let rx = -21; rx <= 21; rx += 5.2) {
+        ctx.beginPath();
+        ctx.moveTo(rx, -6);
+        ctx.quadraticCurveTo(rx * 0.98, 2, rx, 9);
+        ctx.stroke();
+      }
+      ctx.restore();
+      traceCuff();
+      strokeSoftEdge(ctx, edgeRgb, 1.25);
+
+      // Fluffy scalloped yarn pom-pom
+      const px = -dir * 2;
+      const py = -31;
+      ctx.fillStyle = rgbaStr(deepRgb, 0.2);
+      ctx.beginPath();
+      ctx.ellipse(px, py + 4.5, 8.5, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const pomGrad = ctx.createRadialGradient(px - 2.5, py - 3, 1.5, px, py, 10);
+      pomGrad.addColorStop(0, rgbaStr([255, 252, 245], 0.98));
+      pomGrad.addColorStop(0.7, rgbaStr(accentRgb, 0.96));
+      pomGrad.addColorStop(1, rgbaStr(mixRgb(accentRgb, shadeRgb, 0.25), 0.96));
+      ctx.fillStyle = pomGrad;
+      ctx.beginPath();
+      const puffs = 9;
+      for (let i = 0; i <= puffs; i++) {
+        const a0 = (i / puffs) * Math.PI * 2;
+        const a1 = ((i + 0.5) / puffs) * Math.PI * 2;
+        const a2 = ((i + 1) / puffs) * Math.PI * 2;
+        const r = 8.4;
+        const rMid = 10.1;
+        if (i === 0) ctx.moveTo(px + Math.cos(a0) * r, py + Math.sin(a0) * r);
+        ctx.quadraticCurveTo(
+          px + Math.cos(a1) * rMid,
+          py + Math.sin(a1) * rMid,
+          px + Math.cos(a2) * r,
+          py + Math.sin(a2) * r
+        );
+      }
+      ctx.closePath();
+      ctx.fill();
+      strokeSoftEdge(ctx, mixRgb(edgeRgb, accentRgb, 0.45), 1.05);
+      ctx.restore();
+    } else {
+      // Softly draped watercolor painter beret (slouchy asymmetric crown + contoured headband)
+      const drapeDir = dir !== 0 ? -dir : 1;
+      ctx.save();
+      ctx.translate(cx + dir * 2, cy);
+      ctx.rotate(dir !== 0 ? -dir * 0.14 : 0.11);
+
+      // Contoured wool headband hugging the crown
+      const traceBand = () => {
+        ctx.beginPath();
+        ctx.moveTo(-22, 1.5);
+        ctx.quadraticCurveTo(0, -3.5, 22, 1.5);
+        ctx.quadraticCurveTo(23.5, 5.5, 20.5, 7.2);
+        ctx.quadraticCurveTo(0, 2.8, -20.5, 7.2);
+        ctx.quadraticCurveTo(-23.5, 5.5, -22, 1.5);
+        ctx.closePath();
+      };
+      traceBand();
+      ctx.fillStyle = rgbaStr(shadeRgb, 0.96);
+      ctx.fill();
+      strokeSoftEdge(ctx, edgeRgb, 1.15);
+
+      // Slouchy asymmetric draped wool crown
+      const traceBeret = () => {
+        ctx.beginPath();
+        if (drapeDir > 0) {
+          ctx.moveTo(-22, 2.2);
+          ctx.bezierCurveTo(-26, -4, -22, -17.5, -5, -20.5);
+          ctx.bezierCurveTo(13, -23.5, 31, -14.5, 30, -2.5);
+          ctx.bezierCurveTo(29.5, 3.8, 21, 5.2, 15, 3.4);
+          ctx.quadraticCurveTo(0, 0.8, -22, 2.2);
+        } else {
+          ctx.moveTo(22, 2.2);
+          ctx.bezierCurveTo(26, -4, 22, -17.5, 5, -20.5);
+          ctx.bezierCurveTo(-13, -23.5, -31, -14.5, -30, -2.5);
+          ctx.bezierCurveTo(-29.5, 3.8, -21, 5.2, -15, 3.4);
+          ctx.quadraticCurveTo(0, 0.8, 22, 2.2);
+        }
+        ctx.closePath();
+      };
+      traceBeret();
+      const beretGrad = ctx.createRadialGradient(-6 * drapeDir, -14, 3, 2 * drapeDir, -6, 32);
+      beretGrad.addColorStop(0, rgbaStr(sunRgb, 0.98));
+      beretGrad.addColorStop(0.55, rgbaStr(baseRgb, 0.96));
+      beretGrad.addColorStop(1, rgbaStr(shadeRgb, 0.97));
+      ctx.fillStyle = beretGrad;
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      paintWatercolorGrain(ctx, seed + ':beret', 0, -8, 28, 14, shadeRgb, sunRgb);
+      // Soft draped fold creases
+      ctx.strokeStyle = rgbaStr(deepRgb, 0.28);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-2 * drapeDir, -19);
+      ctx.quadraticCurveTo(10 * drapeDir, -10, 17 * drapeDir, 1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-5 * drapeDir, -18);
+      ctx.quadraticCurveTo(-14 * drapeDir, -9, -15 * drapeDir, 1.5);
+      ctx.stroke();
+      // Soft sunlit wool highlight along upper fold
+      ctx.strokeStyle = rgbaStr(sunRgb, 0.45);
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(cx - 23, cy - 3);
-      ctx.quadraticCurveTo(cx, cy + 3, cx + 23, cy - 3);
-      ctx.lineTo(cx + 24, cy + 3);
-      ctx.quadraticCurveTo(cx, cy + 9, cx - 24, cy + 3);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-15 * drapeDir, -12);
+      ctx.quadraticCurveTo(2 * drapeDir, -20.5, 19 * drapeDir, -11);
       ctx.stroke();
-
-      const tailX = isBack ? cx : cx - (dir || -1) * 18;
-      ctx.beginPath();
-      ctx.moveTo(tailX, cy + 3);
-      ctx.lineTo(tailX - 5, cy + 12);
-      ctx.lineTo(tailX + 2, cy + 10);
-      ctx.lineTo(tailX + 6, cy + 13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (item.style === 'beanie') {
-      ctx.fillStyle = primary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(cx - 26, cy + 4);
-      ctx.quadraticCurveTo(cx - 25, cy - 25, cx, cy - 25);
-      ctx.quadraticCurveTo(cx + 25, cy - 25, cx + 26, cy + 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = secondary;
-      ctx.lineWidth = 2;
-      for (const offset of [-11, 0, 11]) {
-        ctx.beginPath();
-        ctx.moveTo(cx + offset * 0.55, cy - 21);
-        ctx.quadraticCurveTo(cx + offset, cy - 10, cx + offset * 1.15, cy - 2);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = secondary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.roundRect(cx - 28, cy - 4, 56, 13, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = outline;
-      ctx.globalAlpha = 0.28;
+      // Delicate accent piping along lower rim
+      ctx.strokeStyle = rgbaStr(accentRgb, 0.72);
       ctx.lineWidth = 1.6;
-      for (let rx = -18; rx <= 18; rx += 9) {
-        ctx.beginPath();
-        ctx.moveTo(cx + rx, cy - 2);
-        ctx.lineTo(cx + rx, cy + 7);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-
-      ctx.fillStyle = accent;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(cx - dir * 3, cy - 27, 8, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-21, 1.6);
+      ctx.quadraticCurveTo(0, -1.5, 21, 1.6);
       ctx.stroke();
-    } else {
-      ctx.save();
-      ctx.translate(cx, cy - 3);
-      ctx.rotate(dir === 1 ? 0.16 : -0.16);
-      ctx.fillStyle = secondary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.8;
+      ctx.restore();
+      traceBeret();
+      strokeSoftEdge(ctx, edgeRgb, 1.3);
+
+      // Small curved felted wool stem on top
+      ctx.strokeStyle = rgbaStr(edgeRgb, 0.65);
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.ellipse(0, 7, 24, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-1 * drapeDir, -20.5);
+      ctx.quadraticCurveTo(1.5 * drapeDir, -25, 4.5 * drapeDir, -24.5);
       ctx.stroke();
 
-      ctx.fillStyle = primary;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, -2, 32, 16, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(0, -18);
-      ctx.lineTo(dir * 2, -23);
-      ctx.stroke();
-
+      // Subtle petal/stitch brooch accent on front/side
       if (!isBack) {
-        ctx.fillStyle = accent;
+        ctx.fillStyle = rgbaStr(accentRgb, 0.9);
         ctx.beginPath();
-        ctx.arc(12, -2, 3.3, 0, Math.PI * 2);
+        ctx.arc(13 * drapeDir, -6.5, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rgbaStr(sunRgb, 0.7);
+        ctx.beginPath();
+        ctx.arc(12.2 * drapeDir, -7.2, 1.1, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
   } else if (item.category === 'scarf') {
     const cx = 64;
-    const cy = 62;
-    const drawTail = (x, y, w, h, angle) => {
+    const cy = 54;
+    const drawOrganicTail = (tx, ty, wTop, wBot, len, curveX, angle) => {
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(tx, ty);
       ctx.rotate(angle);
-      ctx.fillStyle = primary;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath();
-      ctx.roundRect(-w / 2, 0, w, h, 5);
+      const traceTail = () => {
+        ctx.beginPath();
+        ctx.moveTo(-wTop / 2, 0);
+        ctx.bezierCurveTo(-wTop / 2 + curveX * 0.4, len * 0.42, -wBot / 2 + curveX, len * 0.78, -wBot / 2 + curveX, len);
+        ctx.quadraticCurveTo(curveX, len + 2.4, wBot / 2 + curveX, len);
+        ctx.bezierCurveTo(wBot / 2 + curveX, len * 0.78, wTop / 2 + curveX * 0.4, len * 0.42, wTop / 2, 0);
+        ctx.closePath();
+      };
+      traceTail();
+      ctx.fillStyle = makeWash(-wTop / 2, 0, wBot / 2 + curveX, len);
       ctx.fill();
       ctx.save();
       ctx.clip();
+      paintWatercolorGrain(ctx, seed + ':tail:' + tx, curveX * 0.5, len * 0.5, wBot, len * 0.55, shadeRgb, sunRgb);
       if (item.style === 'striped') {
-        ctx.fillStyle = secondary;
-        ctx.fillRect(-w / 2, h * 0.28, w, 4.5);
-        ctx.fillStyle = accent;
-        ctx.fillRect(-w / 2, h * 0.62, w, 4.5);
+        ctx.fillStyle = rgbaStr(shadeRgb, 0.78);
+        ctx.fillRect(-20, len * 0.28, 44, 4.2);
+        ctx.fillStyle = rgbaStr(accentRgb, 0.75);
+        ctx.fillRect(-20, len * 0.62, 44, 4.2);
       } else if (item.style === 'plaid') {
-        ctx.strokeStyle = secondary;
-        ctx.lineWidth = 2.4;
-        for (let py = 6; py < h; py += 9) {
-          ctx.beginPath();
-          ctx.moveTo(-w / 2, py);
-          ctx.lineTo(w / 2, py);
-          ctx.stroke();
+        ctx.fillStyle = rgbaStr(shadeRgb, 0.34);
+        for (let py = 6; py < len; py += 9.5) {
+          ctx.fillRect(-20, py, 44, 2.8);
         }
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, h);
-        ctx.stroke();
+        ctx.fillStyle = rgbaStr(accentRgb, 0.32);
+        ctx.fillRect(curveX * 0.45 - 1.4, 0, 2.8, len + 4);
       } else if (item.style === 'fringed') {
-        ctx.fillStyle = secondary;
-        ctx.fillRect(-w / 2, h - 7, w, 7);
+        ctx.fillStyle = rgbaStr(shadeRgb, 0.65);
+        ctx.fillRect(-20, len - 6.5, 44, 7.5);
       }
       ctx.restore();
-      ctx.stroke();
-      if (item.style === 'fringed') {
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = 2.2;
-        for (let fx = -w / 2 + 3; fx <= w / 2 - 3; fx += 4) {
-          ctx.beginPath();
-          ctx.moveTo(fx, h);
-          ctx.lineTo(fx, h + 5.5);
-          ctx.stroke();
-        }
+      traceTail();
+      strokeSoftEdge(ctx, edgeRgb, 1.25);
+
+      // Soft yarn tassels at the bottom edge
+      const tasselCount = item.style === 'fringed' ? 5 : 4;
+      const tasselLen = item.style === 'fringed' ? 6.5 : 4;
+      ctx.strokeStyle = rgbaStr(item.style === 'fringed' ? accentRgb : mixRgb(baseRgb, accentRgb, 0.45), 0.9);
+      ctx.lineWidth = 1.65;
+      for (let i = 0; i < tasselCount; i++) {
+        const u = tasselCount === 1 ? 0 : (i / (tasselCount - 1)) * 2 - 1;
+        const bx = curveX + u * (wBot * 0.36);
+        const by = len + 1.2;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + u * 1.4, by + tasselLen * 0.55, bx + u * 2.1, by + tasselLen);
+        ctx.stroke();
       }
       ctx.restore();
     };
 
+    // Draped tails (behind wrap for clean overlap)
     if (!isBack) {
-      const tailShift = -dir * 7;
-      drawTail(cx + 8 + tailShift, cy + 5, 13, 25, -dir * 0.22 - 0.12);
-      drawTail(cx - 5 + tailShift, cy + 6, 14, 29, -dir * 0.26 + 0.08);
+      const shiftX = dir * 8;
+      const sway = -dir * 4.5;
+      drawOrganicTail(cx + 8 + shiftX * 0.5, cy + 7, 11.5, 13.5, 25, sway - 2, -dir * 0.16 - 0.12);
+      drawOrganicTail(cx - 4 + shiftX * 0.7, cy + 8, 12.5, 14.5, 30, sway + 1.5, -dir * 0.2 + 0.08);
     } else {
-      drawTail(cx + 3, cy + 5, 14, 20, -0.08);
+      drawOrganicTail(cx - 3, cy + 6, 12, 14, 23, -1.5, 0.08);
+      drawOrganicTail(cx + 6, cy + 7, 11, 13, 19, 1.8, -0.1);
     }
 
-    ctx.fillStyle = primary;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 3;
+    // Soft shadow below neck collar
+    ctx.fillStyle = rgbaStr(deepRgb, 0.18);
     ctx.beginPath();
-    ctx.moveTo(cx - 28, cy - 5);
-    ctx.quadraticCurveTo(cx, cy + 3, cx + 28, cy - 5);
-    ctx.quadraticCurveTo(cx + 32, cy + 4, cx + 26, cy + 11);
-    ctx.quadraticCurveTo(cx, cy + 17, cx - 26, cy + 11);
-    ctx.quadraticCurveTo(cx - 32, cy + 4, cx - 28, cy - 5);
-    ctx.closePath();
+    ctx.ellipse(cx + dir * 2, cy + 8.5, 27, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cozy curved neck collar (softer U-wrap around chin/shoulders)
+    const wrapW = dir !== 0 ? 27 : 30;
+    const wrapX = cx + dir * 2;
+    const traceCollar = () => {
+      ctx.beginPath();
+      ctx.moveTo(wrapX - wrapW, cy - 5.5);
+      ctx.bezierCurveTo(wrapX - wrapW * 0.4, cy + 2.5, wrapX + wrapW * 0.4, cy + 2.5, wrapX + wrapW, cy - 5.5);
+      ctx.bezierCurveTo(wrapX + wrapW + 4, cy + 1.5, wrapX + wrapW + 1, cy + 10.5, wrapX + wrapW - 4, cy + 12.5);
+      ctx.bezierCurveTo(wrapX + wrapW * 0.35, cy + 17.5, wrapX - wrapW * 0.35, cy + 17.5, wrapX - wrapW + 4, cy + 12.5);
+      ctx.bezierCurveTo(wrapX - wrapW - 1, cy + 10.5, wrapX - wrapW - 4, cy + 1.5, wrapX - wrapW, cy - 5.5);
+      ctx.closePath();
+    };
+    traceCollar();
+    ctx.fillStyle = makeWash(wrapX - wrapW, cy - 6, wrapX + wrapW, cy + 16);
     ctx.fill();
     ctx.save();
     ctx.clip();
+    paintWatercolorGrain(ctx, seed + ':collar', wrapX, cy + 5, wrapW, 12, shadeRgb, sunRgb);
     if (item.style === 'striped') {
-      ctx.strokeStyle = secondary;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.78);
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.moveTo(cx - 30, cy + 2);
-      ctx.quadraticCurveTo(cx, cy + 10, cx + 30, cy + 2);
+      ctx.moveTo(wrapX - wrapW - 2, cy + 3);
+      ctx.quadraticCurveTo(wrapX, cy + 11.5, wrapX + wrapW + 2, cy + 3);
+      ctx.stroke();
+      ctx.strokeStyle = rgbaStr(accentRgb, 0.6);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(wrapX - wrapW, cy + 7.5);
+      ctx.quadraticCurveTo(wrapX, cy + 15.5, wrapX + wrapW, cy + 7.5);
       ctx.stroke();
     } else if (item.style === 'plaid') {
-      ctx.strokeStyle = secondary;
-      ctx.lineWidth = 2.2;
-      for (let px = -22; px <= 22; px += 11) {
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.4);
+      ctx.lineWidth = 2.4;
+      for (let px = -22; px <= 22; px += 9.5) {
         ctx.beginPath();
-        ctx.moveTo(cx + px, cy - 8);
-        ctx.lineTo(cx + px + 3, cy + 18);
+        ctx.moveTo(wrapX + px, cy - 8);
+        ctx.quadraticCurveTo(wrapX + px + 1.5, cy + 6, wrapX + px + 3, cy + 18);
         ctx.stroke();
       }
-      ctx.strokeStyle = accent;
+      ctx.strokeStyle = rgbaStr(accentRgb, 0.44);
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.moveTo(cx - 30, cy + 4);
-      ctx.quadraticCurveTo(cx, cy + 11, cx + 30, cy + 4);
+      ctx.moveTo(wrapX - wrapW - 2, cy + 4.5);
+      ctx.quadraticCurveTo(wrapX, cy + 12.5, wrapX + wrapW + 2, cy + 4.5);
       ctx.stroke();
     } else if (item.style === 'fringed') {
-      ctx.strokeStyle = secondary;
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = rgbaStr(shadeRgb, 0.55);
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(cx - 28, cy + 6);
-      ctx.quadraticCurveTo(cx, cy + 13, cx + 28, cy + 6);
+      ctx.moveTo(wrapX - wrapW, cy + 6.5);
+      ctx.quadraticCurveTo(wrapX, cy + 14.5, wrapX + wrapW, cy + 6.5);
       ctx.stroke();
     }
-    ctx.restore();
+    // Soft upper sunlit fold crease
+    ctx.strokeStyle = rgbaStr(sunRgb, 0.38);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(wrapX - wrapW + 4, cy - 1.5);
+    ctx.quadraticCurveTo(wrapX, cy + 6, wrapX + wrapW - 4, cy - 1.5);
     ctx.stroke();
+    ctx.restore();
+    traceCollar();
+    strokeSoftEdge(ctx, edgeRgb, 1.3);
+
+    // Cozy front fold knot accent
+    if (!isBack) {
+      const kx = wrapX + dir * 3;
+      const ky = cy + 9;
+      ctx.fillStyle = makeWash(kx - 9, ky - 5, kx + 9, ky + 7);
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 9.2, 6.2, dir * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      strokeSoftEdge(ctx, edgeRgb, 1.1);
+    }
   }
   ctx.restore();
 }

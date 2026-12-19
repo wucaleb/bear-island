@@ -7,7 +7,7 @@ import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, rende
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItems, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -157,8 +157,21 @@ async function start() {
         const img = resolveEffectImage(key);
         if (img) this.load.image('fx-' + key, bust(asset(img)));
       }
+      const queuedClothingPaths = new Set();
+      for (const item of clothingItems()) {
+        const paths = [
+          resolveClothingImage(item),
+          ...['down', 'left', 'right', 'up'].map(f => resolveClothingWearArt(item, f)?.path)
+        ];
+        for (const p of paths) {
+          if (!p || queuedClothingPaths.has(p)) continue;
+          queuedClothingPaths.add(p);
+          const key = clothingAssetTextureKey(p);
+          if (key) this.load.image(key, bust(asset(p)));
+        }
+      }
       this.load.on('loaderror', file => {
-        if (file?.key?.startsWith('item-') || file?.key?.startsWith('fx-')) return;
+        if (file?.key?.startsWith('item-') || file?.key?.startsWith('fx-') || file?.key?.startsWith('clothing-')) return;
         loading.textContent = '素材載入失敗 · ' + file.src;
       });
     }
@@ -1090,13 +1103,18 @@ async function start() {
 
     ensureClothingTexture(item, facing = 'down') {
       const safeFacing = ['up', 'down', 'left', 'right'].includes(facing) ? facing : 'down';
-      const texKey = `clothing-${item.id}-${safeFacing}`;
+      const art = resolveClothingWearArt(item, safeFacing);
+      const artKey = art?.path ? clothingAssetTextureKey(art.path) : null;
+      if (artKey && this.textures.exists(artKey)) {
+        return { key: artKey, flipX: Boolean(art.flipX), isArtAsset: true };
+      }
+      const texKey = `clothing-proc-${item.id}-${safeFacing}`;
       if (!this.textures.exists(texKey)) {
         const canvasTex = this.textures.createCanvas(texKey, 128, 128);
         paintClothingAccessory(canvasTex.context, item, safeFacing, 128);
         canvasTex.refresh();
       }
-      return texKey;
+      return { key: texKey, flipX: false, isArtAsset: false };
     }
 
     syncBearAccessories(holder, outfit, bearId, profile, opts) {
@@ -1115,6 +1133,7 @@ async function start() {
       const leanX = seatProgress > 0 && opts.seatView === 'frontLeft' && seatMix > 0.5
         ? (opts.mirror ? 1 : -1) * visibleHeight * 0.06
         : 0;
+      const effectiveScale = seatProgress > 0 ? seatScale : 1;
       for (const cat of ['scarf', 'hat']) {
         const itemId = clean[cat];
         const item = itemId ? clothingItemById(itemId) : null;
@@ -1122,21 +1141,35 @@ async function start() {
           accessories[cat]?.setVisible(false);
           continue;
         }
-        const anchor = clothingAnchorProfile(bearId, cat);
-        const texKey = this.ensureClothingTexture(item, opts.facing);
+        const anchor = clothingAnchorProfile(bearId, cat, opts.facing);
+        const texInfo = this.ensureClothingTexture(item, opts.facing);
         let sprite = accessories[cat];
         if (!sprite) {
-          sprite = accessories[cat] = this.add.image(0, 0, texKey).setOrigin(0.5, 0.5);
-        } else if (sprite.texture.key !== texKey) {
-          sprite.setTexture(texKey);
+          sprite = accessories[cat] = this.add.image(0, 0, texInfo.key).setOrigin(0.5, 0.5);
+        } else if (sprite.texture.key !== texInfo.key) {
+          sprite.setTexture(texInfo.key);
         }
-        const worldSize = visibleHeight * anchor.sizeScale * (seatProgress > 0 ? seatScale : 1);
-        const ax = opts.x + leanX;
-        const ay = seatProgress > 0 && opts.joints
+        const offset = item.anchorOffset ?? {};
+        const itemScale = Number.isFinite(offset.scale) && offset.scale > 0 ? offset.scale : 1;
+        const worldSize = visibleHeight * anchor.sizeScale * effectiveScale * itemScale;
+        let dispW = worldSize;
+        let dispH = worldSize;
+        if (texInfo.isArtAsset) {
+          const srcImg = sprite.texture.getSourceImage?.();
+          if (srcImg?.width > 0 && srcImg?.height > 0) {
+            const aspect = srcImg.width / srcImg.height;
+            if (aspect >= 1) dispH = worldSize / aspect;
+            else dispW = worldSize * aspect;
+          }
+        }
+        const extraDx = (Number.isFinite(offset.dx) ? offset.dx : 0) * visibleHeight * effectiveScale;
+        const extraDy = (Number.isFinite(offset.dy) ? offset.dy : 0) * visibleHeight * effectiveScale;
+        const ax = opts.x + leanX + anchor.dx * visibleHeight * effectiveScale + extraDx;
+        const ay = (seatProgress > 0 && opts.joints
           ? opts.y - (bh * anchor.ratio - (opts.joints.sole - opts.joints.hip)) * opts.scaleY * seatScale
-          : opts.y - visibleHeight * anchor.ratio;
+          : opts.y - visibleHeight * anchor.ratio) + extraDy;
         const az = opts.depth + (seatProgress > 0 ? (cat === 'hat' ? 0.014 : 0.012) : (cat === 'hat' ? 0.004 : 0.002));
-        sprite.setPosition(ax, ay).setDisplaySize(worldSize, worldSize).setDepth(az).setAlpha(opts.alpha ?? 1).setVisible(true);
+        sprite.setPosition(ax, ay).setDisplaySize(dispW, dispH).setFlipX(texInfo.flipX).setDepth(az).setAlpha(opts.alpha ?? 1).setVisible(true);
       }
     }
 

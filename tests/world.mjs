@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement} from '../src/activities.js';
+import {clothingAnchorProfile, paintClothingAccessory} from '../src/walking-art.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -445,5 +446,48 @@ assert.ok(clothingPlace?.art?.image && clothingPlace.art.size[0] >= 55 && clothi
 assert.ok(fs.existsSync(new URL('../' + clothingPlace.art.image, import.meta.url)), 'clothing-shop art asset must exist');
 assert.ok(clothingPlace?.groundPatch?.image && fs.existsSync(new URL('../' + clothingPlace.groundPatch.image, import.meta.url)), 'clothing-shop groundPatch transition asset must exist');
 assert.ok(clearSegment(map, roomById.get('clothing-shop').outdoor, [796, 336]), 'clothing-shop doorway must connect cleanly to east coastal path');
+
+// Clothing accessory watercolor painting, 5-bear anchors, and replaceable asset interface (#161)
+const noopGrad = () => ({ addColorStop() {} });
+const mockCanvasCtx = () => ({
+  save() {}, restore() {}, scale() {}, translate() {}, rotate() {},
+  clearRect() {}, fillRect() {}, beginPath() {}, closePath() {},
+  moveTo() {}, lineTo() {}, quadraticCurveTo() {}, bezierCurveTo() {},
+  arc() {}, ellipse() {}, clip() {}, fill() {}, stroke() {}, setLineDash() {},
+  createLinearGradient: noopGrad, createRadialGradient: noopGrad,
+  fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'round', lineCap: 'round'
+});
+for (const r of residents) {
+  for (const cat of ['hat', 'scarf']) {
+    const downAnchor = clothingAnchorProfile(r.id, cat, 'down');
+    const leftAnchor = clothingAnchorProfile(r.id, cat, 'left');
+    const rightAnchor = clothingAnchorProfile(r.id, cat, 'right');
+    assert.ok(Number.isFinite(downAnchor.ratio) && downAnchor.ratio > 0.4 && downAnchor.ratio < 1.0, `${r.id} ${cat} ratio valid`);
+    assert.ok(Number.isFinite(downAnchor.sizeScale) && downAnchor.sizeScale > 0.6 && downAnchor.sizeScale < 1.1, `${r.id} ${cat} sizeScale valid`);
+    assert.equal(downAnchor.dx, 0, `${r.id} ${cat} down dx must be centered`);
+    assert.equal(leftAnchor.dx, -rightAnchor.dx, `${r.id} ${cat} left/right dx must mirror`);
+  }
+}
+for (const item of clothItems) {
+  assert.equal(resolveClothingImage(item), null, `${item.id} has no external PNG yet and falls back cleanly`);
+  assert.equal(resolveClothingWearArt(item, 'down'), null, `${item.id} wear art falls back to procedural`);
+  for (const facing of ['down', 'left', 'right', 'up']) {
+    paintClothingAccessory(mockCanvasCtx(), item, facing, 128);
+  }
+}
+const mockClothingItem = {
+  id: 'mock-hat',
+  category: 'hat',
+  image: 'assets/clothing/mock-hat.png',
+  wearImages: { down: 'assets/clothing/mock-hat-down.png', left: 'assets/clothing/mock-hat-side.png' }
+};
+assert.equal(resolveClothingImage(mockClothingItem), 'assets/clothing/mock-hat.png');
+assert.deepEqual(resolveClothingWearArt(mockClothingItem, 'down'), { path: 'assets/clothing/mock-hat-down.png', flipX: false });
+assert.deepEqual(resolveClothingWearArt(mockClothingItem, 'left'), { path: 'assets/clothing/mock-hat-side.png', flipX: false });
+assert.deepEqual(resolveClothingWearArt(mockClothingItem, 'right'), { path: 'assets/clothing/mock-hat-side.png', flipX: true });
+assert.deepEqual(resolveClothingWearArt(mockClothingItem, 'up'), { path: 'assets/clothing/mock-hat.png', flipX: false });
+assert.equal(resolveClothingImage({ id: 'bad', image: 'assets/incoming/sheet.png' }), null, 'incoming/ path must be rejected');
+assert.equal(resolveClothingImage(mockClothingItem, { exists: () => false }), null, 'missing disk file falls back to null');
+assert.equal(clothingAssetTextureKey('assets/clothing/mock-hat.png'), 'clothing-art-assets/clothing/mock-hat.png');
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');
