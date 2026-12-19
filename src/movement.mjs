@@ -586,3 +586,51 @@ export function clampCameraScroll({
     scrollY: clampValue(scrollY, minCY - viewHeight / 2, maxCY - viewHeight / 2)
   };
 }
+
+/**
+ * Plan a walkable side-by-side or trailing follow step for a resident strolling with the player.
+ */
+export function planPlayerFollowStep(world, followerPos, playerPos, options = {}) {
+  const start = toPoint(followerPos);
+  const player = toPoint(playerPos);
+  if (!world || !start || !player) return null;
+  if (!walkable(world, start[0], start[1])) return null;
+
+  const {
+    floorScale = 1,
+    facing = 'down',
+    sideGap = 22,
+    followGap = 24,
+    step = 10
+  } = options;
+  const safeScale = Number.isFinite(floorScale) && floorScale > 0 ? floorScale : 1;
+
+  const dirVec = {
+    up: [0, -1],
+    down: [0, 1],
+    left: [-1, 0],
+    right: [1, 0]
+  }[facing] ?? [0, 1];
+  const sideX = -dirVec[1];
+  const sideY = dirVec[0];
+
+  const candidates = [
+    [Math.round(player[0] + sideX * sideGap - dirVec[0] * 6), Math.round(player[1] + (sideY * sideGap - dirVec[1] * 6) / safeScale)],
+    [Math.round(player[0] - sideX * sideGap - dirVec[0] * 6), Math.round(player[1] - (sideY * sideGap + dirVec[1] * 6) / safeScale)],
+    [Math.round(player[0] - dirVec[0] * followGap), Math.round(player[1] - (dirVec[1] * followGap) / safeScale)],
+    [Math.round(player[0]), Math.round(player[1])]
+  ];
+
+  const target = candidates.find(pt => walkable(world, pt[0], pt[1]));
+  if (!target) return null;
+
+  const dist = Math.hypot(target[0] - start[0], (target[1] - start[1]) * safeScale);
+  if (dist <= 10) {
+    return { target, route: [], distance: dist };
+  }
+  const route = findPath(world, start, target, step);
+  if (!route.length || !route.every(pt => walkable(world, pt[0], pt[1]))) {
+    return null;
+  }
+  return { target, route, distance: dist };
+}

@@ -188,7 +188,14 @@ import {
   PLAYER_HABIT_DIALOGUES,
   derivePlayerHabits,
   shouldIncludePlayerHabitLine,
-  pickPlayerHabitLine
+  pickPlayerHabitLine,
+  DEFAULT_PLAYER_STROLL_MAX_SECONDS,
+  PLAYER_STROLL_LANDMARKS,
+  PLAYER_STROLL_DIALOGUES,
+  canInviteResidentStroll,
+  pickPlayerStrollLandmarks,
+  evaluatePlayerStrollStatus,
+  pickPlayerStrollLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3721,4 +3728,77 @@ for (const brokenState of [
   });
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, and player habit memory tests passed!');
+// Player-invited companion stroll (#150): eligibility, max-1 limit, destination selection, end reasons, 5-bear lines & [0] priority
+{
+  assert.equal(DEFAULT_PLAYER_STROLL_MAX_SECONDS, 45);
+  assert.equal(Object.keys(PLAYER_STROLL_DIALOGUES).length, 5);
+  const baseSt = { ...freshSave(), player: 'bear-01', weather: 'sunny', day: 2, minutes: 720 };
+
+  // Eligible outdoors for another bear (mayor bear-02 after office hours, or non-mayor anytime daytime)
+  assert.equal(canInviteResidentStroll('bear-02', { ...baseSt, minutes: 1050 }, { room: 'island' }).ok, true);
+  assert.equal(canInviteResidentStroll('bear-03', baseSt, { room: 'island' }).ok, true);
+  assert.equal(canInviteResidentStroll('bear-03', baseSt, { room: 'park' }).ok, true);
+  assert.equal(canInviteResidentStroll('bear-05', baseSt, { room: 'beach' }).ok, true);
+
+  // Blocked indoors, rain, night sleep, mayor duty, self, busy, or when another bear is already strolling (max 1)
+  assert.equal(canInviteResidentStroll('bear-02', baseSt, { room: 'cafe' }).ok, false);
+  assert.equal(canInviteResidentStroll('bear-02', { ...baseSt, weather: 'rain' }, { room: 'island' }).ok, false);
+  assert.equal(canInviteResidentStroll('bear-02', { ...baseSt, minutes: 1260 }, { room: 'island' }).ok, false);
+  assert.equal(canInviteResidentStroll('bear-02', { ...baseSt, minutes: 600 }, { room: 'island' }).ok, false, 'mayor duty blocks bear-02');
+  assert.equal(canInviteResidentStroll('bear-01', baseSt, { room: 'island' }).ok, false, 'cannot invite player bear');
+  assert.equal(canInviteResidentStroll('bear-03', baseSt, { room: 'island', isSeated: true }).ok, false);
+  assert.equal(
+    canInviteResidentStroll('bear-03', baseSt, { room: 'island', activePlayerStroll: { bearId: 'bear-05' } }).ok,
+    false,
+    'at most one companion bear at a time'
+  );
+  assert.equal(
+    canInviteResidentStroll('bear-05', baseSt, { room: 'island', activePlayerStroll: { bearId: 'bear-05' } }).ok,
+    true
+  );
+
+  // Destination choices (2-3 nearby landmarks) & invalid input safety
+  const islandChoices = pickPlayerStrollLandmarks('island', { x: 453, y: 365 });
+  assert.ok(islandChoices.length >= 2 && islandChoices.length <= 3);
+  assert.ok(pickPlayerStrollLandmarks('park', { x: 443, y: 267 }).length >= 2);
+  assert.ok(pickPlayerStrollLandmarks('beach', { x: 448, y: 88 }).length >= 2);
+  assert.deepEqual(pickPlayerStrollLandmarks('cafe', { x: 100, y: 100 }), []);
+  assert.deepEqual(pickPlayerStrollLandmarks(null, null), []);
+
+  // End status evaluation: arrive / timeout / leave / schedule / active
+  const stroll = {
+    bearId: 'bear-03',
+    room: 'island',
+    landmark: PLAYER_STROLL_LANDMARKS.island[1],
+    elapsed: 5,
+    maxDuration: 45
+  };
+  assert.deepEqual(evaluatePlayerStrollStatus(stroll, baseSt, { room: 'island', playerPos: { x: 453, y: 365 }, followerPos: { x: 465, y: 365 } }), { active: true, reason: null });
+  assert.deepEqual(evaluatePlayerStrollStatus(stroll, baseSt, { room: 'island', playerPos: stroll.landmark.point, followerPos: stroll.landmark.point }), { active: false, reason: 'arrive' });
+  assert.deepEqual(evaluatePlayerStrollStatus({ ...stroll, elapsed: 45 }, baseSt, { room: 'island' }), { active: false, reason: 'timeout' });
+  assert.deepEqual(evaluatePlayerStrollStatus(stroll, baseSt, { room: 'cafe' }), { active: false, reason: 'leave' });
+  assert.deepEqual(evaluatePlayerStrollStatus(stroll, { ...baseSt, minutes: 1205 }, { room: 'island' }), { active: false, reason: 'schedule' });
+  assert.deepEqual(evaluatePlayerStrollStatus({ ...stroll, bearId: 'bear-02' }, { ...baseSt, minutes: 600 }, { room: 'island' }), { active: false, reason: 'schedule' });
+  assert.deepEqual(evaluatePlayerStrollStatus(null, baseSt, {}), { active: false, reason: 'invalid' });
+
+  // All 5 bears have distinct personality accept/arrive/end/decline lines
+  for (const bear of residents) {
+    for (const kind of ['accept', 'arrive', 'end', 'decline']) {
+      const line = pickPlayerStrollLine(bear.id, kind, '中央廣場噴泉');
+      assert.ok(typeof line === 'string' && line.trim().length > 0, `${bear.id} stroll ${kind} line exists`);
+    }
+  }
+  assert.match(pickPlayerStrollLine('bear-01', 'accept', '南岸碼頭棧道'), /思考|看看/);
+  assert.match(pickPlayerStrollLine('bear-02', 'accept', '南岸碼頭棧道'), /慢慢/);
+  assert.match(pickPlayerStrollLine('bear-03', 'accept', '南岸碼頭棧道'), /光線|色彩|水彩/);
+  assert.match(pickPlayerStrollLine('bear-04', 'accept', '南岸碼頭棧道'), /……/);
+  assert.match(pickPlayerStrollLine('bear-05', 'accept', '南岸碼頭棧道'), /超級|哇/);
+
+  // [0] priority untouched even when stroll is invite-eligible
+  const mayorLines = residentDialogue(pangpang, { ...baseSt, minutes: 1050 }, { room: 'island' });
+  assert.match(mayorLines[0], /第一屆小熊島市長胖胖/);
+  const electionLines = residentDialogue(xiaotao, { ...baseSt, player: 'bear-02', ongoingElectionDay: 1 }, { room: 'island' });
+  assert.match(electionLines[0], /選戰第 1 天/);
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, and invited player stroll tests passed!');

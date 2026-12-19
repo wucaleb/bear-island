@@ -9917,3 +9917,161 @@ export function pickPlayerHabitLine(residentOrId, state = {}, options = {}) {
     .replace(/\{item\}/g, chosenSignal.itemName ?? '小熊配件')
     .replace(/\{activity\}/g, chosenSignal.activityLabel ?? '在島上散步');
 }
+
+export const DEFAULT_PLAYER_STROLL_MAX_SECONDS = 45;
+
+export const PLAYER_STROLL_LANDMARKS = Object.freeze({
+  island: Object.freeze([
+    Object.freeze({ id: 'plaza-fountain', name: '中央廣場噴泉', point: Object.freeze([431, 368]) }),
+    Object.freeze({ id: 'harbor-pier', name: '南岸碼頭棧道', point: Object.freeze([435, 530]) }),
+    Object.freeze({ id: 'shop-street', name: '海濱商店街路口', point: Object.freeze([680, 408]) }),
+    Object.freeze({ id: 'southeast-coast', name: '東南海岸步道', point: Object.freeze([576, 415]) }),
+    Object.freeze({ id: 'west-park-gate', name: '運動公園入口', point: Object.freeze([265, 455]) }),
+    Object.freeze({ id: 'west-houses', name: '西側住宅花徑', point: Object.freeze([216, 328]) }),
+    Object.freeze({ id: 'forest-trail', name: '森林林間步道', point: Object.freeze([243, 134]) }),
+    Object.freeze({ id: 'lighthouse-overlook', name: '東北燈塔草坡', point: Object.freeze([790, 118]) })
+  ]),
+  park: Object.freeze([
+    Object.freeze({ id: 'park-start', name: '紅土起跑線', point: Object.freeze([443, 210]) }),
+    Object.freeze({ id: 'park-lawn', name: '操場中央草地', point: Object.freeze([443, 140]) }),
+    Object.freeze({ id: 'park-east-bend', name: '東側跑道彎道', point: Object.freeze([774, 152]) })
+  ]),
+  beach: Object.freeze([
+    Object.freeze({ id: 'beach-shore', name: '中央浪花海岸', point: Object.freeze([450, 175]) }),
+    Object.freeze({ id: 'beach-shells', name: '貝殼散步區', point: Object.freeze([143, 189]) }),
+    Object.freeze({ id: 'beach-east', name: '東側看海沙坡', point: Object.freeze([720, 175]) })
+  ])
+});
+
+export const PLAYER_STROLL_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze({
+    accept: place => `好呀，我也正在想出去走走看看！去「${place}」剛好可以吹吹風，出發吧，我在路上也可以多看看風景！`,
+    arrive: place => `到「${place}」囉！這樣悠閒並肩走過來好舒服，我有在思考待會兒再慢慢逛回去喔！`,
+    end: place => `和你在附近繞這一圈很開心呢，我先回原本的節奏走走囉，待會兒見！`,
+    decline: '好我會在思考看看！等你想散步的時候再叫我就可以了喔。'
+  }),
+  'bear-02': Object.freeze({
+    accept: place => `去「${place}」慢慢走過去剛剛好，今天不用趕時間，我們就順著風慢慢逛過去吧。`,
+    arrive: place => `慢慢走到「${place}」了呢，呼吸一下這裡的空氣，感覺腳步都跟著輕鬆起來了。`,
+    end: place => `這段慢慢的散步剛剛好呢，我先去旁邊晃晃休息，不用客氣喔。`,
+    decline: '沒關係呀，待著吹吹風也一樣舒服，想走的時候再慢慢約我就好。'
+  }),
+  'bear-03': Object.freeze({
+    accept: place => `好呀！「${place}」現在的光線與風景色彩一定像水彩畫一樣溫柔，我們一起散步過去吧。`,
+    arrive: place => `你看「${place}」這裡的光線與顏色！並肩這樣看出去，比平時一個人畫風景時更柔和了。`,
+    end: place => `謝謝你陪我看了這一段暖色風景，我接著回原處散散步囉。`,
+    decline: '好的呀，那我們先在這裡欣賞一下眼前柔柔的日光，下次再同行吧。'
+  }),
+  'bear-04': Object.freeze({
+    accept: place => `……嗯，可以。「${place}」那邊很安靜，一起走過去看看吧。`,
+    arrive: place => `……「${place}」到了。這樣安靜走一趟，很好。`,
+    end: place => `……我先回原本的地方了。剛才的散步，謝謝。`,
+    decline: '……嗯，好。不走也沒關係，你忙你的。'
+  }),
+  'bear-05': Object.freeze({
+    accept: place => `哇！！去「${place}」嗎！？超級棒的提議！！我馬上當先鋒跟你並肩超級出發！`,
+    arrive: place => `哇！！「${place}」抵達！！跟好朋友一起走過來果然感覺超級開心超級厲害的！`,
+    end: place => `今天的結伴小探險超級好玩！！我先回去繞一繞囉，下次再超級揪我！`,
+    decline: '好喔沒問題！！等你想來一趟超級散步的時候隨時喊我！'
+  })
+});
+
+export function canInviteResidentStroll(bearId, state = {}, options = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) {
+    return { ok: false, reason: 'invalid-bear' };
+  }
+  const safeState = (state && typeof state === 'object' && !Array.isArray(state)) ? state : {};
+  if (safeState.player === bearId) {
+    return { ok: false, reason: 'is-player' };
+  }
+  const room = options?.room ?? safeState.room;
+  if (!isOutdoorRoom(room)) {
+    return { ok: false, reason: 'indoors' };
+  }
+  if (safeState.weather === 'rain') {
+    return { ok: false, reason: 'rain' };
+  }
+  const minutes = normalizeScheduleMinutes(safeState.minutes ?? 495);
+  if (minutes >= 1200 || minutes < 330) {
+    return { ok: false, reason: 'night' };
+  }
+  if (bearId === currentMayorId(safeState) && isMayorOfficeHours(safeState)) {
+    return { ok: false, reason: 'mayor-duty' };
+  }
+  if (options?.isSeated || options?.isSleeping || options?.isTransitioning) {
+    return { ok: false, reason: 'busy' };
+  }
+  const active = options?.activePlayerStroll;
+  if (active && active.bearId && active.bearId !== bearId) {
+    return { ok: false, reason: 'already-strolling' };
+  }
+  return { ok: true, reason: null };
+}
+
+export function pickPlayerStrollLandmarks(roomId, playerPos = null, options = {}) {
+  const list = PLAYER_STROLL_LANDMARKS[roomId];
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const floorScale = Number.isFinite(options?.floorScale) && options.floorScale > 0 ? options.floorScale : 1;
+  const maxChoices = Number.isInteger(options?.maxChoices) && options.maxChoices >= 1 ? options.maxChoices : 3;
+  const px = Array.isArray(playerPos) ? playerPos[0] : playerPos?.x;
+  const py = Array.isArray(playerPos) ? playerPos[1] : playerPos?.y;
+  const hasPos = Number.isFinite(px) && Number.isFinite(py);
+
+  const ranked = list.map(lm => {
+    const dist = hasPos ? Math.hypot(lm.point[0] - px, (lm.point[1] - py) * floorScale) : 0;
+    return { ...lm, distance: dist };
+  });
+  if (hasPos) ranked.sort((a, b) => a.distance - b.distance);
+  const away = hasPos ? ranked.filter(lm => lm.distance >= 34) : ranked;
+  const source = away.length >= 2 ? away : ranked.slice(hasPos && ranked.length > 2 ? 1 : 0);
+  return source.slice(0, maxChoices).map(({ id, name, point }) => ({ id, name, point: [...point] }));
+}
+
+export function evaluatePlayerStrollStatus(stroll, state = {}, options = {}) {
+  if (!stroll || typeof stroll !== 'object' || !stroll.bearId || !stroll.landmark?.point) {
+    return { active: false, reason: 'invalid' };
+  }
+  const room = options?.room ?? state?.room;
+  if (!isOutdoorRoom(room) || room !== stroll.room || options?.pausedActivity) {
+    return { active: false, reason: 'leave' };
+  }
+  if (state?.weather === 'rain') {
+    return { active: false, reason: 'schedule' };
+  }
+  const minutes = normalizeScheduleMinutes(state?.minutes ?? 495);
+  if (minutes >= 1200 || minutes < 330 || (stroll.bearId === currentMayorId(state ?? {}) && isMayorOfficeHours(state ?? {}))) {
+    return { active: false, reason: 'schedule' };
+  }
+  const maxDuration = Number.isFinite(stroll.maxDuration) && stroll.maxDuration > 0
+    ? stroll.maxDuration
+    : DEFAULT_PLAYER_STROLL_MAX_SECONDS;
+  if (Number.isFinite(stroll.elapsed) && stroll.elapsed >= maxDuration) {
+    return { active: false, reason: 'timeout' };
+  }
+  const floorScale = Number.isFinite(options?.floorScale) && options.floorScale > 0 ? options.floorScale : 1;
+  const pPos = options?.playerPos;
+  const fPos = options?.followerPos;
+  const target = stroll.landmark.point;
+  if (pPos && fPos) {
+    const px = Array.isArray(pPos) ? pPos[0] : pPos.x;
+    const py = Array.isArray(pPos) ? pPos[1] : pPos.y;
+    const fx = Array.isArray(fPos) ? fPos[0] : fPos.x;
+    const fy = Array.isArray(fPos) ? fPos[1] : fPos.y;
+    if ([px, py, fx, fy].every(Number.isFinite)) {
+      const pDist = Math.hypot(target[0] - px, (target[1] - py) * floorScale);
+      const fDist = Math.hypot(target[0] - fx, (target[1] - fy) * floorScale);
+      if (pDist <= 44 && fDist <= 60) {
+        return { active: false, reason: 'arrive' };
+      }
+    }
+  }
+  return { active: true, reason: null };
+}
+
+export function pickPlayerStrollLine(bearId, kind = 'accept', landmarkName = '') {
+  const pool = PLAYER_STROLL_DIALOGUES[bearId];
+  if (!pool) return '';
+  const entry = pool[kind];
+  if (typeof entry === 'function') return entry(landmarkName || '附近');
+  return typeof entry === 'string' ? entry : '';
+}
