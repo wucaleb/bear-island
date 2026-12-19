@@ -10248,3 +10248,156 @@ export function evaluateFishingReel(session) {
     message: '差一點點，魚兒悠悠游走啦…沒有關係，再拋一竿試試吧！'
   };
 }
+
+export const GATHER_FEEDBACK_DEFAULTS = Object.freeze({
+  riseDuration: 0.55,
+  fadeDuration: 0.45,
+  totalDuration: 1.0,
+  notifyCooldownMs: 900
+});
+
+export function buildGatherPrompt(item, options = {}) {
+  const name = typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : '島上小物';
+  const icon = typeof item?.icon === 'string' && item.icon.trim() ? item.icon.trim() : '✨';
+  const isFirstTime = Boolean(options?.isFirstTime);
+  const batchCount = Number.isInteger(options?.batchCount) && options.batchCount > 1 ? options.batchCount : 1;
+
+  if (isFirstTime) {
+    return `✨ 第一次撿到 ${icon} ${name}！已收進圖鑑回憶裡囉～`;
+  }
+  if (batchCount > 1) {
+    return `✿ 撿到 ${icon} ${name}！（連續收集第 ${batchCount} 件）`;
+  }
+  return `✿ 撿到 ${icon} ${name}了！`;
+}
+
+export function createGatherFeedback(item, options = {}) {
+  const safeItem = (item && typeof item === 'object' && !Array.isArray(item)) ? item : {};
+  const riseDuration = Number.isFinite(options?.riseDuration) && options.riseDuration > 0
+    ? options.riseDuration
+    : GATHER_FEEDBACK_DEFAULTS.riseDuration;
+  const fadeDuration = Number.isFinite(options?.fadeDuration) && options.fadeDuration > 0
+    ? options.fadeDuration
+    : GATHER_FEEDBACK_DEFAULTS.fadeDuration;
+  const totalDuration = Number((riseDuration + fadeDuration).toFixed(3));
+  const rawPt = Array.isArray(options?.point) ? options.point : safeItem.point;
+  const point = Array.isArray(rawPt) && rawPt.length === 2 && rawPt.every(Number.isFinite)
+    ? [rawPt[0], rawPt[1]]
+    : [0, 0];
+  const category = options?.category === 'shell' || safeItem.room === 'beach' ? 'shell' : 'flower';
+  const palette = category === 'shell'
+    ? [0xfff5db, 0xa8e0e8, 0xf8cf9c, 0xffe8b5, 0xf5b8c2]
+    : [0xf7c5d3, 0xfbe59d, 0xb8e2b2, 0xfff5d9, 0xd8c8f2];
+  const particles = Array.from({ length: 5 }, (_, i) => {
+    const angle = (-Math.PI * 0.85) + (i / 4) * (Math.PI * 0.7);
+    const speed = 15 + (i % 2) * 5;
+    return {
+      dx: Math.cos(angle) * speed,
+      dy: Math.sin(angle) * speed,
+      color: palette[i % palette.length]
+    };
+  });
+
+  return {
+    phase: 'start',
+    elapsed: 0,
+    riseDuration,
+    fadeDuration,
+    totalDuration,
+    point,
+    icon: typeof safeItem.icon === 'string' && safeItem.icon.trim() ? safeItem.icon.trim() : '✨',
+    name: typeof safeItem.name === 'string' && safeItem.name.trim() ? safeItem.name.trim() : '島上小物',
+    image: resolveItemImage(safeItem) ?? null,
+    category,
+    isFirstTime: Boolean(options?.isFirstTime),
+    promptText: buildGatherPrompt(safeItem, options),
+    offsetY: 0,
+    scale: 1,
+    alpha: 1,
+    particleProgress: 0,
+    particles
+  };
+}
+
+export function advanceGatherFeedback(feedback, dt = 0) {
+  if (!feedback || typeof feedback !== 'object') {
+    return { phase: 'done', offsetY: 0, scale: 1, alpha: 0, particleProgress: 1 };
+  }
+  if (feedback.phase === 'done') {
+    return { phase: 'done', offsetY: feedback.offsetY ?? -24, scale: feedback.scale ?? 1, alpha: 0, particleProgress: 1 };
+  }
+  const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+  if (step === 0 && feedback.elapsed === 0) {
+    return { phase: feedback.phase, offsetY: 0, scale: 1, alpha: 1, particleProgress: 0 };
+  }
+
+  const riseDur = Number.isFinite(feedback.riseDuration) && feedback.riseDuration > 0
+    ? feedback.riseDuration
+    : GATHER_FEEDBACK_DEFAULTS.riseDuration;
+  const fadeDur = Number.isFinite(feedback.fadeDuration) && feedback.fadeDuration > 0
+    ? feedback.fadeDuration
+    : GATHER_FEEDBACK_DEFAULTS.fadeDuration;
+  const totalDur = riseDur + fadeDur;
+
+  feedback.elapsed = (feedback.elapsed ?? 0) + step;
+  const t = feedback.elapsed;
+  if (t >= totalDur) {
+    feedback.phase = 'done';
+    feedback.offsetY = -26;
+    feedback.scale = 1;
+    feedback.alpha = 0;
+    feedback.particleProgress = 1;
+  } else if (t < riseDur) {
+    const p = t / riseDur;
+    feedback.phase = 'float';
+    feedback.offsetY = -Math.sin(p * Math.PI) * 5 - p * 18;
+    feedback.scale = 1 + 0.22 * Math.sin(Math.min(1, p * 2) * Math.PI);
+    feedback.alpha = 1;
+    feedback.particleProgress = (t / totalDur);
+  } else {
+    const fp = (t - riseDur) / fadeDur;
+    feedback.phase = 'fade';
+    feedback.offsetY = -18 - fp * 8;
+    feedback.scale = 1;
+    feedback.alpha = Math.max(0, 1 - fp);
+    feedback.particleProgress = t / totalDur;
+  }
+
+  return {
+    phase: feedback.phase,
+    offsetY: feedback.offsetY,
+    scale: feedback.scale,
+    alpha: feedback.alpha,
+    particleProgress: feedback.particleProgress
+  };
+}
+
+export function createGatherNotifyThrottler(cooldownMs = GATHER_FEEDBACK_DEFAULTS.notifyCooldownMs) {
+  const safeCooldown = Number.isFinite(cooldownMs) && cooldownMs >= 0
+    ? cooldownMs
+    : GATHER_FEEDBACK_DEFAULTS.notifyCooldownMs;
+  let lastNotifyAt = -Infinity;
+  let streakCount = 0;
+
+  return {
+    record(nowMs, item, isFirstTime = false) {
+      const now = Number.isFinite(nowMs) ? nowMs : 0;
+      const withinCooldown = now - lastNotifyAt < safeCooldown;
+      if (withinCooldown) {
+        streakCount += 1;
+      } else {
+        streakCount = 1;
+      }
+      const shouldNotify = isFirstTime || !withinCooldown;
+      const message = buildGatherPrompt(item, { isFirstTime, batchCount: streakCount });
+      if (shouldNotify) {
+        lastNotifyAt = now;
+      }
+      return { shouldNotify, batchCount: streakCount, message };
+    },
+    reset() {
+      lastNotifyAt = -Infinity;
+      streakCount = 0;
+    }
+  };
+}

@@ -199,7 +199,12 @@ import {
   FISHING_TIMING_DEFAULTS,
   createFishingSession,
   advanceFishingSession,
-  evaluateFishingReel
+  evaluateFishingReel,
+  GATHER_FEEDBACK_DEFAULTS,
+  buildGatherPrompt,
+  createGatherFeedback,
+  advanceGatherFeedback,
+  createGatherNotifyThrottler
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3877,4 +3882,52 @@ for (const brokenState of [
   assert.equal(evaluateFishingReel(null).outcome, 'miss');
 }
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, and fishing feel tests passed!');
+// Gathering feedback (#154): start -> float -> fade -> done, first/repeat prompts, anti-spam throttle, safe fallbacks
+{
+  assert.equal(GATHER_FEEDBACK_DEFAULTS.totalDuration, 1.0);
+  const firstPrompt = buildGatherPrompt(TREASURES[0], { isFirstTime: true });
+  const repeatPrompt = buildGatherPrompt(TREASURES[0], { isFirstTime: false });
+  assert.match(firstPrompt, /第一次撿到/);
+  assert.ok(!repeatPrompt.includes('第一次撿到') && repeatPrompt.includes(TREASURES[0].name));
+  assert.match(buildGatherPrompt(null), /島上小物/);
+
+  const fb = createGatherFeedback(BEACH_SHELLS[0], { category: 'shell', point: [200, 180], isFirstTime: false });
+  assert.equal(fb.phase, 'start');
+  assert.equal(fb.particles.length, 5);
+
+  const f1 = advanceGatherFeedback(fb, 0.25); // 0.25s < 0.55s -> float
+  assert.equal(f1.phase, 'float');
+  assert.ok(f1.offsetY < 0 && f1.scale > 1 && f1.alpha === 1);
+
+  const f2 = advanceGatherFeedback(fb, 0.45); // total 0.70s in fade [0.55, 1.0)
+  assert.equal(f2.phase, 'fade');
+  assert.ok(f2.alpha > 0 && f2.alpha < 1);
+
+  const f3 = advanceGatherFeedback(fb, 0.4); // total 1.10s >= 1.0s -> done
+  assert.equal(f3.phase, 'done');
+  assert.equal(f3.alpha, 0);
+  assert.equal(advanceGatherFeedback(fb, 0.5).phase, 'done');
+
+  // Anti-spam notify throttle for rapid beach shell pickups
+  const throttler = createGatherNotifyThrottler(900);
+  const r1 = throttler.record(1000, BEACH_SHELLS[0], false);
+  assert.equal(r1.shouldNotify, true);
+  assert.equal(r1.batchCount, 1);
+
+  const r2 = throttler.record(1200, BEACH_SHELLS[1], false);
+  assert.equal(r2.shouldNotify, false, 'rapid second pickup within 900ms throttled to prevent toast spam');
+  assert.equal(r2.batchCount, 2);
+
+  const r3 = throttler.record(1400, TREASURES[0], true);
+  assert.equal(r3.shouldNotify, true, 'first-time discovery still notifies');
+
+  const r4 = throttler.record(2400, BEACH_SHELLS[2], false);
+  assert.equal(r4.shouldNotify, true, 'after cooldown notifies again');
+  assert.equal(r4.batchCount, 1);
+
+  // Malformed input safety
+  assert.equal(advanceGatherFeedback(null, 1).phase, 'done');
+  assert.doesNotThrow(() => createGatherFeedback(null, { point: 'bad', riseDuration: -1 }));
+}
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, fishing feel, and gathering feedback tests passed!');
