@@ -35,6 +35,7 @@ assert.equal(defaults.weather, 'sunny');
 assert.equal(defaults.tomorrowWeather, 'cloudy');
 assert.equal(defaults.music, 'canon');
 assert.equal(defaults.day, 1);
+assert.equal(defaults.visitorGiftDay, 0);
 
 const roundTripStore = memStore();
 const custom = {
@@ -214,6 +215,7 @@ const illegalStore = memStore({
     wishDay: -1,
     libraryReadDay: 1.5,
     dailyEventDay: 'today',
+    visitorGiftDay: -3,
     trackRuns: [{ time: -1 }, null, { bearId: 'unknown', name: '', time: 20.14, day: -2 }],
     marathonCount: -4,
     election: { mayorId: 'bear-99', mayorName: 'Ghost' },
@@ -244,6 +246,7 @@ assert.equal(illegalLoaded.ongoingElectionDay, 0);
 assert.equal(illegalLoaded.wishDay, 0);
 assert.equal(illegalLoaded.libraryReadDay, 0);
 assert.equal(illegalLoaded.dailyEventDay, 0);
+assert.equal(illegalLoaded.visitorGiftDay, 0);
 assert.equal(illegalLoaded.marathonCount, 0);
 assert.equal(illegalLoaded.trackRuns.length, 1);
 assert.equal(illegalLoaded.trackRuns[0].bearId, 'bear-01');
@@ -1422,4 +1425,21 @@ const legacyWishBonusSave = readSave(memStore({
 }));
 assert.ok(unlockedIslandDecorations(legacyWishBonusSave).some(s => s.id === 'plaza-flower-west'));
 
-console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, and island milestone derivation tests passed.');
+// Harbor visitor gift day persistence & legacy compatibility (#139)
+const legacyNoVisitorGift = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 5, player: 'bear-01' })
+}));
+assert.equal(legacyNoVisitorGift.visitorGiftDay, 0, 'legacy save missing visitorGiftDay defaults to 0');
+
+const visitorGiftStore = memStore();
+writeSave({ ...freshSave(), day: 5, visitorGiftDay: 5, bag: ['sea-latte'] }, visitorGiftStore);
+const visitorGiftLoaded = readSave(visitorGiftStore);
+assert.equal(visitorGiftLoaded.visitorGiftDay, 5, 'valid visitorGiftDay persists across save/load');
+assert.deepEqual(visitorGiftLoaded.bag, ['sea-latte']);
+
+for (const badGiftDay of [-1, 2.5, 'today', null]) {
+  const sanitized = readSave(memStore({ [SAVE_KEY]: JSON.stringify({ version: 1, visitorGiftDay: badGiftDay }) }));
+  assert.equal(sanitized.visitorGiftDay, 0, 'invalid visitorGiftDay sanitizes to 0');
+}
+
+console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, and harbor visitor gift save tests passed.');

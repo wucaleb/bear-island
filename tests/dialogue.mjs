@@ -169,7 +169,11 @@ import {
   shouldIncludeIslandDecorLine,
   pickIslandDecorLine,
   PLAYER_DIALOGUE_CHOICES,
-  pickPlayerDialogueChoices
+  pickPlayerDialogueChoices,
+  setHarborVisitors,
+  harborVisitorForDay,
+  harborVisitorDialogue,
+  pickHarborVisitorResidentLine
 } from '../src/activities.js';
 import { freshSave, readSave, writeSave } from '../src/save.js';
 
@@ -3310,4 +3314,42 @@ const electionWithChoicesLines = residentDialogue(xiaotao, electionWithChoicesSt
 assert.match(electionWithChoicesLines[0], /明天就要正式投票了/);
 assert.equal(pickPlayerDialogueChoices('bear-01', electionWithChoicesState)?.topic, 'election');
 
-console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, and two-way conversation tests passed!');
+// Harbor daily visitor (#139): deterministic schedule, 3-visitor rotation, once-per-day gift dialogue, 5-bear reactions, and [0] priority
+const harborVisitorsData = JSON.parse(fs.readFileSync(new URL('../assets/characters/harbor-visitors.json', import.meta.url), 'utf8'));
+setHarborVisitors(harborVisitorsData);
+
+for (const offDay of [1, 3, 4, 6, 7, 9, 10]) {
+  assert.equal(harborVisitorForDay(offDay), null, `day ${offDay} must not spawn a harbor visitor`);
+}
+const vDay2 = harborVisitorForDay(2);
+const vDay5 = harborVisitorForDay(5);
+const vDay8 = harborVisitorForDay(8);
+const vDay11 = harborVisitorForDay(11);
+assert.ok(vDay2 && vDay5 && vDay8 && vDay11);
+assert.deepEqual([vDay2.id, vDay5.id, vDay8.id], ['otter-lulu', 'puffin-lanlan', 'hedgehog-lizi'], 'visit days rotate deterministically across 3 visitors');
+assert.equal(vDay11.id, vDay2.id, '4th visit cycles back to first visitor');
+assert.deepEqual(harborVisitorForDay(2), vDay2, 'same day always produces identical harbor visitor');
+
+for (const v of [vDay2, vDay5, vDay8]) {
+  assert.ok(treatById(v.giftTreatId), `${v.id} giftTreatId (${v.giftTreatId}) must exist in SHOP_TREATS`);
+  const firstTalk = harborVisitorDialogue(v, false);
+  const repeatTalk = harborVisitorDialogue(v, true);
+  assert.ok(firstTalk.length >= 2 && firstTalk.length <= 3 && firstTalk.every(l => l.trim().length > 0));
+  assert.equal(repeatTalk.length, 1);
+  assert.ok(repeatTalk[0] !== firstTalk[0], 'repeat dialogue after claiming gift switches to chat-only line');
+
+  const visitState = { ...freshSave(), player: 'bear-01', day: v.day, minutes: 720, weather: 'sunny' };
+  for (const bear of residents) {
+    const comment = pickHarborVisitorResidentLine(bear.id, visitState, { includeHarborVisitor: true });
+    assert.ok(typeof comment === 'string' && comment.includes(v.name), `${bear.id} mentions visitor ${v.name}`);
+  }
+}
+
+const mayorVisitorLines = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 2, minutes: 720 }, { room: 'island', includeHarborVisitor: true });
+assert.match(mayorVisitorLines[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved on harbor visit day');
+assert.ok(mayorVisitorLines.some(l => l.includes('露露')), 'Mayor still appends harbor visitor comment after greeting');
+
+const electionVisitorLines = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 2, minutes: 720, ongoingElectionDay: 1 }, { room: 'island', includeHarborVisitor: true });
+assert.match(electionVisitorLines[0], /選戰第 1 天/, 'Election [0] priority preserved on harbor visit day');
+
+console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, and harbor visitor tests passed!');

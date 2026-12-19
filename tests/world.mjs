@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -336,4 +336,23 @@ for (const spot of milestoneSpots) {
   }
 }
 
-console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, building/pier collision and '+(route.length-1)+' marathon sections passed.');
+// Harbor daily visitor encounter zone & mooring validation (#139)
+const harborVisitorsRaw = read('characters/harbor-visitors.json');
+setHarborVisitors(harborVisitorsRaw);
+const harborCfg = getHarborVisitors();
+assert.equal(harborCfg.visitors.length, 3, 'harbor-visitors.json must define 3 rotating visitors');
+assert.ok(walkable(map, ...harborCfg.point), 'harbor visitor standing point must be walkable');
+assert.ok(!walkable(map, ...harborCfg.boatPoint), 'harbor visitor boat must moor on water (non-walkable)');
+assert.ok(harborCfg.boatPoint[0] >= 20 && harborCfg.boatPoint[0] <= map.size[0] - 20 && harborCfg.boatPoint[1] >= 20 && harborCfg.boatPoint[1] <= map.size[1] - 20, 'harbor visitor boat must stay inside island bounds');
+assert.ok(reachable(harborCfg.point), 'harbor visitor standing point must be reachable from island spawn');
+const visitorPath = findPath(map, map.spawn, harborCfg.point);
+assert.ok(visitorPath.length >= 1, 'harbor visitor standing point must have A* path from spawn');
+const harborPlace = locations.find(l => l.room === 'harbor');
+assert.ok(Math.hypot(harborPlace.pin[0] - harborCfg.point[0], harborPlace.pin[1] - harborCfg.point[1]) >= 36, 'harbor visitor must not overlap harbor door interaction zone');
+assert.ok(Math.hypot(435 - harborCfg.point[0], 530 - harborCfg.point[1]) >= 40, 'harbor visitor must not overlap harbor fishing spot');
+for (const mSpot of milestoneSpots.filter(s => s.scene === 'island')) {
+  assert.ok(Math.hypot(mSpot.point[0] - harborCfg.point[0], mSpot.point[1] - harborCfg.point[1]) >= 28, 'harbor visitor must not overlap island milestone ' + mSpot.id);
+}
+assert.ok(harborVisitorForDay(2), 'day 2 must host a deterministic harbor visitor');
+
+console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, building/pier collision and '+(route.length-1)+' marathon sections passed.');
