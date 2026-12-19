@@ -61,17 +61,17 @@ python3 -m http.server 8080 --bind 127.0.0.1
 
 島圖使用內建 ImageGen。生成指令記錄於 [島圖生成提示](assets/maps/PROMPT.md)。目前使用程式動畫、可替換樹冠與 Web Audio 合成環境音。V0.2 室內插畫和住宅外觀使用內建 ImageGen，提示記錄於 [V0.2 美術生成提示](assets/interiors/PROMPT.md)。
 
-## 可進入的 15 個連通空間
+## 可進入的 16 個連通空間
 
 | 地區 | 可進入的空間 |
 |---|---|
 | 西側住宅區（5 間） | 小熊住宅（`home`）、海風木屋（`home-2`）、花葉木屋（`home-3`）、書香木屋（`home-4`）、拼布木屋（`home-5`） |
-| 海濱商店街（3 間） | 海濱咖啡廳（`cafe`）、晨光麵包店（`bakery`）、潮風雜貨店（`grocer`） |
+| 海濱商店街（4 間） | 海濱咖啡廳（`cafe`）、晨光麵包店（`bakery`）、潮風雜貨店（`grocer`）、暖陽服裝店（`clothing-shop`） |
 | 中央廣場市政廳（3 層） | 市政廳 1F 大廳（`hall`）、市政廳 2F 辦公區（`hall-2f`）、市政廳 3F 市長辦公室（`hall-3f`） |
 | 東北海角／南岸（2 間） | 海角燈室（`lighthouse`）、港口候船室（`harbor`） |
 | 獨立戶外區域（2 處） | 環島操場（`park`）、貝殼沙灘（`beach`） |
 
-`assets/interiors/rooms.json` 共定義 15 個連通場景（13 個室內空間與 2 處 `kind: "outdoor"` 戶外區域），對應島嶼地圖上的 13 個頂層入口（市政廳 2F 與 3F 經由 1F 大廳的樓梯與電梯進出）。點島上金色標記可查看地點；靠近入口後按 E／Space 或右下互動鈕，或在說明視窗點「進入」，相鄰入口會自動選擇離角色最近的一處。場景內的淺綠標記為出口，可返回島上入口。
+`assets/interiors/rooms.json` 共定義 16 個連通場景（14 個室內空間與 2 處 `kind: "outdoor"` 戶外區域），對應島嶼地圖上的 14 個頂層入口（市政廳 2F 與 3F 經由 1F 大廳的樓梯與電梯進出）。點島上金色標記可查看地點；靠近入口後按 E／Space 或右下互動鈕，或在說明視窗點「進入」，相鄰入口會自動選擇離角色最近的一處。場景內的淺綠標記為出口，可返回島上入口。
 
 你可以在操場沿跑道散步或坐長椅，在沙灘觀察貝殼、看海和休息。兩區都會隨島上時間與天氣變化，海浪會在沙灘前緣出現，角色可走到水邊。住宅各有獨立室內插畫，以暫用小屋當外觀。
 
@@ -175,7 +175,7 @@ node server.mjs
 GitHub Actions CI（`.github/workflows/test.yml`）於 `pull_request` 與 `push` 至 `main` 時執行以下檢查：
 
 - JavaScript 語法檢查：`node --check` 檢查 `server.mjs`、`src/*.js`、`src/*.mjs` 與 `tests/*.mjs`
-- `node tests/world.mjs`：檢查 15 個連通場景（13 間室內與 2 處戶外）、13 個頂層入口、5 隻可玩小熊與坐／睡姿素材、建築碰撞、A* 尋路與環島 43 段路線
+- `node tests/world.mjs`：檢查 16 個連通場景（14 間室內與 2 處戶外）、14 個頂層入口、5 隻可玩小熊與坐／睡姿素材、建築碰撞、A* 尋路與環島 43 段路線
 - `node tests/movement.mjs`：檢查起步、煞停、碰撞、斜向速度、步伐推進與坐姿重心轉移
 - `node tests/multiplayer.mjs`：檢查 HTTP 靜態服務、`/health`、WebSocket 位置與坐姿同步、私人房號隔離、聊天廣播與離線清理
 - `node tests/election.mjs`：檢查選戰資料結構、3 天競選與重複遞減、存檔相容性、歷任市長紀錄與市長位置連動
