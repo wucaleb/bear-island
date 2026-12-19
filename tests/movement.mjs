@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,clearWalkerRoute,stepWalkerRoute,rescueStuckWalker,MAX_STUCK_RESCUE_ATTEMPTS,planCompanionStroll,islandInitialZoom,computeFollowCenter,clampCameraScroll} from '../src/movement.mjs';
+import {moveOnFoot,faceAlong,gaitFrame,seatMotion,planWalkerRoute,clearWalkerRoute,stepWalkerRoute,rescueStuckWalker,MAX_STUCK_RESCUE_ATTEMPTS,planCompanionStroll,planPlayerFollowStep,islandInitialZoom,computeFollowCenter,clampCameraScroll} from '../src/movement.mjs';
 import {findPath,findRoadPath,isRouteClear,invalidatePathCache,getPathCacheStats,resetPathCacheStats,walkable,clearSegment} from '../src/collision.mjs';
 
 const land = [[[0,0],[300,0],[300,300],[0,300]]];
@@ -420,4 +420,27 @@ for (const tc of obstacleCases) {
   assert.equal(isRouteClear(islandMap, [pinned.pos.x, pinned.pos.y], pinned.route), true);
 }
 
-console.log('Movement, collision, gait, planted feet, path cache, route reuse, companion stroll, camera follow, road pathfinding, and stuck recovery passed.');
+// Player-invited companion follow step planning (#150) across island, park & beach + safe return to schedule
+{
+  const parkWorld = JSON.parse(fs.readFileSync(new URL('../assets/interiors/park.json', import.meta.url), 'utf8'));
+  const beachWorld = JSON.parse(fs.readFileSync(new URL('../assets/interiors/beach.json', import.meta.url), 'utf8'));
+  for (const [label, world, followerPt, playerPt, scale] of [
+    ['island plaza', islandMap, [431, 368], [492, 306], 1],
+    ['park track', parkWorld, [443, 210], [443, 140], 1.5],
+    ['beach shore', beachWorld, [450, 175], [143, 189], 1.5]
+  ]) {
+    for (const facing of ['up', 'down', 'left', 'right']) {
+      const followPlan = planPlayerFollowStep(world, followerPt, playerPt, { floorScale: scale, facing });
+      assert.ok(followPlan && followPlan.route.length >= 1, `${label} (${facing}) must produce walkable follow route`);
+      assert.ok(walkable(world, ...followPlan.target), `${label} follow target must stay walkable`);
+      assert.equal(isRouteClear(world, followerPt, followPlan.route), true, `${label} follow route must stay collision-free`);
+    }
+    const w = { pos: { x: playerPt[0], y: playerPt[1] }, vel: { x: 0, y: 0 }, route: [], routeGoal: null };
+    const returnPlan = planWalkerRoute(w, world, world.spawn, { floorScale: scale });
+    assert.equal(returnPlan.reachable, true, `${label} must plan route back to regular schedule after stroll`);
+  }
+  assert.equal(planPlayerFollowStep(islandMap, [10, 10], [450, 365]), null, 'non-walkable follower returns null safely');
+  assert.equal(planPlayerFollowStep(null, [450, 365], [460, 365]), null, 'missing world returns null safely');
+}
+
+console.log('Movement, collision, gait, planted feet, path cache, route reuse, companion stroll, player follow stroll, camera follow, road pathfinding, and stuck recovery passed.');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS} from '../src/activities.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -394,6 +394,23 @@ assert.ok(flood(hallRoom, hallRoom.spawn)(gallerySpot.point), 'collection-galler
 assert.ok(findPath(hallRoom, hallRoom.spawn, gallerySpot.point).length >= 1, 'collection-gallery point must have clear path from hall spawn');
 for (const other of [hallRoom.exit, hallRoom.spawn, [560, 238], ...hallRoom.interactions.filter(i => i !== gallerySpot).map(i => i.point)]) {
   assert.ok(Math.hypot(other[0] - gallerySpot.point[0], other[1] - gallerySpot.point[1]) >= 28, `collection-gallery must not block ${other}`);
+}
+
+// Player-invited companion stroll landmarks (#150): walkable, reachable, non-blocking to doors/exits
+for (const [roomId, lmList] of Object.entries(PLAYER_STROLL_LANDMARKS)) {
+  const world = roomId === 'island' ? map : roomById.get(roomId);
+  assert.ok(world && (roomId === 'island' || world.kind === 'outdoor'), `stroll landmark scene ${roomId} must be outdoor`);
+  assert.ok(lmList.length >= 3, `${roomId} must offer at least 3 stroll landmarks`);
+  const sceneReach = roomId === 'island' ? reachable : flood(world, world.spawn);
+  const doorPoints = roomId === 'island' ? topLevelRooms.map(r => r.outdoor) : [world.exit];
+  for (const lm of lmList) {
+    assert.ok(walkable(world, ...lm.point), `stroll landmark ${lm.id} must be walkable at ${lm.point}`);
+    assert.ok(sceneReach(lm.point), `stroll landmark ${lm.id} must be reachable from ${roomId} spawn`);
+    assert.ok(findPath(world, world.spawn, lm.point).length >= 1, `stroll landmark ${lm.id} must have A* path`);
+    for (const dPt of doorPoints) {
+      assert.ok(Math.hypot(dPt[0] - lm.point[0], dPt[1] - lm.point[1]) >= 36, `stroll landmark ${lm.id} must stay clear of doorway ${dPt}`);
+    }
+  }
 }
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, building/pier collision and '+(route.length-1)+' marathon sections passed.');

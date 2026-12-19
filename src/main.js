@@ -1,5 +1,5 @@
 import { walkable, findPath } from './collision.mjs?v=82';
-import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, stepWalkerRoute, planCompanionStroll, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
+import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWalkerRoute, stepWalkerRoute, planCompanionStroll, planPlayerFollowStep, computeFollowCenter, clampCameraScroll, islandInitialZoom } from './movement.mjs?v=100';
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
@@ -7,7 +7,7 @@ import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, rende
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, saveAlbumPhoto, deleteAlbumPhoto, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, unlockedIslandDecorations, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -229,6 +229,7 @@ async function start() {
       this.talkingResident = null;
       this.activeEncounters = [];
       this.activeStrolls = [];
+      this.playerStroll = null;
       this.residentEncounterCooldowns = new Map();
       this.mayorPetition = null;
       this.mayorPetitionCooldown = null;
@@ -1363,6 +1364,8 @@ async function start() {
       this.talkingResident = null;
       this.activeEncounters = [];
       this.activeStrolls = [];
+      if (this.playerStroll) this.endPlayerStroll('leave', false);
+      this.playerStroll = null;
       this.mayorPetition = null;
       this.mayorInauguration = null;
       this.policyRally = null;
@@ -2344,6 +2347,17 @@ async function start() {
           this.sparkleLayer.fillStyle(0xffdf78, 0.20 + pulse * 0.14).fillCircle(cx, cy, ring);
           this.sparkleLayer.lineStyle(2.5, 0xfff3c4, 0.95).strokeCircle(cx, cy, ring);
           this.sparkleLayer.lineStyle(1.6, 0x3b7a62, 0.9).strokeCircle(cx, cy, 8);
+        }
+      }
+      if (this.playerStroll && this.current?.id === this.playerStroll.room) {
+        const [tx, ty] = this.playerStroll.landmark.point;
+        const ringY = ty * this.floorScale;
+        const r = 12 + pulse * 4;
+        this.sparkleLayer.fillStyle(0xb9e5c6, 0.22 + pulse * 0.14).fillEllipse(tx, ringY, r * 2, r * 1.1);
+        this.sparkleLayer.lineStyle(2, 0x4f8a68, 0.9).strokeEllipse(tx, ringY, r * 2, r * 1.1);
+        const fPos = this.playerStroll.walker?.pos;
+        if (fPos) {
+          this.sparkleLayer.fillStyle(0xffe7a8, 0.25 + pulse * 0.15).fillEllipse(fPos.x, fPos.y * this.floorScale, 20, 9);
         }
       }
     }
@@ -4100,6 +4114,133 @@ async function start() {
       this.ui.notify('和 ' + resident.data.name + ' 聊著風景悠閒同行，友誼升溫至 ' + '♥'.repeat(next) + '♡'.repeat(5 - next) + '（+1 徽章）！');
     }
 
+    openPlayerStrollPrompt(resident, title, displayName, portraitArt, closeTalk) {
+      const room = this.current?.id;
+      const landmarks = pickPlayerStrollLandmarks(room, this.position, { floorScale: this.floorScale, maxChoices: 3 });
+      if (!landmarks.length) {
+        this.ui.notify('這裡已經很寬敞了，在旁邊自由逛逛吧！');
+        return;
+      }
+      const choices = landmarks.map(lm => ({
+        label: '前往 ' + lm.name,
+        handler: () => {
+          sound.play('collect');
+          this.startPlayerStroll(resident, lm, title, displayName, portraitArt, closeTalk);
+        }
+      }));
+      this.ui.show(
+        title,
+        displayName,
+        ['想去附近哪裡散步看看呢？（隨意挑一個地方，不想走隨時能結束喔）'],
+        '還是先不了',
+        () => {
+          sound.play('talk');
+          const declineLine = pickPlayerStrollLine(resident.data.id, 'decline');
+          this.ui.show(title, displayName, [declineLine || '好呀，有空再一起散步吧！'], null, null, closeTalk, { art: portraitArt });
+        },
+        closeTalk,
+        { choices, art: portraitArt }
+      );
+    }
+
+    startPlayerStroll(resident, landmark, title, displayName, portraitArt, closeTalk) {
+      if (!resident || !landmark || !this.current?.id) return;
+      if (this.playerStroll) this.endPlayerStroll('replace', false);
+      this.cancelResidentEncounter(resident);
+      this.cancelCompanionStroll(resident, false);
+      if (this.residentApproach?.walker === resident) this.cancelResidentApproach(false);
+      clearWalkerRoute(resident);
+      resident.stall = 0;
+
+      const st = {
+        bearId: resident.data.id,
+        walker: resident,
+        room: this.current.id,
+        landmark,
+        elapsed: 0,
+        maxDuration: DEFAULT_PLAYER_STROLL_MAX_SECONDS,
+        repathTimer: 0
+      };
+      this.playerStroll = st;
+      const acceptLine = pickPlayerStrollLine(resident.data.id, 'accept', landmark.name);
+      this.ui.show(
+        title ?? '結伴散步',
+        displayName ?? resident.data.name,
+        [acceptLine || `一起散步去「${landmark.name}」吧！`],
+        '現在出發',
+        () => this.ui.close(),
+        closeTalk,
+        { art: portraitArt }
+      );
+    }
+
+    endPlayerStroll(reason = 'manual', showFeedback = true) {
+      const st = this.playerStroll;
+      if (!st) return;
+      this.playerStroll = null;
+      const walker = st.walker;
+      if (walker) {
+        clearWalkerRoute(walker);
+        walker.vel.x = 0;
+        walker.vel.y = 0;
+        walker.walkDistance = 0;
+        walker.stall = 0;
+        // 結束散步後讓小熊銜接回既有作息位置
+        if (this.current && walker.pos && walkable(this.current, walker.pos.x, walker.pos.y)) {
+          const fallbackPt = walker.patrol?.[walker.patrolIndex ?? 0] ?? walker.indoorVisit?.point ?? null;
+          if (fallbackPt && walkable(this.current, fallbackPt[0], fallbackPt[1])) {
+            planWalkerRoute(walker, this.current, fallbackPt, { floorScale: this.floorScale });
+          }
+        }
+      }
+      if (!showFeedback || !walker) return;
+      const name = walker.data.name;
+      if (reason === 'arrive') {
+        sound.play('finish');
+        const msg = pickPlayerStrollLine(st.bearId, 'arrive', st.landmark.name);
+        this.spawnFloatingGlyph(walker.pos.x, walker.pos.y * this.floorScale - 26, '🐾✨', '#3b7a62', '#fffaf0', 22, 1.8);
+        this.ui.notify(name + '：「' + msg + '」');
+      } else if (reason === 'schedule') {
+        this.ui.notify(name + ' 提醒天色或作息時間到了，先各自回原行程休息囉。');
+      } else if (reason === 'timeout') {
+        this.ui.notify(name + ' 悠閒散步到一段落，準備慢慢回到平時的步調囉。');
+      } else if (reason === 'manual') {
+        const msg = pickPlayerStrollLine(st.bearId, 'end', st.landmark.name);
+        this.ui.notify(name + '：「' + msg + '」');
+      }
+    }
+
+    updatePlayerStroll(time, dt) {
+      const st = this.playerStroll;
+      if (!st || dt <= 0) return;
+      st.elapsed += dt;
+      const walker = st.walker;
+      if (!walker || !this.isWalkerVisible(walker)) {
+        this.endPlayerStroll('leave', false);
+        return;
+      }
+      const check = evaluatePlayerStrollStatus(st, state, {
+        room: this.current?.id,
+        floorScale: this.floorScale,
+        playerPos: this.position,
+        followerPos: walker.pos,
+        pausedActivity: Boolean(this.trackRace || this.sleep || this.fishing)
+      });
+      if (!check.active) {
+        this.endPlayerStroll(check.reason, check.reason !== 'leave');
+        return;
+      }
+      st.repathTimer = (st.repathTimer ?? 0) - dt;
+      if (st.repathTimer <= 0 || !walker.route?.length) {
+        st.repathTimer = 0.35;
+        const plan = planPlayerFollowStep(this.current, walker.pos, this.position, {
+          floorScale: this.floorScale,
+          facing: this.facing
+        });
+        walker.route = plan?.route ? [...plan.route] : [];
+      }
+    }
+
     claimShopTreat(shopId, treat, special = null) {
       state.bag = state.bag ?? [];
       state.shopClaimedToday = state.shopClaimedToday ?? [];
@@ -5391,11 +5532,35 @@ async function start() {
         }
         const giftExtra = this.buildGiftExtra(resident);
         const supportExtra = this.buildSupportExtra(resident, title, displayName);
-        const strollLabel = canStroll ? '🐾 答應一起散步' : null;
-        const strollHandler = canStroll ? () => this.acceptDailyStroll(resident, todayEv) : null;
+        const isCurrentCompanion = this.playerStroll?.bearId === data.id;
+        const strollInviteCheck = canInviteResidentStroll(data.id, state, {
+          room: this.current?.id,
+          activePlayerStroll: this.playerStroll,
+          isSeated: Boolean(indoorVisit?.seated || resident.seatState),
+          isSleeping: Boolean(resident.sleepState),
+          isTransitioning: Boolean(resident.enteringRoom || resident.leaving)
+        });
         const closeTalk = () => {
           if (this.talkingResident === resident) this.talkingResident = null;
         };
+        const strollLabel = canStroll
+          ? '🐾 答應一起散步'
+          : (isCurrentCompanion
+            ? '🐾 結束結伴散步'
+            : (strollInviteCheck.ok ? '🐾 邀請一起去附近散步' : null));
+        const strollHandler = canStroll
+          ? () => this.acceptDailyStroll(resident, todayEv)
+          : (isCurrentCompanion
+            ? () => {
+              this.endPlayerStroll('manual', true);
+              this.ui.close();
+            }
+            : (strollInviteCheck.ok
+              ? () => {
+                sound.play('page');
+                this.openPlayerStrollPrompt(resident, title, displayName, portraitArt, closeTalk);
+              }
+              : null));
         const choices = this.buildReplyChoices(resident, {
           title,
           displayName,
@@ -6658,6 +6823,7 @@ async function start() {
       this.updateElectionCeremony(time, dt);
       this.updateResidentEncounters(time, dt);
       this.updateCompanionStrolls(time, dt);
+      this.updatePlayerStroll(time, dt);
       this.updateResidentApproach(time, dt);
       const indoors = isIndoors(this.current);
       const {speed,pauseSeconds} = residentSchedule(state, indoors);
@@ -6850,6 +7016,30 @@ async function start() {
             vel.y = 0;
             walker.walkDistance = 0;
             walker.stall = (walker.stall ?? 0) + dt;
+          }
+          const footY = pos.y * this.floorScale;
+          const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+          shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+          sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
+          return;
+        }
+
+        if (this.playerStroll?.walker === walker) {
+          if (walker.route?.length) {
+            const nextPt = walker.route[0];
+            if (Math.hypot(nextPt[0] - pos.x, (nextPt[1] - pos.y) * this.floorScale) < 6) {
+              walker.route.shift();
+            }
+          }
+          const nextTarget = walker.route?.[0] ?? null;
+          let moving = false;
+          if (nextTarget) {
+            moving = moveWalkerAlong(walker, nextTarget);
+          } else {
+            vel.x = 0;
+            vel.y = 0;
+            walker.walkDistance = 0;
+            walker.facing = faceAlong(this.position.x - pos.x, (this.position.y - pos.y) * this.floorScale, walker.facing ?? 'down');
           }
           const footY = pos.y * this.floorScale;
           const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
