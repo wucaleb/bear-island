@@ -1152,7 +1152,7 @@ body[data-overlay=true] #touch-stick{
 .wardrobe-item-card:hover{background:#f5ead2;border-color:#9b7a48;}
 .wardrobe-item-card[aria-pressed="true"]{background:linear-gradient(135deg,#eef7ea,#fff9e6);border-color:#4f7a5f;}
 .wardrobe-item-thumb{
-  width:46px;height:46px;border-radius:11px;flex:none;
+  width:46px;height:46px;border-radius:11px;flex:none;object-fit:contain;
   background:#f7efe0;border:1px solid rgba(120,90,60,.2);
 }
 .wardrobe-item-meta{flex:1;min-width:0;display:grid;gap:2px;}

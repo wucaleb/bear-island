@@ -6301,6 +6301,14 @@ function isSafeAssetPath(path) {
   return trimmed.startsWith('assets/') || trimmed.startsWith('data:');
 }
 
+function passesAssetAvailability(candidate, options = {}) {
+  if (!isSafeAssetPath(candidate)) return null;
+  const trimmed = candidate.trim();
+  if (typeof options?.exists === 'function' && !options.exists(trimmed)) return null;
+  if (options?.availableAssets instanceof Set && !options.availableAssets.has(trimmed)) return null;
+  return trimmed;
+}
+
 /** Resolve a safe item image path from an item object or ID, returning null when absent or missing. */
 export function resolveItemImage(itemOrId, options = {}) {
   let candidate = null;
@@ -6316,10 +6324,59 @@ export function resolveItemImage(itemOrId, options = {}) {
       ?? BEACH_SHELLS.find(s => s.id === id);
     if (match && isSafeAssetPath(match.image)) candidate = match.image.trim();
   }
-  if (!candidate) return null;
-  if (typeof options?.exists === 'function' && !options.exists(candidate)) return null;
-  if (options?.availableAssets instanceof Set && !options.availableAssets.has(candidate)) return null;
-  return candidate;
+  return candidate ? passesAssetAvailability(candidate, options) : null;
+}
+
+/** Build a deterministic Phaser texture cache key for a clothing asset path. */
+export function clothingAssetTextureKey(path) {
+  return typeof path === 'string' && path.trim() ? 'clothing-art-' + path.trim() : null;
+}
+
+/**
+ * Resolve a safe clothing thumbnail or worn image path from a clothing item or ID.
+ * Returns null when no external watercolor/PNG asset is configured yet.
+ */
+export function resolveClothingImage(itemOrId, options = {}) {
+  const item = itemOrId && typeof itemOrId === 'object'
+    ? itemOrId
+    : (typeof itemOrId === 'string' ? clothingItemById(itemOrId.trim()) : null);
+  if (!item) return null;
+  const facing = ['up', 'down', 'left', 'right'].includes(options?.facing) ? options.facing : null;
+  const candidates = options?.mode === 'wear'
+    ? [facing ? item.wearImages?.[facing] : null, item.wearImage, item.image]
+    : [item.image, facing ? item.wearImages?.[facing] : null, item.wearImages?.down, item.wearImage];
+  for (const cand of candidates) {
+    const safe = passesAssetAvailability(cand, options);
+    if (safe) return safe;
+  }
+  return null;
+}
+
+/**
+ * Resolve the worn accessory image path and horizontal flip flag for a facing direction.
+ * Supports per-facing wearImages (mirroring left/right when only one side is provided),
+ * a single wearImage, or the catalog thumbnail image, returning null to trigger procedural fallback.
+ */
+export function resolveClothingWearArt(itemOrId, facing = 'down', options = {}) {
+  const item = itemOrId && typeof itemOrId === 'object'
+    ? itemOrId
+    : (typeof itemOrId === 'string' ? clothingItemById(itemOrId.trim()) : null);
+  if (!item) return null;
+  const safeFacing = ['up', 'down', 'left', 'right'].includes(facing) ? facing : 'down';
+  const direct = passesAssetAvailability(item.wearImages?.[safeFacing], options);
+  if (direct) return { path: direct, flipX: false };
+  if (safeFacing === 'right') {
+    const mirrorLeft = passesAssetAvailability(item.wearImages?.left, options);
+    if (mirrorLeft) return { path: mirrorLeft, flipX: true };
+  } else if (safeFacing === 'left') {
+    const mirrorRight = passesAssetAvailability(item.wearImages?.right, options);
+    if (mirrorRight) return { path: mirrorRight, flipX: true };
+  }
+  const shared = passesAssetAvailability(item.wearImage, options)
+    ?? passesAssetAvailability(item.image, options);
+  if (!shared) return null;
+  const flipX = Boolean((item.wearFlipLeft && safeFacing === 'left') || (item.wearFlipRight && safeFacing === 'right'));
+  return { path: shared, flipX };
 }
 
 /** Resolve a safe effect image path by effect key, returning null if unavailable. */
