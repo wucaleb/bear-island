@@ -11207,3 +11207,203 @@ export function pickHomeHostLine(residentOrId, roomId, state = {}) {
   if (bearId === state?.player) return null;
   return HOME_HOST_GREETINGS[bearId] ?? null;
 }
+
+export const MAX_ISLAND_DIARY_DAYS = 10;
+export const ISLAND_DIARY_AUTHORS = Object.freeze(['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']);
+
+export const ISLAND_DIARY_CATEGORIES = Object.freeze({
+  festival: Object.freeze({ icon: '🎉', shortLabel: '節慶微光' }),
+  visit: Object.freeze({ icon: '🏠', shortLabel: '串門子' }),
+  harbor: Object.freeze({ icon: '⛵', shortLabel: '港口小聚' }),
+  photo: Object.freeze({ icon: '📷', shortLabel: '拍照留影' }),
+  postcard: Object.freeze({ icon: '📮', shortLabel: '寄明信片' }),
+  wish: Object.freeze({ icon: '✿', shortLabel: '實現心願' }),
+  gather: Object.freeze({ icon: '🐚', shortLabel: '島嶼拾遺' }),
+  cozy: Object.freeze({ icon: '✨', shortLabel: '日常暖光' }),
+  calm: Object.freeze({ icon: '🌿', shortLabel: '空白留白' })
+});
+
+const VALID_ISLAND_DIARY_CATEGORIES = new Set(Object.keys(ISLAND_DIARY_CATEGORIES));
+
+export const ISLAND_DIARY_LINES = Object.freeze({
+  calm: Object.freeze({
+    'bear-01': '昨天好像只是靜靜走了一段路，什麼也沒記下來，反而剛剛好。',
+    'bear-02': '昨天沒忙著做什麼呢……坐在長椅上吹吹風，日子本來就該這樣慢慢過。',
+    'bear-03': '昨天的光線是淡淡的奶油色，留白一整頁，把夕陽原封不動收進心裡。',
+    'bear-04': '昨天安安靜靜的。沒有待辦，也很美好。',
+    'bear-05': '哇，昨天完全放空大成功！連海風都在替你拍手哩！'
+  }),
+  visit: Object.freeze({
+    'bear-01': '謝謝你繞進木屋坐坐，那些平常擺著的小東西，有人看見好像更溫暖了。',
+    'bear-02': '昨天去鄰居屋裡串門子了吧……慢慢看看彼此的小角落，感覺真不錯。',
+    'bear-03': '木屋裡的暖黃燈光配上你的腳步聲，把串門子的午後染得好柔和。',
+    'bear-04': '敲門來訪的溫度。房間一下子變得柔和了。',
+    'bear-05': '嘿嘿，昨天串門子探險有新發現嗎？下次再來屋裡看神奇收藏！'
+  }),
+  photo: Object.freeze({
+    'bear-01': '昨天按下快門的時候，空氣裡好像多留住了一點不想忘記的樣子。',
+    'bear-02': '把昨天喜歡的畫面好好拍下來了呢……以後翻相簿一定會微笑。',
+    'bear-03': '鏡頭把海綠與暖金的片刻裱起來了，那是昨天最亮的一抹色彩。',
+    'bear-04': '咔嚓一聲。替昨天留下了一小片光。',
+    'bear-05': '耶！昨天那張照片超棒的，小熊島的快樂又多存了一格！'
+  }),
+  postcard: Object.freeze({
+    'bear-01': '挑一張明信片寄出去，有些沒當面說的話，紙背替你輕輕帶到了。',
+    'bear-02': '慢慢寫好一張明信片再投進郵筒……這種不急不徐的心意最暖了。',
+    'bear-03': '明信片上的藍海與淡彩印章，正悄悄往收信人的窗台飛去呢。',
+    'bear-04': '紙墨很輕，心意很暖。信已經在路上了。',
+    'bear-05': '咻地把明信片寄出去啦！收到的小熊一定會開心跳起來！'
+  }),
+  harbor: Object.freeze({
+    'bear-01': '港口昨天有遠方來的影子停靠，打過招呼後，連潮聲都像多了一位老朋友。',
+    'bear-02': '在碼頭邊迎接來訪的朋友，聊一會兒天……島上的時間都跟著鬆軟起來。',
+    'bear-03': '港灣亮起迎接的小燈，海面映著船影的銀白微光，好似一幅插畫。',
+    'bear-04': '港口有客。海風替大家多留了一張椅子。',
+    'bear-05': '港口昨天超熱鬧的！認識新朋友的感覺像撿到閃亮貝殼一樣！'
+  }),
+  wish: Object.freeze({
+    'bear-01': '昨天照著自己的節奏把心願收進口袋，不急著證明什麼，心裡很踏實。',
+    'bear-02': '一件一件慢慢完成小願望……原來平靜地生活本身就很令人安心呀。',
+    'bear-03': '完成心願的那刻，像替平凡的下午添上一點柔和的暖橘色。',
+    'bear-04': '小小願望，輕輕實現。這樣就很好。',
+    'bear-05': '叮咚！昨天的小心願完成囉，心情是不是輕飄飄地飛起來了？'
+  }),
+  gather: Object.freeze({
+    'bear-01': '低頭撿起路邊的小物時，總覺得連島嶼也在默默回送你一點小禮物。',
+    'bear-02': '散步途中順手收起的小東西，每一樣都帶著昨天走路的慢慢節奏。',
+    'bear-03': '草地上的琥珀葉影、沙灘邊的粉彩貝殼，昨天收集的顏色都很美。',
+    'bear-04': '掌心的小貝殼還帶著海味。小島的溫柔。',
+    'bear-05': '哇塞，昨天撿到好多小寶貝！邊走邊尋寶果然最好玩了！'
+  }),
+  festival: Object.freeze({
+    'bear-01': '昨天島上帶著一點過節的氣息，大家不約而同放慢腳步，真好。',
+    'bear-02': '節慶的日子裡能這樣安穩散步、看看街角……暖暖地待著就很幸福了。',
+    'bear-03': '過節的彩光灑在廣場上，整座島都像覆上一層柔粉與暖金的水彩。',
+    'bear-04': '微風有節慶的味道。心裡暖暖的。',
+    'bear-05': '好耶！昨天過節氣氛歡樂極了，整座小熊島都在閃閃發亮呢！'
+  }),
+  cozy: Object.freeze({
+    'bear-01': '昨天遇到的小巧合與小溫暖，不必寫得很長，記得那份心情就夠了。',
+    'bear-02': '喝點熱的、看看書，或是在草地邊轉轉……昨天過得真舒服呀。',
+    'bear-03': '偶遇的小光點把昨天點亮了，是像蜜桃與茶色一樣溫暖的一天。',
+    'bear-04': '微小卻發光的日常。昨天很溫柔。',
+    'bear-05': '昨晚回想起來還是覺得超棒！平凡的一天也有好多亮晶晶的事！'
+  })
+});
+
+export function pickIslandDiaryAuthor(day = 1) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  return ISLAND_DIARY_AUTHORS[(safeDay - 1) % ISLAND_DIARY_AUTHORS.length];
+}
+
+export function sanitizeRoomTraceDay(rawDay) {
+  return Number.isInteger(rawDay) && rawDay >= 0 ? rawDay : 0;
+}
+
+export function sanitizeIslandDiary(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const byDay = new Map();
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const d = item.d;
+    if (!Number.isInteger(d) || d < 1) continue;
+    const b = typeof item.b === 'string' && VALID_BEAR_IDS.has(item.b) ? item.b : pickIslandDiaryAuthor(d);
+    const c = typeof item.c === 'string' && VALID_ISLAND_DIARY_CATEGORIES.has(item.c) ? item.c : 'calm';
+    const rawW = typeof item.w === 'string' ? item.w.trim() : 's';
+    const w = Object.hasOwn(DREAM_CODE_TO_WEATHER, rawW)
+      ? rawW
+      : (DREAM_WEATHER_TO_CODE[rawW] ?? 's');
+    if (!byDay.has(d)) byDay.set(d, { d, b, c, w });
+  }
+  return [...byDay.values()]
+    .sort((x, y) => y.d - x.d)
+    .slice(0, MAX_ISLAND_DIARY_DAYS);
+}
+
+export function buildIslandDiarySnapshot(state = {}, prevDay = 1, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const d = Number.isInteger(prevDay) && prevDay >= 1 ? prevDay : (Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1);
+  const b = typeof options?.authorId === 'string' && VALID_BEAR_IDS.has(options.authorId)
+    ? options.authorId
+    : pickIslandDiaryAuthor(d);
+  const existingRecap = Array.isArray(safeState.dreamJournal)
+    ? safeState.dreamJournal.find(entry => entry && entry.d === d)
+    : null;
+  const recap = (options?.recap && typeof options.recap === 'object' && Number.isInteger(options.recap.d))
+    ? sanitizeDreamJournal([options.recap])[0] ?? buildYesterdayRecapSnapshot(safeState, d, options)
+    : (existingRecap ? sanitizeDreamJournal([existingRecap])[0] ?? buildYesterdayRecapSnapshot(safeState, d, options) : buildYesterdayRecapSnapshot(safeState, d, options));
+  const visitedRoomTrace = Boolean(options?.visitedRoomTrace || safeState.roomTraceDay === d);
+  const holiday = getHolidayCalendarStatus(d).activeHoliday;
+
+  let c = 'calm';
+  if (holiday) c = 'festival';
+  else if (visitedRoomTrace) c = 'visit';
+  else if (recap.m & 8) c = 'harbor';
+  else if (recap.a > 0) c = 'photo';
+  else if (recap.p > 0) c = 'postcard';
+  else if (recap.g > 0) c = 'wish';
+  else if (recap.f > 0) c = 'gather';
+  else if ((recap.m & 55) !== 0) c = 'cozy';
+
+  return {
+    d,
+    b,
+    c,
+    w: recap.w ?? 's'
+  };
+}
+
+export function recordIslandDiaryEntry(state, snapshot) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return [];
+  const merged = sanitizeIslandDiary([snapshot, ...(Array.isArray(state.islandDiary) ? state.islandDiary : [])]);
+  state.islandDiary = merged;
+  return merged;
+}
+
+export function formatIslandDiaryEntry(rawEntry) {
+  const list = sanitizeIslandDiary([rawEntry]);
+  if (!list.length) return null;
+  const entry = list[0];
+  const season = seasonForDay(entry.d);
+  const weather = DREAM_CODE_TO_WEATHER[entry.w] ?? DREAM_CODE_TO_WEATHER.s;
+  const meta = ISLAND_DIARY_CATEGORIES[entry.c] ?? ISLAND_DIARY_CATEGORIES.calm;
+  const authorName = LETTER_BEAR_NAMES[entry.b] ?? '小濤';
+  const line = ISLAND_DIARY_LINES[entry.c]?.[entry.b] ?? ISLAND_DIARY_LINES.calm['bear-01'];
+  return {
+    day: entry.d,
+    season,
+    weather,
+    category: entry.c,
+    icon: meta.icon,
+    shortLabel: meta.shortLabel,
+    isCalmDay: entry.c === 'calm',
+    authorId: entry.b,
+    authorName,
+    line,
+    headerLabel: `📔 第 ${entry.d} 天 ${season.icon}${weather.icon}`
+  };
+}
+
+export function getIslandDiarySummary(state = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const entries = sanitizeIslandDiary(safeState.islandDiary)
+    .map(formatIslandDiaryEntry)
+    .filter(Boolean);
+  if (!entries.length) {
+    return {
+      hasRecords: false,
+      entries: [],
+      latest: null,
+      summaryLine: '📔 靜待第一篇島嶼日記',
+      emptyMessage: '睡到清晨醒來時，小熊們會替你留下一句溫柔的話，哪怕什麼都沒做也很棒。'
+    };
+  }
+  const latest = entries[0];
+  return {
+    hasRecords: true,
+    entries,
+    latest,
+    summaryLine: `${latest.headerLabel} ${latest.icon} ${latest.shortLabel}（${latest.authorName}）`,
+    emptyMessage: ''
+  };
+}

@@ -1,4 +1,4 @@
-import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, sanitizeMayorInauguration, expectedCampaignTerm, predictWeatherForDay, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, sanitizeDailySurprise, sanitizeSurprisesSeen, sanitizeHolidayNotified, sanitizeDreamJournal, sanitizeRoomTracesSeen } from './activities.js?v=85';
+import { isFishCatalogComplete, buildFishCatalogReward, sanitizeDailyWishRecord, sanitizeEventLetters, sanitizeRainStreak, sanitizeWeeklyJournal, sanitizePostcards, sanitizePolicyRally, sanitizeCandidateSupport, sanitizeElectionCeremony, sanitizeMayorInauguration, expectedCampaignTerm, predictWeatherForDay, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, sanitizeDailySurprise, sanitizeSurprisesSeen, sanitizeHolidayNotified, sanitizeDreamJournal, sanitizeRoomTracesSeen, sanitizeRoomTraceDay, sanitizeIslandDiary } from './activities.js?v=85';
 
 const key = 'bear-island.dev.v02';
 const albumKey = 'bear-island.album.v1';
@@ -255,6 +255,8 @@ export const freshSave = () => ({
   holidayNotified: sanitizeHolidayNotified(null, 1),
   dreamJournal: [],
   roomTraces: [],
+  roomTraceDay: 0,
+  islandDiary: [],
   settings: { ...DEFAULT_SETTINGS }
 });
 
@@ -400,6 +402,8 @@ export function readSave(storage = globalThis.localStorage) {
     state.holidayNotified = sanitizeHolidayNotified(raw.holidayNotified, state.day);
     state.dreamJournal = sanitizeDreamJournal(raw.dreamJournal);
     state.roomTraces = sanitizeRoomTracesSeen(raw.roomTraces);
+    state.roomTraceDay = sanitizeRoomTraceDay(raw.roomTraceDay);
+    state.islandDiary = sanitizeIslandDiary(raw.islandDiary);
     state.settings = sanitizeSettings(raw.settings);
   } catch {
     // Private browsing and corrupt data both allow starting a fresh game.

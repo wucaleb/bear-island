@@ -19,6 +19,12 @@ import {
   buildYesterdayRecapSnapshot,
   formatDreamJournalEntry,
   getDreamJournalSummary,
+  ISLAND_DIARY_CATEGORIES,
+  ISLAND_DIARY_LINES,
+  pickIslandDiaryAuthor,
+  buildIslandDiarySnapshot,
+  formatIslandDiaryEntry,
+  getIslandDiarySummary,
   BEAR_ROOM_TRACES,
   HOME_HOST_GREETINGS,
   normalizeRoomTrace,
@@ -4121,5 +4127,57 @@ assert.match(mayorAtHome[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priori
 assert.ok(mayorAtHome.includes(HOME_HOST_GREETINGS['bear-02']));
 const electionAtHome = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 3, minutes: 720, ongoingElectionDay: 1 }, { room: 'home-2' });
 assert.match(electionAtHome[0], /選戰第 1 天/, 'Election [0] priority preserved when visiting host home');
+
+// Island Diary cozy edition phase 1 (#176): zero-scoring gentle lines, all 5 bear voices, calm blank days, no dream duplication
+const allDreamTexts = new Set(Object.values(morningDreams.bears).flat());
+const forbiddenDiaryPattern = /[0-9０-９]|%|評分|等級|排名|第一名|連續|扣分|漏了|太少|可惜|不及格|還沒完成|應該要/;
+assert.equal(Object.keys(ISLAND_DIARY_LINES).length, Object.keys(ISLAND_DIARY_CATEGORIES).length);
+for (const [category, byBear] of Object.entries(ISLAND_DIARY_LINES)) {
+  for (const bear of residents) {
+    const line = byBear[bear.id];
+    assert.equal(typeof line, 'string', `Diary missing ${category}.${bear.id}`);
+    assert.ok(line.length >= 8, `Diary line too short for ${category}.${bear.id}`);
+    assert.equal(forbiddenDiaryPattern.test(line), false, `Forbidden score/negative word in ${category}.${bear.id}: ${line}`);
+    assert.equal(allDreamTexts.has(line), false, `Diary line must not duplicate morning dreams: ${line}`);
+    assert.equal(line.includes('什麼都不做也很棒'), false, `Diary must not repeat dream recap literal string: ${line}`);
+  }
+}
+
+// Rotating 5 authors across days 1..5
+const rotatedAuthors = [1, 2, 3, 4, 5].map(pickIslandDiaryAuthor);
+assert.deepEqual(rotatedAuthors, ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05']);
+
+// Calm blank day produces gentle entry without any activity
+const calmDiarySnap = buildIslandDiarySnapshot({ player: 'bear-01', weather: 'rain' }, 6, { albumCount: 0 });
+assert.equal(calmDiarySnap.c, 'calm');
+const calmDiaryFormatted = formatIslandDiaryEntry(calmDiarySnap);
+assert.equal(calmDiaryFormatted.isCalmDay, true);
+assert.equal(calmDiaryFormatted.shortLabel, '空白留白');
+assert.equal(calmDiaryFormatted.weather.id, 'rain');
+assert.equal(calmDiaryFormatted.authorId, 'bear-01');
+
+// Room trace visit day assembly & dreamJournal recap reuse
+const visitDiarySnap = buildIslandDiarySnapshot({ ...freshSave(), day: 6, roomTraceDay: 6, weather: 'cloudy' }, 6, { albumCount: 0 });
+assert.equal(visitDiarySnap.c, 'visit');
+const photoFromRecapSnap = buildIslandDiarySnapshot({
+  dreamJournal: [{ d: 7, b: 'bear-02', i: 0, w: 's', g: 0, f: 0, p: 0, a: 2, m: 0 }]
+}, 7);
+assert.equal(photoFromRecapSnap.c, 'photo');
+const postcardSnap = buildIslandDiarySnapshot({ postcards: { day: 8, sentToday: ['bear-03'] }, weather: 'sunny' }, 8, { albumCount: 0 });
+assert.equal(postcardSnap.c, 'postcard');
+const wishSnap = buildIslandDiarySnapshot({ dailyGoals: { day: 9, done: ['fish'] }, weather: 'sunny' }, 9, { albumCount: 0 });
+assert.equal(wishSnap.c, 'wish');
+const gatherSnap = buildIslandDiarySnapshot({ foundToday: ['shell-1'], weather: 'sunny' }, 10, { albumCount: 0 });
+assert.equal(gatherSnap.c, 'gather');
+const holidaySnap = buildIslandDiarySnapshot({ weather: 'sunny' }, 3, { albumCount: 0 });
+assert.equal(holidaySnap.c, 'festival');
+
+// Null/corrupt-safe summary & [0] dialogue priority untouched
+const emptyDiarySummary = getIslandDiarySummary(null);
+assert.equal(emptyDiarySummary.hasRecords, false);
+assert.ok(emptyDiarySummary.summaryLine.includes('島嶼日記'));
+assert.doesNotThrow(() => getIslandDiarySummary({ islandDiary: 'corrupt' }));
+const diaryMayorLine = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 6, minutes: 390, islandDiary: [calmDiarySnap] }, { room: 'island' });
+assert.match(diaryMayorLine[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority untouched by Island Diary');
 
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, fishing feel, and gathering feedback tests passed!');
