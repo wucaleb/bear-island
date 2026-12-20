@@ -21,7 +21,10 @@ import {
   RESIDENT_IDLE_ACTIONS,
   BEAR_IDLE_PROFILES,
   deriveResidentIdleAction,
-  evaluateResidentIdlePose
+  evaluateResidentIdlePose,
+  WHEREABOUTS_AREA_INFO,
+  residentWhereaboutsFor,
+  buildResidentWhereaboutsList
 } from '../src/activities.js';
 import { walkable, clearSegment, findPath } from '../src/collision.mjs';
 import { freshSave } from '../src/save.js';
@@ -503,5 +506,42 @@ assert.deepEqual([...seenAllActions].sort(), ['gazeSea', 'smellFlower', 'stretch
 const calmBreath = evaluateResidentIdlePose(null, 500, 0);
 assert.equal(calmBreath.active, false);
 assert.equal(calmBreath.angle, 0);
+
+// 11. Resident daily whereabouts drawer derivation (#188): matches schedule, handles unknown room safely, player marked
+assert.ok(Object.hasOwn(WHEREABOUTS_AREA_INFO, 'island'), 'WHEREABOUTS_AREA_INFO covers island');
+for (const roomId of roomIds) {
+  assert.ok(Object.hasOwn(WHEREABOUTS_AREA_INFO, roomId), `WHEREABOUTS_AREA_INFO covers room ${roomId}`);
+}
+for (const weather of ['sunny', 'rain']) {
+  for (const minutes of [495, 740, 1080, 1250]) {
+    const checkState = { ...mayorPangpangState(minutes, weather), player: 'bear-01' };
+    const list = buildResidentWhereaboutsList(checkState);
+    assert.equal(list.entries.length, 5);
+    assert.equal(list.drawerLines.length, 5);
+    for (const entry of list.entries) {
+      if (entry.bearId === 'bear-01') {
+        assert.equal(entry.isPlayer, true);
+        assert.ok(entry.summaryLine.includes('（你）'));
+      } else {
+        assert.equal(entry.isPlayer, false);
+        assert.equal(entry.room, residentLocationFor(entry.bearId, checkState), `${entry.bearId} whereabouts matches residentLocationFor`);
+        assert.ok(entry.areaIcon && entry.areaLabel);
+      }
+    }
+  }
+}
+
+// Bad/unknown schedule room falls back safely to island walk without throwing
+const unknownSchedule = {
+  'bear-03': {
+    slots: [{ start: 0, end: 1440, period: 'morning', room: 'secret-unknown-room', point: [10, 10] }]
+  }
+};
+const safeUnknown = residentWhereaboutsFor('bear-03', { minutes: 500, weather: 'sunny' }, unknownSchedule);
+assert.equal(safeUnknown.room, 'island');
+assert.equal(safeUnknown.areaLabel, '島上散步');
+assert.equal(residentWhereaboutsFor('bear-99', { minutes: 500 }), null);
+assert.doesNotThrow(() => buildResidentWhereaboutsList(null));
+assert.equal(buildResidentWhereaboutsList(null).entries.length, 5);
 
 console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, throttling sync, fallback safety, and mayor petition path/return tests passed!');

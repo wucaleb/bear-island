@@ -11515,3 +11515,96 @@ export function evaluateResidentIdlePose(idleAction, timeMs = 0, seed = 0) {
     active: true
   };
 }
+
+export const WHEREABOUTS_AREA_INFO = Object.freeze({
+  island: Object.freeze({ icon: '🌿', label: '島上散步' }),
+  park: Object.freeze({ icon: '🏃', label: '環島操場' }),
+  beach: Object.freeze({ icon: '🏖️', label: '海邊沙灘' }),
+  cafe: Object.freeze({ icon: '☕', label: '咖啡廳' }),
+  bakery: Object.freeze({ icon: '🥐', label: '麵包店' }),
+  grocer: Object.freeze({ icon: '🧺', label: '雜貨店' }),
+  'clothing-shop': Object.freeze({ icon: '🧣', label: '服裝店' }),
+  hall: Object.freeze({ icon: '🏛️', label: '市政廳' }),
+  'hall-2f': Object.freeze({ icon: '📋', label: '市政廳 2F' }),
+  'hall-3f': Object.freeze({ icon: '👑', label: '市長辦公室' }),
+  lighthouse: Object.freeze({ icon: '🗼', label: '燈塔' }),
+  harbor: Object.freeze({ icon: '⛵', label: '港口' }),
+  home: Object.freeze({ icon: '🏠', label: '小熊住宅' }),
+  'home-2': Object.freeze({ icon: '🏠', label: '海風木屋' }),
+  'home-3': Object.freeze({ icon: '🪴', label: '花葉木屋' }),
+  'home-4': Object.freeze({ icon: '📚', label: '書香木屋' }),
+  'home-5': Object.freeze({ icon: '🧵', label: '拼布木屋' })
+});
+
+const WHEREABOUTS_PERIOD_ICONS = Object.freeze({
+  morning: '☀️',
+  afternoon: '☀️',
+  evening: '🌅',
+  night: '🌙'
+});
+
+export function residentWhereaboutsFor(bearOrId, state = {}, schedulesOverride) {
+  const bearId = typeof bearOrId === 'string' ? bearOrId : bearOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const bearName = LETTER_BEAR_NAMES[bearId] ?? '小熊';
+  const period = periodFromMinutes(normalizeScheduleMinutes(safeState.minutes));
+  const periodIcon = WHEREABOUTS_PERIOD_ICONS[period] ?? '☀️';
+
+  if (safeState.player === bearId) {
+    return {
+      bearId,
+      bearName,
+      isPlayer: true,
+      room: typeof safeState.room === 'string' && Object.hasOwn(WHEREABOUTS_AREA_INFO, safeState.room) ? safeState.room : 'island',
+      areaIcon: '🐾',
+      areaLabel: '目前主角',
+      period,
+      periodIcon,
+      source: 'player',
+      isRaining: safeState.weather === 'rain',
+      summaryLine: `🐾 ${bearName}（你）｜陪在身邊`
+    };
+  }
+
+  let act = null;
+  try {
+    act = residentActivityFor(bearId, safeState, schedulesOverride);
+  } catch {
+    act = null;
+  }
+  const rawRoom = typeof act?.room === 'string' ? act.room : 'island';
+  const room = Object.hasOwn(WHEREABOUTS_AREA_INFO, rawRoom) ? rawRoom : 'island';
+  const info = WHEREABOUTS_AREA_INFO[room] ?? WHEREABOUTS_AREA_INFO.island;
+  const isRaining = act?.source === 'rain';
+  const rainSuffix = isRaining ? ' ☔' : '';
+  return {
+    bearId,
+    bearName,
+    isPlayer: false,
+    room,
+    areaIcon: info.icon,
+    areaLabel: info.label,
+    period,
+    periodIcon,
+    source: act?.source ?? 'fallback',
+    isRaining,
+    summaryLine: `${periodIcon} ${bearName}｜${info.icon} ${info.label}${rainSuffix}`
+  };
+}
+
+export function buildResidentWhereaboutsList(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const period = periodFromMinutes(normalizeScheduleMinutes(safeState.minutes));
+  const periodIcon = WHEREABOUTS_PERIOD_ICONS[period] ?? '☀️';
+  const bearOrder = ['bear-01', 'bear-02', 'bear-03', 'bear-04', 'bear-05'];
+  const entries = bearOrder
+    .map(id => residentWhereaboutsFor(id, safeState, options?.schedules))
+    .filter(Boolean);
+  return {
+    period,
+    periodIcon,
+    entries,
+    drawerLines: entries.map(e => e.summaryLine)
+  };
+}

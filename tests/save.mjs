@@ -1704,5 +1704,9 @@ assert.deepEqual(dirtyDiary[0], { d: 5, b: 'bear-05', c: 'calm', w: 's' });
 assert.match(indexHtmlText, /<div id="island-diary-box" class="island-diary-box"><\/div>/);
 assert.match(styleCssText, /\.island-diary-box\b/);
 assert.match(interfaceJsText, /getIslandDiarySummary[\s\S]*📔 島嶼日記/);
+assert.match(indexHtmlText, /<div id="resident-whereabouts-box" class="resident-whereabouts-box"><\/div>/);
+assert.match(styleCssText, /\.resident-whereabouts-box\b/);
+assert.match(interfaceJsText, /buildResidentWhereaboutsList[\s\S]*🐾 今日行蹤/);
+assert.equal('whereabouts' in defaults, false, 'resident whereabouts does not bloat save schema');
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, daily surprise, and hall collection showcase tests passed.');
