@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
 import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement, BEAR_ROOM_TRACES, MAX_ROOM_TRACES} from '../src/activities.js';
 import {clothingAnchorProfile, paintClothingAccessory} from '../src/walking-art.js';
-import {groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, OUTDOOR_FOREGROUND_SHRUBS} from '../src/scenery.js';
+import {groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, OUTDOOR_FOREGROUND_SHRUBS, ISLAND_CRITTERS, isCritterActive, critterPoseAt, spawnIslandCritters, updateIslandCritters, hitTestCritter} from '../src/scenery.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -540,5 +540,84 @@ assert.match(mainJsSrc, /canopyAnchorDepth\(/, 'canopy foreground anchor depth w
 assert.match(mainJsSrc, /computeForegroundAlpha\(/, 'foreground occluder smooth fade wired');
 assert.ok(!/this\.shadow\s*=\s*this\.add\.ellipse\(/.test(mainJsSrc), 'player shadow uses soft ground-shadow image instead of flat ellipse');
 assert.ok(!/const shadow\s*=\s*this\.add\.ellipse\(/.test(mainJsSrc), 'NPC/peer shadows use soft ground-shadow image');
+
+// Island wildlife critters (#179): butterflies, hopping birds, sun-basking plaza cats
+const critterKinds = new Set(ISLAND_CRITTERS.map(c => c.kind));
+assert.deepEqual([...critterKinds].sort(), ['bird', 'butterfly', 'cat']);
+for (const c of ISLAND_CRITTERS) {
+  assert.ok(walkable(map, ...c.point), `${c.id} must sit on walkable terrain`);
+  assert.equal(isCritterActive(c, 'rain', 720), false, `${c.id} must hide when raining`);
+  assert.equal(isCritterActive(c, 'sunny', 720), true, `${c.id} active during sunny daytime`);
+  for (const r of topLevelRooms) {
+    assert.ok(Math.hypot(r.outdoor[0] - c.point[0], r.outdoor[1] - c.point[1]) >= 28, `${c.id} stays clear of doorway ${r.id}`);
+  }
+}
+
+const sampleCat = ISLAND_CRITTERS.find(c => c.kind === 'cat');
+const catHappy = critterPoseAt(sampleCat, 5000, { happy: true, playerX: sampleCat.point[0] + 15 });
+assert.equal(catHappy.x, sampleCat.point[0], 'cat does not flee on approach');
+assert.equal(catHappy.frameVariant, 'happy');
+
+const mockTexStore = new Set(['ground-shadow']);
+const makeMockImage = (x, y, texKey) => {
+  const obj = {
+    x, y, texture: { key: texKey }, visible: true,
+    setOrigin() { return obj; },
+    setDepth() { return obj; },
+    setPosition(nx, ny) { obj.x = nx; obj.y = ny; return obj; },
+    setDisplaySize() { return obj; },
+    setFlipX() { return obj; },
+    setScale() { return obj; },
+    setRotation() { return obj; },
+    setAlpha() { return obj; },
+    setTexture(k) { obj.texture = { key: k }; return obj; },
+    setVisible(v) { obj.visible = v; return obj; }
+  };
+  return obj;
+};
+const noopCtx = () => ({
+  save() {}, restore() {}, beginPath() {}, closePath() {},
+  moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {},
+  fill() {}, stroke() {}, lineCap: 'round', lineJoin: 'round', fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1
+});
+const mockScene = {
+  world: [],
+  textures: {
+    exists: k => mockTexStore.has(k),
+    createCanvas: k => {
+      mockTexStore.add(k);
+      return { context: noopCtx(), refresh() {} };
+    }
+  },
+  add: { image: makeMockImage }
+};
+const spawnedCritters = spawnIslandCritters(mockScene);
+assert.equal(spawnedCritters.length, ISLAND_CRITTERS.length);
+assert.equal(mockScene.world.length, ISLAND_CRITTERS.length * 2);
+
+let reactCount = 0;
+updateIslandCritters(spawnedCritters, {
+  weather: 'sunny',
+  minutes: 720,
+  time: 40000,
+  playerPos: { x: sampleCat.point[0] + 6, y: sampleCat.point[1] },
+  canReact: true,
+  onReact: () => { reactCount += 1; }
+});
+assert.equal(reactCount, 1, 'nearby critter triggers cozy reaction once');
+const tapped = hitTestCritter(spawnedCritters, spawnedCritters[0].sprite.x, spawnedCritters[0].sprite.y - 6, 14);
+assert.equal(tapped, spawnedCritters[0], 'hitTestCritter picks tapped active critter');
+
+updateIslandCritters(spawnedCritters, {
+  weather: 'rain',
+  minutes: 720,
+  time: 41000,
+  playerPos: { x: sampleCat.point[0], y: sampleCat.point[1] },
+  canReact: true,
+  onReact: () => { reactCount += 1; }
+});
+assert.ok(spawnedCritters.every(c => !c.active && !c.sprite.visible && !c.shadow.visible), 'all critters hide in rain');
+assert.equal(reactCount, 1, 'hidden rainy critters do not trigger reactions');
+assert.equal(hitTestCritter(spawnedCritters, sampleCat.point[0], sampleCat.point[1], 18), null, 'hidden critters ignore taps');
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');

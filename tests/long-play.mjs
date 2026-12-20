@@ -571,6 +571,9 @@ assert.match(mainSrc, /this\.activeStrolls = \[\]/, 'openWorld must reset active
 assert.match(mainSrc, /this\.mayorPetition = null/, 'openWorld must reset mayorPetition');
 assert.match(mainSrc, /this\.policyRally = null/, 'openWorld must reset policyRally');
 assert.match(mainSrc, /this\.electionCeremony = null/, 'openWorld must reset electionCeremony');
+assert.match(mainSrc, /this\.foregroundOccluders = \[\]/, 'openWorld must reset foregroundOccluders');
+assert.match(mainSrc, /this\.critters = \[\]/, 'openWorld must reset critters');
+assert.match(mainSrc, /updateIslandCritters\(/, 'update loop must animate island critters');
 assert.match(mainSrc, /this\.clearCozyHearts\(\)/, 'openWorld must clear cozyHearts');
 
 const interfaceSrc = readSrc('src/interface.js');
