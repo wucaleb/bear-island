@@ -382,7 +382,7 @@ export function pickMorningDreamLine(residentOrId, state = {}, options = {}) {
   );
   if (alreadyTalked) return null;
 
-  const data = options && Object.hasOwn(options, 'morningDreams')
+  const data = options && options.morningDreams !== undefined
     ? options.morningDreams
     : getMorningDreamDialogues();
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
@@ -10812,5 +10812,196 @@ export function buildPhotoMetadata(input = {}) {
     bearName,
     caption,
     title
+  };
+}
+
+export const MAX_DREAM_JOURNAL_DAYS = 7;
+
+const DREAM_WEATHER_TO_CODE = Object.freeze({ sunny: 's', cloudy: 'c', rain: 'r' });
+const DREAM_CODE_TO_WEATHER = Object.freeze({
+  s: { id: 'sunny', icon: '☀️', label: '晴天' },
+  c: { id: 'cloudy', icon: '☁️', label: '陰天' },
+  r: { id: 'rain', icon: '🌧️', label: '雨天' }
+});
+
+function clampDreamInt(val, min, max, fallback = min) {
+  return Number.isInteger(val) ? Math.max(min, Math.min(max, val)) : fallback;
+}
+
+export function pickWakeUpDreamPrompt(bearId = 'bear-01', day = 1, options = {}) {
+  const cleanBearId = typeof bearId === 'string' && VALID_BEAR_IDS.has(bearId) ? bearId : 'bear-01';
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const data = options && options.morningDreams !== undefined
+    ? options.morningDreams
+    : getMorningDreamDialogues();
+  const bearsMap = data && typeof data === 'object' && !Array.isArray(data) && data.bears && typeof data.bears === 'object'
+    ? data.bears
+    : null;
+  const choices = bearsMap && Object.hasOwn(bearsMap, cleanBearId) ? normalizeLineChoices(bearsMap[cleanBearId]) : [];
+  const bearNum = Number(cleanBearId.split('-')[1]) || 1;
+  const idx = choices.length
+    ? (Number.isInteger(options?.index) && options.index >= 0 ? options.index : Math.abs(safeDay + bearNum)) % choices.length
+    : 0;
+  const line = choices[idx] ?? '早安……昨晚睡得安安穩穩的，今天也照自己的步調走吧。';
+  const bearName = LETTER_BEAR_NAMES[cleanBearId] ?? '小濤';
+  return {
+    bearId: cleanBearId,
+    bearName,
+    index: idx,
+    line,
+    shortLine: line.length > 36 ? line.slice(0, 35) + '…' : line
+  };
+}
+
+export function sanitizeDreamJournal(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const byDay = new Map();
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const d = item.d;
+    if (!Number.isInteger(d) || d < 1) continue;
+    const b = typeof item.b === 'string' && VALID_BEAR_IDS.has(item.b) ? item.b : 'bear-01';
+    const rawW = typeof item.w === 'string' ? item.w.trim() : 's';
+    const w = Object.hasOwn(DREAM_CODE_TO_WEATHER, rawW)
+      ? rawW
+      : (DREAM_WEATHER_TO_CODE[rawW] ?? 's');
+    const clean = {
+      d,
+      b,
+      i: clampDreamInt(item.i, 0, 9, 0),
+      w,
+      g: clampDreamInt(item.g, 0, 3, 0),
+      f: clampDreamInt(item.f, 0, 20, 0),
+      p: clampDreamInt(item.p, 0, 9, 0),
+      a: clampDreamInt(item.a, 0, 24, 0),
+      m: clampDreamInt(item.m, 0, 63, 0)
+    };
+    if (!byDay.has(d)) byDay.set(d, clean);
+  }
+  return [...byDay.values()]
+    .sort((x, y) => y.d - x.d)
+    .slice(0, MAX_DREAM_JOURNAL_DAYS);
+}
+
+export function buildYesterdayRecapSnapshot(state = {}, prevDay = 1, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const d = Number.isInteger(prevDay) && prevDay >= 1 ? prevDay : (Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1);
+  const rawBear = typeof options?.dreamBearId === 'string' && VALID_BEAR_IDS.has(options.dreamBearId)
+    ? options.dreamBearId
+    : (typeof safeState.player === 'string' && VALID_BEAR_IDS.has(safeState.player) ? safeState.player : 'bear-01');
+  const prompt = pickWakeUpDreamPrompt(rawBear, d + 1, {
+    morningDreams: options?.morningDreams,
+    index: options?.dreamIndex
+  });
+  const w = DREAM_WEATHER_TO_CODE[safeState.weather] ?? 's';
+  const goalsDayMatch = safeState.dailyGoals?.day === d || safeState.dailyGoals?.day === undefined;
+  const g = goalsDayMatch && Array.isArray(safeState.dailyGoals?.done)
+    ? clampDreamInt(safeState.dailyGoals.done.length, 0, 3, 0)
+    : 0;
+  const f = clampDreamInt(Array.isArray(safeState.foundToday) ? safeState.foundToday.length : 0, 0, 20, 0);
+  const postcardMatch = safeState.postcards?.day === d || safeState.postcards?.day === undefined;
+  const p = postcardMatch && Array.isArray(safeState.postcards?.sentToday)
+    ? clampDreamInt(safeState.postcards.sentToday.length, 0, 9, 0)
+    : 0;
+  const a = clampDreamInt(options?.albumCount, 0, 24, 0);
+  let m = 0;
+  if (safeState.dailySurprise?.day === d && safeState.dailySurprise?.seen) m |= 1;
+  if (safeState.dailyEventDay === d) m |= 2;
+  if ((Array.isArray(safeState.giftedToday) && safeState.giftedToday.length > 0) || (Array.isArray(safeState.shopClaimedToday) && safeState.shopClaimedToday.length > 0)) m |= 4;
+  if (safeState.visitorGiftDay === d) m |= 8;
+  if (safeState.trackWinToday) m |= 16;
+  if (safeState.libraryReadDay === d || safeState.wishDay === d) m |= 32;
+
+  return {
+    d,
+    b: prompt.bearId,
+    i: prompt.index,
+    w,
+    g,
+    f,
+    p,
+    a,
+    m
+  };
+}
+
+export function recordDreamJournalEntry(state, snapshot) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return [];
+  const merged = sanitizeDreamJournal([snapshot, ...(Array.isArray(state.dreamJournal) ? state.dreamJournal : [])]);
+  state.dreamJournal = merged;
+  return merged;
+}
+
+export function formatDreamJournalEntry(rawEntry, options = {}) {
+  const list = sanitizeDreamJournal([rawEntry]);
+  if (!list.length) return null;
+  const entry = list[0];
+  const season = seasonForDay(entry.d);
+  const weather = DREAM_CODE_TO_WEATHER[entry.w] ?? DREAM_CODE_TO_WEATHER.s;
+  const holiday = getHolidayCalendarStatus(entry.d).activeHoliday;
+  const visitor = harborVisitorForDay(entry.d);
+  const prompt = pickWakeUpDreamPrompt(entry.b, entry.d + 1, {
+    index: entry.i,
+    ...(options && Object.hasOwn(options, 'morningDreams') ? { morningDreams: options.morningDreams } : {})
+  });
+
+  const tags = [];
+  if (holiday) tags.push(`${holiday.icon} ${holiday.title}`);
+  if (entry.a > 0) tags.push(`📷 拍照×${entry.a}`);
+  if (entry.p > 0) tags.push(`📮 明信片×${entry.p}`);
+  if (entry.g > 0) tags.push(`✿ 心願 ${entry.g}/3`);
+  if (entry.f > 0) tags.push(`🐚 拾遺×${entry.f}`);
+  if (entry.m & 1) tags.push('🌠 小驚喜');
+  if (entry.m & 2) tags.push('✨ 小插曲');
+  if (entry.m & 4) tags.push('🎁 暖心互動');
+  if ((entry.m & 8) && visitor) tags.push(`⛵ ${visitor.name}`);
+  if (entry.m & 16) tags.push('🏁 操場');
+  if (entry.m & 32) tags.push('📖 靜靜閱讀');
+
+  const isCalmDay = tags.length === 0;
+  const recapLine = isCalmDay
+    ? `${weather.icon} 平靜散步的一天 · 什麼都不做也很棒`
+    : tags.join(' · ');
+
+  return {
+    day: entry.d,
+    season,
+    weather,
+    holidayId: holiday?.id ?? '',
+    bearId: prompt.bearId,
+    bearName: prompt.bearName,
+    dreamLine: prompt.line,
+    tags,
+    isCalmDay,
+    recapLine,
+    headerLabel: `🌙 第 ${entry.d} 天 ${season.icon}${weather.icon}`
+  };
+}
+
+export function getDreamJournalSummary(state = {}, options = {}) {
+  const safeState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  const entries = sanitizeDreamJournal(safeState.dreamJournal)
+    .map(e => formatDreamJournalEntry(e, options))
+    .filter(Boolean);
+  const currentBearId = typeof safeState.player === 'string' && VALID_BEAR_IDS.has(safeState.player) ? safeState.player : 'bear-01';
+  const currentDay = Number.isInteger(safeState.day) && safeState.day >= 1 ? safeState.day : 1;
+  const todayPrompt = pickWakeUpDreamPrompt(currentBearId, currentDay, options);
+
+  if (!entries.length) {
+    return {
+      hasRecords: false,
+      entries: [],
+      latest: null,
+      summaryLine: `🌙 晨夢：「${todayPrompt.shortLine}」`,
+      emptyMessage: '🌙 尚未有昨日回顧——在床邊睡到清晨，昨日好事與睡醒夢話都會收進這裡。'
+    };
+  }
+  const latest = entries[0];
+  return {
+    hasRecords: true,
+    entries,
+    latest,
+    summaryLine: `${latest.headerLabel} · ${latest.recapLine}`,
+    emptyMessage: ''
   };
 }
