@@ -17,7 +17,11 @@ import {
   mayorPetitionTimingFor,
   pickMayorPetition,
   evaluateMayorPetition,
-  resolveMayorPetitionReturnPose
+  resolveMayorPetitionReturnPose,
+  RESIDENT_IDLE_ACTIONS,
+  BEAR_IDLE_PROFILES,
+  deriveResidentIdleAction,
+  evaluateResidentIdlePose
 } from '../src/activities.js';
 import { walkable, clearSegment, findPath } from '../src/collision.mjs';
 import { freshSave } from '../src/save.js';
@@ -468,5 +472,36 @@ for (const offMin of [479, 1020, 1080, 1260]) {
   assert.equal(pickMayorPetition(st), null);
   assert.equal(evaluateMayorPetition(st, { currentRoom: 'hall-3f' }), null);
 }
+
+// 10. Resident idle micro-actions (#183): personality distribution, deterministic multiplayer consistency, rain safety
+assert.deepEqual(Object.keys(RESIDENT_IDLE_ACTIONS).sort(), ['gazeSea', 'smellFlower', 'stretch', 'yawn']);
+const seenAllActions = new Set();
+for (const bear of residents) {
+  const profilePool = BEAR_IDLE_PROFILES[bear.id];
+  assert.ok(Array.isArray(profilePool) && profilePool.length >= 3, `${bear.id} has personality idle pool`);
+  for (let slot = 0; slot < 12; slot++) {
+    const mins = slot * 8 + 3;
+    const actionA = deriveResidentIdleAction(bear.id, { day: 2, minutes: mins, weather: 'sunny' }, { room: 'island' });
+    const actionB = deriveResidentIdleAction(bear.id, { day: 2, minutes: mins, weather: 'sunny' }, { room: 'island' });
+    assert.deepEqual(actionA, actionB, 'idle micro-action derivation must match across clients');
+    if (actionA) {
+      seenAllActions.add(actionA.actionId);
+      assert.ok(profilePool.includes(actionA.actionId), `${bear.id} action ${actionA.actionId} stays within personality pool`);
+      const pose = evaluateResidentIdlePose(actionA, 1200, 0);
+      assert.ok(pose.scaleX >= 0.94 && pose.scaleX <= 1.06, 'subtle squash/stretch scaleX bound');
+      assert.ok(pose.scaleY >= 0.94 && pose.scaleY <= 1.06, 'subtle squash/stretch scaleY bound');
+      assert.ok(Math.abs(pose.angle) <= 3, 'subtle idle tilt bound');
+    }
+    const rainAction = deriveResidentIdleAction(bear.id, { day: 2, minutes: mins, weather: 'rain' }, { room: 'island' });
+    if (rainAction) assert.notEqual(rainAction.actionId, 'smellFlower', 'no smelling flowers outdoors in rain');
+  }
+  assert.equal(deriveResidentIdleAction(bear.id, { day: 1, minutes: 500 }, { isMoving: true }), null);
+  assert.equal(deriveResidentIdleAction(bear.id, { day: 1, minutes: 500 }, { seated: true }), null);
+  assert.equal(deriveResidentIdleAction(bear.id, { day: 1, minutes: 500 }, { sleeping: true }), null);
+}
+assert.deepEqual([...seenAllActions].sort(), ['gazeSea', 'smellFlower', 'stretch', 'yawn'], 'all 4 idle actions represented across bears');
+const calmBreath = evaluateResidentIdlePose(null, 500, 0);
+assert.equal(calmBreath.active, false);
+assert.equal(calmBreath.angle, 0);
 
 console.log('Resident daily schedule coverage, indoor idle behavior, walkability, rain/night overrides, dialogue integration, throttling sync, fallback safety, and mayor petition path/return tests passed!');

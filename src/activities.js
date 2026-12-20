@@ -11407,3 +11407,111 @@ export function getIslandDiarySummary(state = {}) {
     emptyMessage: ''
   };
 }
+
+export const RESIDENT_IDLE_ACTIONS = Object.freeze({
+  gazeSea: Object.freeze({ id: 'gazeSea', label: '看海', icon: '🌊', effectKey: null, color: '#4e8396', facing: 'down' }),
+  smellFlower: Object.freeze({ id: 'smellFlower', label: '聞花', icon: '✿', effectKey: 'sparkle', color: '#df8c96', facing: 'down' }),
+  stretch: Object.freeze({ id: 'stretch', label: '伸懶腰', icon: '✨', effectKey: 'sparkle', color: '#e5a446', facing: null }),
+  yawn: Object.freeze({ id: 'yawn', label: '打哈欠', icon: '☁', effectKey: null, color: '#73859c', facing: null })
+});
+
+export const BEAR_IDLE_PROFILES = Object.freeze({
+  'bear-01': Object.freeze(['gazeSea', 'stretch', 'smellFlower']),
+  'bear-02': Object.freeze(['yawn', 'gazeSea', 'stretch']),
+  'bear-03': Object.freeze(['smellFlower', 'gazeSea', 'stretch']),
+  'bear-04': Object.freeze(['gazeSea', 'yawn', 'smellFlower']),
+  'bear-05': Object.freeze(['stretch', 'smellFlower', 'gazeSea'])
+});
+
+const IDLE_ACTION_CYCLE_MINUTES = 8;
+
+export function deriveResidentIdleAction(bearOrId, state = {}, options = {}) {
+  const bearId = typeof bearOrId === 'string' ? bearOrId : bearOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  if (options?.isMoving || options?.seated || options?.sleeping) return null;
+
+  const day = Number.isInteger(state?.day) && state.day >= 1 ? state.day : 1;
+  const minutes = normalizeScheduleMinutes(state?.minutes);
+  const totalMinutes = (day - 1) * 1440 + minutes;
+  const slot = Math.floor(totalMinutes / IDLE_ACTION_CYCLE_MINUTES);
+  const phase = (totalMinutes % IDLE_ACTION_CYCLE_MINUTES) / IDLE_ACTION_CYCLE_MINUTES;
+  const bearNum = Number(bearId.split('-')[1]) || 1;
+
+  if ((slot + bearNum * 2) % 3 === 0) return null;
+
+  const pool = [...(BEAR_IDLE_PROFILES[bearId] ?? BEAR_IDLE_PROFILES['bear-01'])];
+  const room = typeof options?.room === 'string' ? options.room : 'island';
+  const weather = typeof state?.weather === 'string' ? state.weather : 'sunny';
+  if (room === 'beach' || room === 'harbor') pool.unshift('gazeSea');
+  else if (room === 'park' || room === 'home-3') pool.unshift('smellFlower');
+  if (weather === 'rain') {
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i] === 'smellFlower') pool[i] = 'yawn';
+    }
+  }
+
+  const pickIdx = (slot + bearNum * 3) % pool.length;
+  const actionId = pool[pickIdx];
+  const meta = RESIDENT_IDLE_ACTIONS[actionId] ?? RESIDENT_IDLE_ACTIONS.stretch;
+  return {
+    bearId,
+    actionId: meta.id,
+    icon: meta.icon,
+    effectKey: meta.effectKey,
+    color: meta.color,
+    preferredFacing: meta.facing,
+    slot,
+    phase
+  };
+}
+
+export function evaluateResidentIdlePose(idleAction, timeMs = 0, seed = 0) {
+  if (!idleAction) {
+    const breath = 1 + Math.sin((Number.isFinite(timeMs) ? timeMs : 0) * 0.002 + seed) * 0.012;
+    return {
+      scaleX: 1,
+      scaleY: +breath.toFixed(4),
+      angle: 0,
+      facing: null,
+      active: false
+    };
+  }
+  const p = Number.isFinite(idleAction.phase) ? Math.max(0, Math.min(1, idleAction.phase)) : 0;
+  const bell = Math.sin(p * Math.PI);
+  const sway = Math.sin(p * Math.PI * 2);
+
+  if (idleAction.actionId === 'gazeSea') {
+    return {
+      scaleX: 1,
+      scaleY: +(1 + 0.022 * bell).toFixed(4),
+      angle: +(1.6 * sway).toFixed(3),
+      facing: idleAction.preferredFacing,
+      active: true
+    };
+  }
+  if (idleAction.actionId === 'smellFlower') {
+    return {
+      scaleX: +(1 + 0.03 * bell).toFixed(4),
+      scaleY: +(1 - 0.045 * bell).toFixed(4),
+      angle: +(-1.8 * bell).toFixed(3),
+      facing: idleAction.preferredFacing,
+      active: true
+    };
+  }
+  if (idleAction.actionId === 'stretch') {
+    return {
+      scaleX: +(1 - 0.038 * bell).toFixed(4),
+      scaleY: +(1 + 0.055 * bell).toFixed(4),
+      angle: +(2.6 * sway).toFixed(3),
+      facing: null,
+      active: true
+    };
+  }
+  return {
+    scaleX: +(1 + 0.042 * bell).toFixed(4),
+    scaleY: +(1 - 0.048 * bell).toFixed(4),
+    angle: +(-1.8 * bell).toFixed(3),
+    facing: null,
+    active: true
+  };
+}
