@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, trySaveAlbumPhoto, deleteAlbumPhoto, sanitizeAlbumEntry, MAX_ALBUM_PHOTOS, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase, sanitizeHolidayNotified, consumeHolidayBannerNotice } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1589,5 +1589,36 @@ const interfaceJsText = fs.readFileSync(new URL('../src/interface.js', import.me
 assert.match(indexHtmlText, /<section id="guide"[^>]*>[\s\S]*<kbd>WASD<\/kbd>[\s\S]*<details class="ui-more-toggle">/);
 assert.match(styleCssText, /\.ui-progress-track\b[\s\S]*\.ui-more-toggle\b/);
 assert.match(interfaceJsText, /createStatProgressRow[\s\S]*createMoreDrawer/);
+
+// Holiday Calendar persistence, once-per-year banner notice, year rollover & sanitizer (#170)
+assert.deepEqual(defaults.holidayNotified, { year: 1, ids: [] });
+const legacyNoHoliday = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 29, player: 'bear-01' })
+}));
+assert.deepEqual(legacyNoHoliday.holidayNotified, { year: 2, ids: [] });
+
+const dirtyHolidaySave = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({
+    version: 1,
+    day: 4,
+    holidayNotified: { year: 1, ids: ['cherry-blossom', 'bad-id', 99, 'cherry-blossom'] }
+  })
+}));
+assert.deepEqual(dirtyHolidaySave.holidayNotified, { year: 1, ids: ['cherry-blossom'] });
+assert.deepEqual(sanitizeHolidayNotified({ year: 1, ids: ['winter-solstice'] }, 29), { year: 2, ids: [] }, 'year rollover resets holiday notifications');
+
+const bannerState = { ...freshSave(), day: 3 };
+const firstBlossom = consumeHolidayBannerNotice(bannerState, 3);
+assert.equal(firstBlossom.shouldNotify, true);
+assert.equal(firstBlossom.holiday.id, 'cherry-blossom');
+// Subsequent days inside same multi-day cherry blossom or reloads do not repeat
+assert.equal(consumeHolidayBannerNotice(bannerState, 4).shouldNotify, false);
+assert.equal(consumeHolidayBannerNotice(bannerState, 5).shouldNotify, false);
+// Non-holiday does not notify
+assert.equal(consumeHolidayBannerNotice(bannerState, 6).shouldNotify, false);
+// Next year cherry blossom notifies cleanly again
+const year2Blossom = consumeHolidayBannerNotice(bannerState, 31);
+assert.equal(year2Blossom.shouldNotify, true);
+assert.equal(bannerState.holidayNotified.year, 2);
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, daily surprise, and hall collection showcase tests passed.');

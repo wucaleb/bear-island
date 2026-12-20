@@ -919,6 +919,8 @@ body[data-overlay=true] #touch-stick{
 .season-note-pill[data-season=autumn]{background:#f2dfd0;color:#734224;}
 .season-note-pill[data-season=winter]{background:#dde6ee;color:#354d63;}
 #notebook .season-note-desc{margin:0;font-size:.78rem;color:#544738;line-height:1.45;}
+#notebook .holiday-summary-line{margin:2px 0 0;font-size:.76rem;font-weight:700;color:#62482c;}
+#notebook .holiday-summary-line[data-active="true"]{color:#355e43;}
 .weather-forecast-box{margin:0 0 10px;padding:9px 11px;border-radius:12px;background:#eef3ec;border:1px solid #c6d4c2;display:grid;gap:6px;}
 .weather-forecast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:#2f4b3e;}
 .weather-forecast-pill{font-size:.75rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#385c4e;color:#fff4dc;white-space:nowrap;}

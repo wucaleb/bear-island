@@ -610,6 +610,235 @@ export function shouldIncludeWinterSolsticeLine(bearId, state = {}, options = {}
   return Math.abs(season.day + Math.floor(minutes / 180) + bearOffset) % 3 === 2;
 }
 
+export const YEAR_LENGTH_DAYS = SEASON_ORDER.length * SEASON_LENGTH_DAYS;
+
+export const ISLAND_HOLIDAYS = Object.freeze([
+  Object.freeze({
+    id: 'cherry-blossom',
+    title: '櫻花季',
+    icon: '🌸',
+    seasonLabel: '春 · 第 3–5 天',
+    spanDays: 3,
+    note: '為期三天的粉色花期，散步看花慢慢走就好。'
+  }),
+  Object.freeze({
+    id: 'winter-solstice',
+    title: '冬至',
+    icon: '🥣',
+    seasonLabel: '冬 · 第 4 天',
+    spanDays: 1,
+    note: '煮一碗暖呼呼湯圓，聽小熊分享年末心情。'
+  }),
+  Object.freeze({
+    id: 'new-year',
+    title: '跨年',
+    icon: '🎆',
+    seasonLabel: '冬末～春初',
+    spanDays: 2,
+    note: '歲末第 28 天至新年第 1 天，溫柔迎接下一年。'
+  })
+]);
+
+const VALID_HOLIDAY_IDS = new Set(ISLAND_HOLIDAYS.map(h => h.id));
+
+export const NEW_YEAR_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze([
+    '新年要開始了呢……明年大家會有什麼新發現，好我會在思考看看！',
+    '跨年這幾天島上特別熱鬧，平時低調走走也覺得很暖和。'
+  ]),
+  'bear-02': Object.freeze([
+    '跨年啦，不用急著定什麼大目標，慢慢來就好，我們今年也一起散步吧。',
+    '繞遠路是最快的捷徑！新的一年也要沿著海邊安安穩穩走下去。'
+  ]),
+  'bear-03': Object.freeze([
+    '跨年的微光把海面照得亮亮的，像把春天的粉色先畫進夜色裡呢。',
+    '新年第一朵花會在哪裡開呢？真想早點記進筆記本裡。'
+  ]),
+  'bear-04': Object.freeze([
+    '……嗯，新年好。在新的一年裡，我也會照自己的節奏走下去。',
+    '安靜聽著海聲過年，其實很舒服。'
+  ]),
+  'bear-05': Object.freeze([
+    '哇！！新的一年超級大冒險要開始了！今年我也可以去每個角落！',
+    '跨年快樂！！我要站在高處看第一道天亮！我也可以！'
+  ])
+});
+
+export const CHERRY_BLOSSOM_DIALOGUES = Object.freeze({
+  'bear-01': Object.freeze([
+    '櫻花悄悄開滿枝頭了……走在花影底下，心情也跟著亮起來了呢。',
+    '花瓣飄到帽簷上的時候，總覺得春天真的來了。'
+  ]),
+  'bear-02': Object.freeze([
+    '櫻花開的這幾天不用趕路，慢慢來就好，坐在長椅看花瓣飄落就很幸福。',
+    '春天繞遠路走進花樹下，連空氣都是甜的。'
+  ]),
+  'bear-03': Object.freeze([
+    '淡粉色的櫻花在春光裡像透明水彩一樣柔……這就是我想畫進筆記的季節呢！',
+    '微風一吹，花影閃著淡淡的暖色光線，好治癒呀。'
+  ]),
+  'bear-04': Object.freeze([
+    '……櫻花落在地上的樣子很安靜，散步走過時會捨不得踩太重。',
+    '花季的時候，連窗外飄進來的風都有淡淡香氣。'
+  ]),
+  'bear-05': Object.freeze([
+    '哇！花瓣飛得比我頭頂還高！櫻花季超級像在粉紅色的雲下面散步！',
+    '我要接住一片剛飄下來的櫻花花瓣！我也可以！'
+  ])
+});
+
+export function yearInfoForDay(day = 1) {
+  const safeDay = Number.isInteger(day) && day >= 1 ? day : 1;
+  const season = seasonForDay(safeDay);
+  const year = Math.floor((safeDay - 1) / YEAR_LENGTH_DAYS) + 1;
+  const dayOfYear = ((safeDay - 1) % YEAR_LENGTH_DAYS) + 1;
+  return { day: safeDay, year, dayOfYear, season };
+}
+
+export function evaluateHolidayForDay(holidayOrId, day = 1) {
+  const id = typeof holidayOrId === 'string' ? holidayOrId : holidayOrId?.id;
+  const meta = ISLAND_HOLIDAYS.find(h => h.id === id);
+  if (!meta) return null;
+  const { dayOfYear } = yearInfoForDay(day);
+
+  let isActive = false;
+  let daysUntil = 0;
+
+  if (meta.id === 'cherry-blossom') {
+    // Spring days 3..5 -> dayOfYear 3..5
+    if (dayOfYear >= 3 && dayOfYear <= 5) {
+      isActive = true;
+      daysUntil = 0;
+    } else if (dayOfYear < 3) {
+      daysUntil = 3 - dayOfYear;
+    } else {
+      daysUntil = YEAR_LENGTH_DAYS - dayOfYear + 3;
+    }
+  } else if (meta.id === 'winter-solstice') {
+    // Winter day 4 -> dayOfYear 25 (7*3 + 4)
+    if (dayOfYear === 25) {
+      isActive = true;
+      daysUntil = 0;
+    } else if (dayOfYear < 25) {
+      daysUntil = 25 - dayOfYear;
+    } else {
+      daysUntil = YEAR_LENGTH_DAYS - dayOfYear + 25;
+    }
+  } else if (meta.id === 'new-year') {
+    // Year boundary: dayOfYear 28 (Year's Eve) and dayOfYear 1 (New Year's Day)
+    if (dayOfYear === YEAR_LENGTH_DAYS || dayOfYear === 1) {
+      isActive = true;
+      daysUntil = 0;
+    } else {
+      daysUntil = YEAR_LENGTH_DAYS - dayOfYear;
+    }
+  }
+
+  return {
+    ...meta,
+    isActive,
+    daysUntil,
+    statusLabel: isActive ? '🎉 進行中' : `剩 ${daysUntil} 天`
+  };
+}
+
+export function getHolidayCalendarStatus(day = 1) {
+  const info = yearInfoForDay(day);
+  const evaluated = ISLAND_HOLIDAYS.map(h => evaluateHolidayForDay(h.id, info.day));
+  const sorted = [...evaluated].sort((a, b) => (a.daysUntil - b.daysUntil) || (a.id > b.id ? 1 : -1));
+  const activeHoliday = evaluated.find(e => e.isActive) ?? null;
+  const nextHoliday = sorted.find(e => !e.isActive) ?? sorted[0] ?? null;
+
+  let summaryLine = '';
+  if (activeHoliday && nextHoliday) {
+    summaryLine = `${activeHoliday.icon} ${activeHoliday.title}進行中 · 下個 ${nextHoliday.icon} 剩 ${nextHoliday.daysUntil} 天`;
+  } else if (activeHoliday) {
+    summaryLine = `${activeHoliday.icon} ${activeHoliday.title}進行中`;
+  } else if (nextHoliday) {
+    summaryLine = `${nextHoliday.icon} 下個節日：${nextHoliday.title}（剩 ${nextHoliday.daysUntil} 天）`;
+  }
+
+  return {
+    year: info.year,
+    day: info.day,
+    dayOfYear: info.dayOfYear,
+    activeHoliday,
+    nextHoliday,
+    entries: sorted,
+    summaryLine
+  };
+}
+
+export function pickHolidayLine(residentOrId, state = {}, options = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : state?.day;
+  const cal = getHolidayCalendarStatus(rawDay);
+  const activeId = typeof options?.holidayId === 'string' ? options.holidayId : cal.activeHoliday?.id;
+  if (!activeId || !VALID_HOLIDAY_IDS.has(activeId)) return null;
+
+  if (activeId === 'winter-solstice') {
+    // Reuse existing #131 winter solstice tangyuan dialogues directly
+    return pickWinterSolsticeLine(bearId, state, options);
+  }
+  const pool = activeId === 'new-year' ? NEW_YEAR_DIALOGUES : CHERRY_BLOSSOM_DIALOGUES;
+  const choices = normalizeLineChoices(Object.hasOwn(pool, bearId) ? pool[bearId] : null);
+  if (!choices.length) return null;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const idx = Math.abs(cal.day + Math.floor(minutes / 180)) % choices.length;
+  return choices[idx];
+}
+
+export function shouldIncludeHolidayLine(bearId, state = {}, options = {}) {
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return false;
+  const rawDay = options && Object.hasOwn(options, 'day') ? options.day : state?.day;
+  const cal = getHolidayCalendarStatus(rawDay);
+  if (!cal.activeHoliday) return false;
+  // Winter solstice continues to be handled by shouldIncludeWinterSolsticeLine to avoid duplicate lines
+  if (cal.activeHoliday.id === 'winter-solstice') return false;
+  if (options?.includeHoliday === true) return true;
+  if (options?.includeHoliday === false) return false;
+  const minutes = Number.isFinite(state?.minutes) ? state.minutes : 495;
+  const bearOffset = Math.max(0, bearId.charCodeAt(bearId.length - 1) || 0);
+  return Math.abs(cal.day + Math.floor(minutes / 180) + bearOffset) % 2 === 1;
+}
+
+export function sanitizeHolidayNotified(raw, day = 1) {
+  const { year: currentYear } = yearInfoForDay(day);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { year: currentYear, ids: [] };
+  }
+  const storedYear = Number.isInteger(raw.year) && raw.year >= 1 ? raw.year : 0;
+  if (storedYear !== currentYear) {
+    return { year: currentYear, ids: [] };
+  }
+  const rawIds = Array.isArray(raw.ids) ? raw.ids : [];
+  const ids = [...new Set(rawIds.filter(id => typeof id === 'string' && VALID_HOLIDAY_IDS.has(id)))].slice(0, ISLAND_HOLIDAYS.length);
+  return { year: currentYear, ids };
+}
+
+export function consumeHolidayBannerNotice(state, day = state?.day) {
+  const info = yearInfoForDay(day);
+  const cal = getHolidayCalendarStatus(info.day);
+  const safe = sanitizeHolidayNotified(state?.holidayNotified, info.day);
+  if (state && typeof state === 'object' && !Array.isArray(state)) {
+    state.holidayNotified = safe;
+  }
+  const holiday = cal.activeHoliday;
+  if (!holiday || safe.ids.includes(holiday.id)) {
+    return { shouldNotify: false, holiday, message: '' };
+  }
+  safe.ids.push(holiday.id);
+  const label = holiday.id === 'new-year'
+    ? (info.dayOfYear === 1 ? '新年元旦' : '跨年除夕')
+    : holiday.title;
+  return {
+    shouldNotify: true,
+    holiday,
+    message: `${holiday.icon} 今日是「${label}」· ${holiday.note}`
+  };
+}
+
 export const POLICY_DIALOGUES = {};
 
 const VALID_POLICY_IDS = new Set(['park', 'library', 'transit', 'festival', 'cafe', 'eco']);
@@ -964,6 +1193,10 @@ export function residentDialogue(resident, state, options = {}) {
   if (options?.includeWinterSolstice === true || (!isSpecialContext && shouldIncludeWinterSolsticeLine(id, state, options))) {
     const winterSolsticeLine = pickWinterSolsticeLine(id, state, options);
     if (winterSolsticeLine) lines.push(winterSolsticeLine);
+  }
+  if (options?.includeHoliday === true || (!isSpecialContext && shouldIncludeHolidayLine(id, state, options))) {
+    const holidayLine = pickHolidayLine(id, state, options);
+    if (holidayLine && !lines.includes(holidayLine)) lines.push(holidayLine);
   }
   if (options?.includeIslandDecor === true || (!isSpecialContext && shouldIncludeIslandDecorLine(id, state, options))) {
     const decorLine = pickIslandDecorLine(id, state, options);
