@@ -33,7 +33,7 @@ import {
 } from '../src/activities.js';
 import { walkable, findPath, getPathCacheStats, resetPathCacheStats } from '../src/collision.mjs';
 import { freshSave, readSave, writeSave, recordElectionOutcome } from '../src/save.js';
-import { environment, WEATHER_VISUAL_PARAMS, initializeWeatherMix, advanceWeatherMix, computeWeatherShadowFactor, computeWeatherVeil } from '../src/environment.js';
+import { environment, WEATHER_VISUAL_PARAMS, DAY_NIGHT_LIGHT_PARAMS, initializeWeatherMix, advanceWeatherMix, computeWeatherShadowFactor, computeWeatherVeil, computeDayNightLighting } from '../src/environment.js';
 import { createMultiplayer } from '../src/multiplayer.js';
 import { mountElectionUi } from '../src/election-ui.js';
 
@@ -354,6 +354,46 @@ try {
   assert.ok(indoorGround.calls > 0, 'outdoor rain draws ground puddle ripples');
   assert.ok(indoorRainFront.calls > 0 && indoorRainMid.calls > 0, 'outdoor rain draws layered streaks');
   assert.ok(trackScene.weatherShadowFactor < 0.75, 'outdoor rain softens ground shadow factor');
+
+  // 2a-3. Day/night lighting enhancement (#184): dusk warm glow, night windows & streetlamp ground spills, indoors isolation
+  assert.ok(DAY_NIGHT_LIGHT_PARAMS.lampOuterRadius > DAY_NIGHT_LIGHT_PARAMS.lampMidRadius);
+  const middayLight = computeDayNightLighting({ day: 1, twilight: 0, dark: 0, mix: initializeWeatherMix('sunny'), indoors: false });
+  assert.equal(middayLight.duskWarmth, 0);
+  assert.equal(middayLight.windowStrength, 0);
+  assert.equal(middayLight.lampStrength, 0);
+  const duskLight = computeDayNightLighting({ day: 0.4, twilight: 1, dark: 0.3, mix: initializeWeatherMix('sunny'), indoors: false });
+  assert.equal(duskLight.duskWarmth, 1);
+  assert.ok(duskLight.windowStrength > 0.5 && duskLight.lampStrength > 0.6 && duskLight.groundSpillStrength > 0.4);
+  const rainNightLight = computeDayNightLighting({ day: 0, twilight: 0, dark: 1, mix: initializeWeatherMix('rain'), indoors: false });
+  assert.ok(rainNightLight.warmFactor > 1.1 && rainNightLight.windowStrength === 1);
+  const indoorDusk = computeDayNightLighting({ day: 0.4, twilight: 1, dark: 0.3, mix: initializeWeatherMix('sunny'), indoors: true });
+  assert.deepEqual(indoorDusk, { duskWarmth: 0, windowStrength: 0, lampStrength: 0, groundSpillStrength: 0, warmFactor: 1 });
+
+  const trackedLights = trackedGraphics.find(g => g.depth === 970);
+  const trackedWaves = trackedGraphics.find(g => g.depth === 1);
+  weatherState.weather = 'sunny';
+  weatherState.minutes = 1080;
+  trackScene.current = { id: 'bakery' };
+  trackTick(300, 0.01, { indoors: true, floorScale: 1, isIsland: false });
+  assert.equal(indoorGround.calls, 0, 'normal interior unaffected by dusk glow or window spills');
+  assert.equal(trackedLights.calls, 0, 'normal interior does not draw outdoor window/lamp glow');
+  assert.equal(trackedWaves.calls, 0, 'normal interior does not draw dusk sea waves');
+
+  trackScene.current = map;
+  for (let i = 0; i < 20; i++) {
+    trackTick(400 + i * 50, 0.05, {
+      indoors: false,
+      floorScale: 1,
+      isIsland: true,
+      waves: [[100, 500]],
+      clouds: [[200, 80, 1]],
+      windows: [[130, 249, 6, 7], [349, 216, 7, 9]],
+      lamps: [[336, 253]]
+    });
+  }
+  assert.ok(indoorGround.calls > 0, 'dusk draws warm plaza glow and lamp ground spills');
+  assert.ok(trackedWaves.calls > 0, 'dusk draws warm sunset sea horizon');
+  assert.ok(trackedLights.calls > 0, 'dusk lights up windows and streetlamps early');
 
   // 2b. Multiplayer client rapid island switching & dispose must not leak reconnect timers
   const origLocation = globalThis.location;

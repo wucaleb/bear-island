@@ -110,6 +110,39 @@ export function computeWeatherShadowFactor(mix = { sunny: 1, cloudy: 0, rain: 0 
   return +Math.max(0.58, Math.min(1, raw || 1)).toFixed(3);
 }
 
+export const DAY_NIGHT_LIGHT_PARAMS = Object.freeze({
+  duskGlowColor: 0xf4a862,
+  duskGoldColor: 0xffd28a,
+  duskHorizonAlpha: 0.11,
+  duskSeaAlpha: 0.095,
+  duskPlazaAlpha: 0.055,
+  windowGlowOuterAlpha: 0.14,
+  windowGlowMidAlpha: 0.28,
+  windowPaneAlpha: 0.68,
+  windowGroundSpillAlpha: 0.09,
+  lampOuterRadius: 24,
+  lampMidRadius: 13,
+  lampCoreRadius: 3.2,
+  lampGroundSpillAlpha: 0.12
+});
+
+export function computeDayNightLighting({ day = 1, twilight = 0, dark = 0, mix = { sunny: 1, cloudy: 0, rain: 0 }, indoors = false } = {}) {
+  if (indoors) {
+    return { duskWarmth: 0, windowStrength: 0, lampStrength: 0, groundSpillStrength: 0, warmFactor: 1 };
+  }
+  const s = clamp01(mix?.sunny);
+  const c = clamp01(mix?.cloudy);
+  const r = clamp01(mix?.rain);
+  const clearWeight = s + c * 0.38 + r * 0.12;
+  const duskWarmth = +Math.max(0, Math.min(1, twilight * clearWeight)).toFixed(3);
+  const warmFactor = +(1 + c * 0.16 + r * 0.24).toFixed(3);
+  const eveningBase = Math.max(dark, twilight * 0.62);
+  const windowStrength = +Math.max(0, Math.min(1, eveningBase * warmFactor * (day > 0.72 ? Math.max(0, (1 - day) / 0.28) : 1))).toFixed(3);
+  const lampStrength = +Math.max(0, Math.min(1, Math.max(dark, twilight * 0.68) * warmFactor)).toFixed(3);
+  const groundSpillStrength = +Math.max(0, Math.min(1, Math.max(dark * 0.92, twilight * 0.48) * warmFactor)).toFixed(3);
+  return { duskWarmth, windowStrength, lampStrength, groundSpillStrength, warmFactor };
+}
+
 export function computeWeatherVeil({ day = 1, twilight = 0, dark = 0, mix = { sunny: 1, cloudy: 0, rain: 0 }, indoors = false, sleepDim = 0 } = {}) {
   if (indoors) {
     return {
@@ -224,6 +257,7 @@ export function environment(scene, config, state, save, onAdvance) {
     const sunnyMix = weatherMix.sunny;
     const sleepDim = scene.sleep && scene.sleep.phase !== 'approach' ? 0.16 : 0;
     const veilSpec = computeWeatherVeil({ day, twilight, dark, mix: weatherMix, indoors, sleepDim });
+    const dnLights = computeDayNightLighting({ day, twilight, dark, mix: weatherMix, indoors });
     veil.setFillStyle(veilSpec.color, veilSpec.alpha);
     scene.weatherShadowFactor = computeWeatherShadowFactor(weatherMix, indoors);
 
@@ -280,14 +314,31 @@ export function environment(scene, config, state, save, onAdvance) {
       }
     }
 
+    // Dusk warm glow across horizon, plaza ground & sea glints (outdoors only)
+    if (dnLights.duskWarmth > 0.03) {
+      const dw = dnLights.duskWarmth;
+      groundWeather.fillStyle(DAY_NIGHT_LIGHT_PARAMS.duskGoldColor, DAY_NIGHT_LIGHT_PARAMS.duskPlazaAlpha * dw)
+        .fillEllipse(430, 310 * floorScale, 520, 260 * floorScale);
+      if (isIsland || scene.current?.id === 'beach') {
+        const seaY = (isIsland ? 555 : 295) * floorScale;
+        waves.fillStyle(DAY_NIGHT_LIGHT_PARAMS.duskGlowColor, DAY_NIGHT_LIGHT_PARAMS.duskSeaAlpha * dw)
+          .fillEllipse(450, seaY, 920, 120 * floorScale);
+        waves.fillStyle(DAY_NIGHT_LIGHT_PARAMS.duskGoldColor, 0.075 * dw)
+          .fillEllipse(450, seaY - 10 * floorScale, 560, 72 * floorScale);
+      }
+      clouds.fillStyle(DAY_NIGHT_LIGHT_PARAMS.duskGlowColor, 0.075 * dw)
+        .fillEllipse(450, 42 * floorScale, 1080, 180 * floorScale);
+    }
+
     ripples.forEach(([x,floorY],i) => {
       const y = floorY * floorScale;
+      const glintColor = dnLights.duskWarmth > 0.25 ? 0xffdfa8 : 0xfff9e1;
       for (let strand=0;strand<2;strand++) {
         const phase = time/(650-strand*83)+i*1.87+strand;
         const length = 10+i%4*4+strand*5;
         const offset = Math.sin(phase*.56)*2.5+strand*3;
         const a = (0.50 + Math.sin(phase)*.5) * (strand ? .25 : .61);
-        waves.lineStyle(strand ? .7 : 1,0xfff9e1,a);
+        waves.lineStyle(strand ? .7 : 1,glintColor,a);
         waves.beginPath();
         waves.moveTo(x-length*.5,y+offset);
         waves.lineTo(x-length*.19,y+offset-1.5);
@@ -327,7 +378,9 @@ export function environment(scene, config, state, save, onAdvance) {
       const cAlpha = WEATHER_VISUAL_PARAMS.sunny.cloudAlpha * sunnyMix
         + WEATHER_VISUAL_PARAMS.cloudy.cloudAlpha * weatherMix.cloudy
         + WEATHER_VISUAL_PARAMS.rain.cloudAlpha * rainMix;
-      const cColor = cloudMix >= 0.45 ? WEATHER_VISUAL_PARAMS.cloudy.cloudColor : WEATHER_VISUAL_PARAMS.sunny.cloudColor;
+      const cColor = dnLights.duskWarmth > 0.35
+        ? 0xffdfc2
+        : (cloudMix >= 0.45 ? WEATHER_VISUAL_PARAMS.cloudy.cloudColor : WEATHER_VISUAL_PARAMS.sunny.cloudColor);
       for (const [dx,dy,w,h] of [[0,0,125,28],[26,-7,62,25],[-27,3,71,18]]) {
         clouds.fillStyle(cColor, cAlpha);
         clouds.fillEllipse(drift+dx*scale,y+dy*scale,w*scale,h*scale);
@@ -376,14 +429,41 @@ export function environment(scene, config, state, save, onAdvance) {
       }
     }
 
-    for (const [x,y,w,h] of windows) {
-      lights.fillStyle(0xffcd81,dark*.10).fillEllipse(x,y,w*3,h*3)
-        .fillStyle(0xffd68c,dark*.43).fillRoundedRect(x-w/2,y-h/2,w,h,1.4);
+    if (dnLights.windowStrength > 0.02) {
+      const wStr = dnLights.windowStrength;
+      const wSpill = dnLights.groundSpillStrength;
+      windows.forEach(([x, y, w = 7, h = 8], wi) => {
+        const flicker = 0.9 + 0.1 * Math.sin(time * 0.0022 + wi * 1.7);
+        const lit = wStr * flicker;
+        lights.fillStyle(0xffbc68, DAY_NIGHT_LIGHT_PARAMS.windowGlowOuterAlpha * lit)
+          .fillEllipse(x, y, w * 4.2, h * 3.6)
+          .fillStyle(0xffd47e, DAY_NIGHT_LIGHT_PARAMS.windowGlowMidAlpha * lit)
+          .fillEllipse(x, y, w * 2.4, h * 2.2)
+          .fillStyle(0xffe6a3, DAY_NIGHT_LIGHT_PARAMS.windowPaneAlpha * lit)
+          .fillRoundedRect(x - w / 2, y - h / 2, w, h, 1.4);
+        if (wSpill > 0.02) {
+          groundWeather.fillStyle(0xffcf7e, DAY_NIGHT_LIGHT_PARAMS.windowGroundSpillAlpha * wSpill * flicker)
+            .fillEllipse(x, (y + h + 9) * floorScale, w * 3.0, Math.max(5, h * 1.15) * floorScale);
+        }
+      });
     }
-    for (const [x,y] of lamps) {
-      lights.fillStyle(0xffd280,dark*.05).fillCircle(x,y,21)
-        .fillStyle(0xffd280,dark*.11).fillCircle(x,y,12)
-        .fillStyle(0xffe7a8,dark*.7).fillCircle(x,y,2.7);
+    if (dnLights.lampStrength > 0.02) {
+      const lStr = dnLights.lampStrength;
+      const lSpill = dnLights.groundSpillStrength;
+      lamps.forEach(([x, y], li) => {
+        const glowPulse = 0.92 + 0.08 * Math.sin(time * 0.0026 + li * 1.3);
+        const ls = lStr * glowPulse;
+        lights.fillStyle(0xffcb70, 0.065 * ls).fillCircle(x, y, DAY_NIGHT_LIGHT_PARAMS.lampOuterRadius)
+          .fillStyle(0xffd98a, 0.15 * ls).fillCircle(x, y, DAY_NIGHT_LIGHT_PARAMS.lampMidRadius)
+          .fillStyle(0xfff0be, 0.78 * ls).fillCircle(x, y, DAY_NIGHT_LIGHT_PARAMS.lampCoreRadius);
+        if (lSpill > 0.02) {
+          const groundY = Math.min(595 * floorScale, y + 17 * floorScale);
+          groundWeather.fillStyle(0xffcf7a, DAY_NIGHT_LIGHT_PARAMS.lampGroundSpillAlpha * lSpill * glowPulse)
+            .fillEllipse(x, groundY, 34, 14 * floorScale)
+            .fillStyle(0xffe7ab, 0.13 * lSpill * glowPulse)
+            .fillEllipse(x, groundY, 18, 8 * floorScale);
+        }
+      });
     }
 
     // Northeast Lighthouse sweeping warm beam at dusk & night

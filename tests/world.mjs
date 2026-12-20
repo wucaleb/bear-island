@@ -620,4 +620,17 @@ assert.ok(spawnedCritters.every(c => !c.active && !c.sprite.visible && !c.shadow
 assert.equal(reactCount, 1, 'hidden rainy critters do not trigger reactions');
 assert.equal(hitTestCritter(spawnedCritters, sampleCat.point[0], sampleCat.point[1], 18), null, 'hidden critters ignore taps');
 
+// Night windows & outdoor area lamps bounds validation (#184)
+assert.ok(Array.isArray(scenery.windows) && scenery.windows.length >= 20, 'all shops, hall and 5 bear cottages have night windows');
+for (const [wx, wy, ww, wh] of scenery.windows) {
+  assert.ok(wx > 0 && wx < 900 && wy > 0 && wy < 600 && ww > 0 && wh > 0, `valid window [${wx}, ${wy}, ${ww}, ${wh}]`);
+}
+for (const areaId of ['park', 'beach']) {
+  const areaRoom = roomById.get(areaId);
+  assert.ok(Array.isArray(areaRoom?.ambient?.lamps) && areaRoom.ambient.lamps.length >= 2, `${areaId} has ambient night lamps`);
+  for (const [lx, ly] of areaRoom.ambient.lamps) {
+    assert.ok(lx > 0 && lx < 900 && ly > 0 && ly < 338, `${areaId} lamp [${lx}, ${ly}] within area bounds`);
+  }
+}
+
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');
