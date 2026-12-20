@@ -6,6 +6,15 @@ import {
   pickLocationLine,
   pickPolicyFeedbackLine,
   canvassLineFor,
+  YEAR_LENGTH_DAYS,
+  ISLAND_HOLIDAYS,
+  NEW_YEAR_DIALOGUES,
+  CHERRY_BLOSSOM_DIALOGUES,
+  yearInfoForDay,
+  evaluateHolidayForDay,
+  getHolidayCalendarStatus,
+  pickHolidayLine,
+  shouldIncludeHolidayLine,
   PHOTO_BEAR_REACTIONS,
   PHOTO_SCENE_CAPTIONS,
   buildPhotoMetadata,
@@ -3961,5 +3970,81 @@ assert.equal(soloPhotoMeta.caption, PHOTO_SCENE_CAPTIONS.cafe);
 const customNoteMeta = buildPhotoMetadata({ sceneId: 'island', sceneName: '小熊島環島散步', nearbyBear: { id: 'bear-01', name: '小濤' }, customNote: '今日晴朗散步' });
 assert.equal(customNoteMeta.caption, '今日晴朗散步');
 assert.doesNotThrow(() => buildPhotoMetadata(null));
+
+// Holiday Calendar phase 1 (#170): 3 fixed holidays, cross-year boundary, countdown math, 5-bear lines & [0] priority
+assert.equal(YEAR_LENGTH_DAYS, 28);
+assert.deepEqual(ISLAND_HOLIDAYS.map(h => h.id), ['cherry-blossom', 'winter-solstice', 'new-year']);
+
+// Day 1 (Year 1 Spring Day 1): New Year active & Cherry Blossom in 2 days
+const calDay1 = getHolidayCalendarStatus(1);
+assert.equal(calDay1.year, 1);
+assert.equal(calDay1.activeHoliday?.id, 'new-year');
+assert.equal(calDay1.nextHoliday?.id, 'cherry-blossom');
+assert.equal(calDay1.nextHoliday?.daysUntil, 2);
+
+// Multi-day Cherry Blossom window (Spring days 3..5)
+for (const d of [3, 4, 5]) {
+  const cal = getHolidayCalendarStatus(d);
+  assert.equal(cal.activeHoliday?.id, 'cherry-blossom', `Day ${d} must be cherry-blossom`);
+  assert.equal(evaluateHolidayForDay('cherry-blossom', d).daysUntil, 0);
+}
+// Day 6 -> next holiday is winter-solstice (day 25 -> 19 days left)
+const calDay6 = getHolidayCalendarStatus(6);
+assert.equal(calDay6.activeHoliday, null);
+assert.equal(calDay6.nextHoliday?.id, 'winter-solstice');
+assert.equal(calDay6.nextHoliday?.daysUntil, 19);
+
+// Winter Solstice on Day 25 (Winter Day 4) directly reuses WINTER_SOLSTICE_DIALOGUES
+const calDay25 = getHolidayCalendarStatus(25);
+assert.equal(calDay25.activeHoliday?.id, 'winter-solstice');
+assert.equal(calDay25.nextHoliday?.id, 'new-year');
+assert.equal(calDay25.nextHoliday?.daysUntil, 3);
+for (const bear of residents) {
+  const line = pickHolidayLine(bear.id, { day: 25, minutes: 720 });
+  assert.ok(WINTER_SOLSTICE_DIALOGUES[bear.id].includes(line), `${bear.id} winter-solstice reuses existing tangyuan lines`);
+}
+
+// Cross-year boundary: Day 28 (Year 1 Winter Day 7) -> Day 29 (Year 2 Spring Day 1) -> Day 31 (Year 2 Cherry Blossom)
+const calDay28 = getHolidayCalendarStatus(28);
+assert.equal(calDay28.year, 1);
+assert.equal(calDay28.activeHoliday?.id, 'new-year');
+assert.equal(calDay28.nextHoliday?.id, 'cherry-blossom');
+assert.equal(calDay28.nextHoliday?.daysUntil, 3);
+
+const calDay29 = getHolidayCalendarStatus(29);
+assert.equal(calDay29.year, 2);
+assert.equal(calDay29.dayOfYear, 1);
+assert.equal(calDay29.activeHoliday?.id, 'new-year');
+assert.equal(calDay29.nextHoliday?.id, 'cherry-blossom');
+assert.equal(calDay29.nextHoliday?.daysUntil, 2);
+
+assert.equal(getHolidayCalendarStatus(56).year, 2);
+assert.equal(getHolidayCalendarStatus(56).activeHoliday?.id, 'new-year');
+assert.equal(getHolidayCalendarStatus(0).day, 1);
+assert.equal(evaluateHolidayForDay('unknown', 1), null);
+
+// 5-bear personality lines for New Year & Cherry Blossom, pressure-free, [0] priority preserved
+assert.equal(Object.keys(NEW_YEAR_DIALOGUES).length, 5);
+assert.equal(Object.keys(CHERRY_BLOSSOM_DIALOGUES).length, 5);
+for (const bear of residents) {
+  const ny = pickHolidayLine(bear.id, { day: 28, minutes: 720 });
+  const cb = pickHolidayLine(bear.id, { day: 3, minutes: 720 });
+  assert.ok(ny && cb);
+  assert.equal(/扣分|排名|輸贏|限時|錯過就/.test(ny + cb), false);
+}
+assert.match(NEW_YEAR_DIALOGUES['bear-02'][0], /慢慢/);
+assert.match(NEW_YEAR_DIALOGUES['bear-03'][0], /亮亮|微光|粉色/);
+assert.match(NEW_YEAR_DIALOGUES['bear-04'][0], /……/);
+assert.match(NEW_YEAR_DIALOGUES['bear-05'][0], /哇|超級/);
+assert.match(CHERRY_BLOSSOM_DIALOGUES['bear-03'][0], /水彩/);
+assert.match(CHERRY_BLOSSOM_DIALOGUES['bear-04'][0], /……/);
+assert.match(CHERRY_BLOSSOM_DIALOGUES['bear-05'][0], /哇|超級/);
+
+const mayorBlossom = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 3, minutes: 720 }, { room: 'island', includeHoliday: true });
+assert.match(mayorBlossom[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved during cherry-blossom');
+assert.ok(mayorBlossom.some(l => CHERRY_BLOSSOM_DIALOGUES['bear-02'].includes(l)));
+const electionNewYear = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 28, minutes: 720, ongoingElectionDay: 1 }, { room: 'island', includeHoliday: true });
+assert.match(electionNewYear[0], /選戰第 1 天/, 'Election [0] priority preserved on New Year');
+assert.equal(shouldIncludeHolidayLine('bear-01', { day: 10 }, { includeHoliday: true }), false);
 
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, fishing feel, and gathering feedback tests passed!');

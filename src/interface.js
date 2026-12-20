@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, getHolidayCalendarStatus, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -550,6 +550,7 @@ export function bindInterface(state, bears, places, actions) {
     const seasonBox = by('season-note-box');
     if (seasonBox) {
       const season = seasonForDay(state.day);
+      const holidayCal = getHolidayCalendarStatus(state.day);
       const head = document.createElement('div');
       head.className = 'season-note-head';
       const title = document.createElement('strong');
@@ -564,7 +565,18 @@ export function bindInterface(state, bears, places, actions) {
       desc.className = 'season-note-desc';
       desc.textContent = season.description;
 
-      seasonBox.replaceChildren(head, desc);
+      const holidayLine = document.createElement('p');
+      holidayLine.id = 'holiday-summary-line';
+      holidayLine.className = 'holiday-summary-line';
+      holidayLine.dataset.active = String(Boolean(holidayCal.activeHoliday));
+      holidayLine.textContent = holidayCal.summaryLine;
+
+      const holidayDrawer = createMoreDrawer(
+        '📅 節日行事曆',
+        holidayCal.entries.map(e => `${e.icon} ${e.title}（${e.seasonLabel}）· ${e.statusLabel}｜${e.note}`)
+      );
+
+      seasonBox.replaceChildren(...[head, desc, holidayLine, holidayDrawer].filter(Boolean));
     }
     const goalsList = by('daily-goals');
     const badgeEl = by('badge-summary');
