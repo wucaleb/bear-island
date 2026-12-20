@@ -922,8 +922,11 @@ body[data-overlay=true] #touch-stick{
 #notebook .holiday-summary-line{margin:2px 0 0;font-size:.76rem;font-weight:700;color:#62482c;}
 #notebook .holiday-summary-line[data-active="true"]{color:#355e43;}
 .dream-journal-box{margin:0 0 10px;padding:8px 11px;border-radius:12px;background:#f3eef7;border:1px solid #d4c8df;display:grid;gap:4px;}
+.island-diary-box{margin:0 0 10px;padding:8px 11px;border-radius:12px;background:#f9f3e7;border:1px solid #dfc9a6;display:grid;gap:4px;}
 .dream-journal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.84rem;color:#3d3550;}
 #notebook .dream-journal-summary{font-size:.77rem;color:#4a405c;line-height:1.42;}
+#notebook .island-diary-box .dream-journal-head{color:#4a3c2d;}
+#notebook .island-diary-box .dream-journal-summary{color:#5c4d3c;}
 .weather-forecast-box{margin:0 0 10px;padding:9px 11px;border-radius:12px;background:#eef3ec;border:1px solid #c6d4c2;display:grid;gap:6px;}
 .weather-forecast-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.85rem;color:#2f4b3e;}
 .weather-forecast-pill{font-size:.75rem;font-weight:750;padding:2px 8px;border-radius:999px;background:#385c4e;color:#fff4dc;white-space:nowrap;}

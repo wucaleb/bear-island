@@ -21,7 +21,15 @@ import {
   setMayorPetitions,
   buildPolicyRallyScript,
   recordPolicyRally,
-  MAX_POLICY_RALLY_SUMMARIES
+  MAX_POLICY_RALLY_SUMMARIES,
+  MAX_DREAM_JOURNAL_DAYS,
+  buildYesterdayRecapSnapshot,
+  recordDreamJournalEntry,
+  MAX_ISLAND_DIARY_DAYS,
+  buildIslandDiarySnapshot,
+  recordIslandDiaryEntry,
+  BEAR_ROOM_TRACES,
+  recordRoomTraceVisit
 } from '../src/activities.js';
 import { walkable, findPath, getPathCacheStats, resetPathCacheStats } from '../src/collision.mjs';
 import { freshSave, readSave, writeSave, recordElectionOutcome } from '../src/save.js';
@@ -459,6 +467,9 @@ saveState.hiddenSpots = [...allHiddenSpotIds];
 saveState.keepsakes = [...allKeepsakeIds];
 saveState.lettersRead = [...allLetterIds];
 saveState.bag = ['honey-croissant', 'sea-salt-soda', 'matcha-latte'];
+for (const trace of BEAR_ROOM_TRACES) {
+  recordRoomTraceVisit(saveState, trace.id);
+}
 
 let day120Size = 0;
 for (let day = 1; day <= 240; day++) {
@@ -477,6 +488,10 @@ for (let day = 1; day <= 240; day++) {
   for (const b of mayors) {
     markMorningDreamTalked(b, saveState);
   }
+  const dreamSnap = buildYesterdayRecapSnapshot(saveState, day, { albumCount: day % 5 });
+  recordDreamJournalEntry(saveState, dreamSnap);
+  const diarySnap = buildIslandDiarySnapshot(saveState, day, { recap: dreamSnap, visitedRoomTrace: day % 3 === 0 });
+  recordIslandDiaryEntry(saveState, diarySnap);
 
   saveState.trackRuns.push({
     bearId: 'bear-01',
@@ -543,6 +558,8 @@ assert.equal(
 );
 assert.equal(reloadedSave.morningDreamTalked.day, 240, 'morningDreamTalked must reset to active day');
 assert.ok(reloadedSave.morningDreamTalked.bears.length <= 5, 'morningDreamTalked.bears must stay <= 5');
+assert.equal(reloadedSave.dreamJournal.length, MAX_DREAM_JOURNAL_DAYS, 'dreamJournal must stay capped at MAX_DREAM_JOURNAL_DAYS');
+assert.equal(reloadedSave.islandDiary.length, MAX_ISLAND_DIARY_DAYS, 'islandDiary must stay capped at MAX_ISLAND_DIARY_DAYS');
 
 // 4. Static regression checks for cleanup & bounded arrays in client modules
 const mainSrc = readSrc('src/main.js');

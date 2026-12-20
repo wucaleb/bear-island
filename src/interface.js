@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, getHolidayCalendarStatus, getDreamJournalSummary, BEAR_ROOM_TRACES, MAX_ROOM_TRACES, countRoomTracesSeen, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, getHolidayCalendarStatus, getDreamJournalSummary, getIslandDiarySummary, BEAR_ROOM_TRACES, MAX_ROOM_TRACES, countRoomTracesSeen, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -709,6 +709,28 @@ export function bindInterface(state, bears, places, actions) {
         : [dreamSummary.emptyMessage];
       const drawer = createMoreDrawer('📖 昨日回顧與夢話', drawerLines);
       dreamBox.replaceChildren(...[head, summaryP, drawer].filter(Boolean));
+    }
+    const diaryBox = by('island-diary-box');
+    if (diaryBox) {
+      const diarySummary = getIslandDiarySummary(state);
+      const head = document.createElement('div');
+      head.className = 'dream-journal-head';
+      const title = document.createElement('strong');
+      title.textContent = '📔 島嶼日記';
+      const pill = document.createElement('span');
+      pill.className = 'weekly-card-badge';
+      pill.textContent = diarySummary.hasRecords ? '近 ' + diarySummary.entries.length + ' 則' : '溫柔留白';
+      head.append(title, pill);
+
+      const summaryP = document.createElement('p');
+      summaryP.className = 'dream-journal-summary';
+      summaryP.textContent = diarySummary.summaryLine;
+
+      const drawerLines = diarySummary.hasRecords
+        ? diarySummary.entries.map(e => `${e.headerLabel} ${e.icon} ${e.shortLabel}｜「${e.line}」— ${e.authorName}`)
+        : [diarySummary.emptyMessage];
+      const drawer = createMoreDrawer('📖 翻閱島嶼日記', drawerLines);
+      diaryBox.replaceChildren(...[head, summaryP, drawer].filter(Boolean));
     }
     const visitedTotal = places.filter(p => state.discovered.includes(p.id)).length;
     by('discovery-count')?.replaceChildren(createStatProgressRow('🗺️ ' + visitedTotal + '／' + places.length, visitedTotal, places.length));
