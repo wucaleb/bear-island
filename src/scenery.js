@@ -881,6 +881,7 @@ export function updateIslandCritters(critters, opts = {}) {
   const playerPos = opts.playerPos;
   const canReact = Boolean(opts.canReact && playerPos);
   const onReact = opts.onReact;
+  const shadowFactor = Number.isFinite(opts.shadowFactor) ? Math.max(0.2, Math.min(1, opts.shadowFactor)) : 1;
 
   for (const c of critters) {
     const active = isCritterActive(c.spec, weather, minutes);
@@ -915,7 +916,7 @@ export function updateIslandCritters(critters, opts = {}) {
       .setPosition(pose.x, pose.y)
       .setDisplaySize(pose.shadowWidth, pose.shadowHeight)
       .setDepth(pose.y - 0.12)
-      .setAlpha(pose.shadowAlpha)
+      .setAlpha(pose.shadowAlpha * shadowFactor)
       .setVisible(true);
   }
 }

@@ -5,13 +5,153 @@ const periods = [
   [1020,'黃昏','◒'],[1160,'夜晚','☾']
 ];
 
+export const WEATHER_VISUAL_PARAMS = Object.freeze({
+  sunny: Object.freeze({
+    sunlightSpotsCap: 12,
+    dustMotesCap: 12,
+    sunspotColor: 0xfff3cf,
+    sunspotInnerColor: 0xfff9e2,
+    sunspotAlpha: 0.085,
+    dustAlpha: 0.34,
+    cloudColor: 0xfff6df,
+    cloudAlpha: 0.083,
+    shadowFactor: 1
+  }),
+  cloudy: Object.freeze({
+    veilDayColor: 0x8ea4be,
+    veilDuskColor: 0x384767,
+    veilDayAlpha: 0.115,
+    cloudColor: 0xe1e2dd,
+    cloudAlpha: 0.145,
+    shadowFactor: 0.68
+  }),
+  rain: Object.freeze({
+    veilDayColor: 0x5c728f,
+    veilDuskColor: 0x384767,
+    veilDayAlpha: 0.16,
+    rainBackCap: 68,
+    rainFrontCap: 34,
+    rainBackAlpha: 0.24,
+    rainFrontAlpha: 0.30,
+    puddleRippleCap: 12,
+    seaRippleCap: 16,
+    cloudColor: 0xd5dce0,
+    cloudAlpha: 0.16,
+    shadowFactor: 0.62
+  })
+});
+
+const DEFAULT_ISLAND_PUDDLES = Object.freeze([
+  [435, 310], [380, 355], [495, 358], [318, 295],
+  [548, 295], [632, 330], [265, 245], [425, 418],
+  [215, 432], [715, 342], [480, 145], [778, 245]
+]);
+
+const OUTDOOR_AREA_PUDDLES = Object.freeze({
+  park: Object.freeze([[310, 210], [575, 210], [445, 278], [250, 128], [640, 128], [445, 118]]),
+  beach: Object.freeze([[220, 175], [448, 165], [670, 178], [335, 128], [565, 132], [175, 145]])
+});
+
+const DEFAULT_ISLAND_SUNSPOTS = Object.freeze([
+  [305, 130, 18], [510, 95, 22], [340, 335, 15], [471, 373, 16],
+  [371, 383, 18], [491, 377, 17], [177, 442, 15], [650, 120, 15],
+  [278, 184, 15], [276, 139, 15], [551, 83, 22], [828, 244, 18]
+]);
+
+const OUTDOOR_AREA_SUNSPOTS = Object.freeze({
+  park: Object.freeze([[135, 244, 18], [315, 244, 18], [575, 244, 18], [755, 244, 18]]),
+  beach: Object.freeze([[115, 148, 20], [795, 142, 20], [448, 145, 22]])
+});
+
+function clamp01(v) {
+  return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+}
+
+export function initializeWeatherMix(weather = 'sunny') {
+  return {
+    sunny: weather === 'sunny' ? 1 : 0,
+    cloudy: weather === 'cloudy' ? 1 : 0,
+    rain: weather === 'rain' ? 1 : 0
+  };
+}
+
+export function advanceWeatherMix(currentMix, targetWeather = 'sunny', dtSec = 0.033, options = {}) {
+  if (options?.immediate) return initializeWeatherMix(targetWeather);
+  const src = currentMix && typeof currentMix === 'object' ? currentMix : initializeWeatherMix(targetWeather);
+  const safeDt = Number.isFinite(dtSec) && dtSec > 0 ? Math.min(0.35, dtSec) : 0.033;
+  const rate = Number.isFinite(options?.rate) && options.rate > 0 ? options.rate : 2.4;
+  const blend = 1 - Math.exp(-safeDt * rate);
+  const goal = initializeWeatherMix(targetWeather);
+  let sunny = clamp01((src.sunny ?? 0) + (goal.sunny - (src.sunny ?? 0)) * blend);
+  let cloudy = clamp01((src.cloudy ?? 0) + (goal.cloudy - (src.cloudy ?? 0)) * blend);
+  let rain = clamp01((src.rain ?? 0) + (goal.rain - (src.rain ?? 0)) * blend);
+  if (Math.abs(goal.sunny - sunny) < 0.004) sunny = goal.sunny;
+  if (Math.abs(goal.cloudy - cloudy) < 0.004) cloudy = goal.cloudy;
+  if (Math.abs(goal.rain - rain) < 0.004) rain = goal.rain;
+  const sum = sunny + cloudy + rain;
+  if (sum > 0) {
+    sunny /= sum;
+    cloudy /= sum;
+    rain /= sum;
+  } else {
+    return goal;
+  }
+  return { sunny, cloudy, rain };
+}
+
+export function computeWeatherShadowFactor(mix = { sunny: 1, cloudy: 0, rain: 0 }, indoors = false) {
+  if (indoors) return 1;
+  const s = clamp01(mix?.sunny);
+  const c = clamp01(mix?.cloudy);
+  const r = clamp01(mix?.rain);
+  const raw = s * WEATHER_VISUAL_PARAMS.sunny.shadowFactor
+    + c * WEATHER_VISUAL_PARAMS.cloudy.shadowFactor
+    + r * WEATHER_VISUAL_PARAMS.rain.shadowFactor;
+  return +Math.max(0.58, Math.min(1, raw || 1)).toFixed(3);
+}
+
+export function computeWeatherVeil({ day = 1, twilight = 0, dark = 0, mix = { sunny: 1, cloudy: 0, rain: 0 }, indoors = false, sleepDim = 0 } = {}) {
+  if (indoors) {
+    return {
+      color: sleepDim ? 0x1e2b45 : 0x283761,
+      alpha: Math.min(0.42, dark * 0.14 + sleepDim)
+    };
+  }
+  if (sleepDim) {
+    return {
+      color: 0x1e2b45,
+      alpha: Math.max(0, Math.min(0.57, dark * 0.48 + sleepDim))
+    };
+  }
+  const s = clamp01(mix?.sunny);
+  const c = clamp01(mix?.cloudy);
+  const r = clamp01(mix?.rain);
+  const weatherTintAlpha = c * WEATHER_VISUAL_PARAMS.cloudy.veilDayAlpha + r * WEATHER_VISUAL_PARAMS.rain.veilDayAlpha;
+  const baseDarkAlpha = dark * 0.48 - twilight * (0.24 * s) + twilight * (0.11 * s);
+  const alpha = Math.max(0, Math.min(0.56, baseDarkAlpha + weatherTintAlpha * (1 - dark * 0.45)));
+  let color = 0x283761;
+  if (twilight > 0.22 && s >= 0.45 && dark < 0.45) {
+    color = 0xc78654;
+  } else if (dark > 0.38) {
+    color = (c + r) > 0.35 ? 0x384767 : 0x283761;
+  } else if (r >= c && r > 0.2) {
+    color = WEATHER_VISUAL_PARAMS.rain.veilDayColor;
+  } else if (c > 0.2) {
+    color = WEATHER_VISUAL_PARAMS.cloudy.veilDayColor;
+  }
+  return { color, alpha };
+}
+
 export function environment(scene, config, state, save, onAdvance) {
+  const groundWeather = scene.add.graphics().setDepth(0.28);
   const waves = scene.add.graphics().setDepth(1);
+  const rainMid = scene.add.graphics().setScrollFactor(0).setDepth(620);
   const clouds = scene.add.graphics().setDepth(950);
   const veil = scene.add.rectangle(450,300,4800,4800,0x364668,0).setDepth(960);
   const lights = scene.add.graphics().setDepth(970);
   const rain = scene.add.graphics().setScrollFactor(0).setDepth(980);
-  const drops = Array.from({length:105},(_,i) => [Math.sin(i*127.1)*.5+.5,Math.cos(i*337.3)*.5+.5,0.68+i%8*.078]);
+  const totalRainDrops = WEATHER_VISUAL_PARAMS.rain.rainBackCap + WEATHER_VISUAL_PARAMS.rain.rainFrontCap;
+  const drops = Array.from({length:totalRainDrops},(_,i) => [Math.sin(i*127.1)*.5+.5,Math.cos(i*337.3)*.5+.5,0.68+i%8*.078]);
   // Deterministic fireflies over island meadows, forest & shoreline
   const fireflies = Array.from({length:26},(_,i) => ({
     x: 130 + ((i * 197 + 43) % 660),
@@ -36,8 +176,8 @@ export function environment(scene, config, state, save, onAdvance) {
     { baseX: 420, baseY: 54, speed: 0.012, phase: 2.1, scale: 0.85 },
     { baseX: 690, baseY: 96, speed: 0.017, phase: 4.0, scale: 0.92 }
   ];
-  // Rain water ripples on ocean & puddles
-  const rainRipples = Array.from({length:18},(_,i) => ({
+  // Rain water ripples on ocean & shoreline
+  const seaRainRipples = Array.from({length:WEATHER_VISUAL_PARAMS.rain.seaRippleCap},(_,i) => ({
     x: 60 + ((i * 223 + 37) % 780),
     y: 45 + ((i * 163 + 51) % 510),
     period: 1300 + (i % 5) * 260,
@@ -49,12 +189,16 @@ export function environment(scene, config, state, save, onAdvance) {
   const sun = document.querySelector('#sun');
   let lastMinute = -1;
   let lastEffects = -Infinity;
-  document.querySelector('#advance').onclick = () => {
-    const transitions = [374,740,1080,1250];
-    state.minutes = transitions.find(t => t > state.minutes + 25) ?? transitions[0];
-    save();
-    onAdvance?.();
-  };
+  let weatherMix = initializeWeatherMix(state.weather);
+  const advanceBtn = document.querySelector('#advance');
+  if (advanceBtn) {
+    advanceBtn.onclick = () => {
+      const transitions = [374,740,1080,1250];
+      state.minutes = transitions.find(t => t > state.minutes + 25) ?? transitions[0];
+      save();
+      onAdvance?.();
+    };
+  }
   return (time,elapsed,area) => {
     const scale = Number.isFinite(state.timeScale) ? state.timeScale : 1;
     state.minutes = (state.minutes + elapsed*config.dayMinutesPerSecond*scale)%1440;
@@ -63,27 +207,29 @@ export function environment(scene, config, state, save, onAdvance) {
     if (whole !== lastMinute) {
       lastMinute = whole;
       const [,name,icon] = periods.findLast(([start]) => whole >= start);
-      period.textContent = name;
-      sun.textContent = icon;
-      clock.textContent = [Math.floor(whole/60),whole%60].map(n => String(n).padStart(2,'0')).join(':');
+      if (period) period.textContent = name;
+      if (sun) sun.textContent = icon;
+      if (clock) clock.textContent = [Math.floor(whole/60),whole%60].map(n => String(n).padStart(2,'0')).join(':');
     }
     if (time-lastEffects < 31) return;
+    const effectDt = Number.isFinite(lastEffects) ? Math.min(0.25, Math.max(0.016, (time - lastEffects) / 1000)) : 0.033;
+    weatherMix = advanceWeatherMix(weatherMix, state.weather, effectDt, { immediate: !Number.isFinite(lastEffects) });
     lastEffects = time;
-    const {indoors,floorScale,isIsland = false,waves: ripples = [],clouds: drifting = [],windows = [],lamps = []} = area;
+    const {indoors,floorScale,isIsland = false,waves: ripples = [],clouds: drifting = [],windows = [],lamps = [],sunSpots,puddleSpots} = area;
     const day = Math.max(0,Math.sin((state.minutes-330)/830*Math.PI)) * Number(state.minutes >= 330 && state.minutes <= 1160);
     const twilight = Math.max(0,1-Math.min(Math.abs(state.minutes-385),Math.abs(state.minutes-1080))/100);
     const dark = Math.pow(1-day,2.1);
-    const cloud = state.weather !== 'sunny';
-    const storm = state.weather === 'rain';
+    const rainMix = weatherMix.rain;
+    const cloudMix = weatherMix.cloudy + weatherMix.rain;
+    const sunnyMix = weatherMix.sunny;
     const sleepDim = scene.sleep && scene.sleep.phase !== 'approach' ? 0.16 : 0;
-    const hue = twilight > .2 && !cloud ? 0xc78654 : cloud ? 0x384767 : 0x283761;
-    veil.setFillStyle(
-      sleepDim ? 0x1e2b45 : hue,
-      indoors
-        ? Math.min(0.42, dark * .14 + sleepDim)
-        : Math.max(0,Math.min(.57,dark*.48-(twilight*.24)+Number(cloud)*.13+Number(storm)*.05+twilight*.11))
-    );
+    const veilSpec = computeWeatherVeil({ day, twilight, dark, mix: weatherMix, indoors, sleepDim });
+    veil.setFillStyle(veilSpec.color, veilSpec.alpha);
+    scene.weatherShadowFactor = computeWeatherShadowFactor(weatherMix, indoors);
+
+    groundWeather.clear();
     waves.clear();
+    rainMid.clear();
     clouds.clear();
     lights.clear();
     rain.clear();
@@ -107,6 +253,33 @@ export function environment(scene, config, state, save, onAdvance) {
       return;
     }
 
+    // Sunny warm dappled leaf-light spots & soft golden dust motes (outdoors daytime only)
+    if (sunnyMix > 0.02 && day > 0.18) {
+      const sunAlpha = sunnyMix * Math.min(1, (day - 0.18) / 0.35);
+      const areaSunSpots = Array.isArray(sunSpots)
+        ? sunSpots
+        : (OUTDOOR_AREA_SUNSPOTS[scene.current?.id] ?? (isIsland ? DEFAULT_ISLAND_SUNSPOTS : []));
+      const spotCount = Math.min(WEATHER_VISUAL_PARAMS.sunny.sunlightSpotsCap, areaSunSpots.length);
+      for (let i = 0; i < spotCount; i++) {
+        const [sx, sy, sr = 16] = areaSunSpots[i];
+        const breath = 0.72 + 0.28 * Math.sin(time * 0.0011 + i * 1.45);
+        const swayX = Math.sin(time * 0.0007 + i * 1.9) * 1.8;
+        const wy = sy * floorScale;
+        groundWeather.fillStyle(WEATHER_VISUAL_PARAMS.sunny.sunspotColor, WEATHER_VISUAL_PARAMS.sunny.sunspotAlpha * sunAlpha * breath)
+          .fillEllipse(sx + swayX, wy, sr * 1.65, sr * 0.78 * floorScale);
+        groundWeather.fillStyle(WEATHER_VISUAL_PARAMS.sunny.sunspotInnerColor, 0.065 * sunAlpha * breath)
+          .fillEllipse(sx + swayX * 1.2, wy - 0.8 * floorScale, sr * 0.95, sr * 0.46 * floorScale);
+      }
+      const moteCount = Math.min(WEATHER_VISUAL_PARAMS.sunny.dustMotesCap, spotCount);
+      for (let i = 0; i < moteCount; i++) {
+        const [sx, sy, sr = 16] = areaSunSpots[i];
+        const mx = sx + Math.sin(time * 0.0012 + i * 2.3) * (sr * 0.65);
+        const my = (sy - 8 - Math.cos(time * 0.0009 + i * 1.7) * 5) * floorScale;
+        const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 0.0028 + i * 2.1));
+        clouds.fillStyle(0xfff7da, WEATHER_VISUAL_PARAMS.sunny.dustAlpha * twinkle * sunAlpha).fillCircle(mx, my, 1.15);
+      }
+    }
+
     ripples.forEach(([x,floorY],i) => {
       const y = floorY * floorScale;
       for (let strand=0;strand<2;strand++) {
@@ -124,27 +297,46 @@ export function environment(scene, config, state, save, onAdvance) {
       }
     });
 
-    // Rainwater ripples across sea & shoreline
-    if (storm) {
-      for (const r of rainRipples) {
+    // Rain puddles on walkable ground (depth 0.28) + rainwater ripples on ocean
+    if (rainMix > 0.02) {
+      const areaPuddles = Array.isArray(puddleSpots)
+        ? puddleSpots
+        : (OUTDOOR_AREA_PUDDLES[scene.current?.id] ?? (isIsland ? DEFAULT_ISLAND_PUDDLES : []));
+      const puddleCount = Math.min(WEATHER_VISUAL_PARAMS.rain.puddleRippleCap, areaPuddles.length);
+      for (let i = 0; i < puddleCount; i++) {
+        const [px, py] = areaPuddles[i];
+        const wy = py * floorScale;
+        groundWeather.fillStyle(0xc4dce3, 0.12 * rainMix).fillEllipse(px, wy, 15, 6 * floorScale);
+        const periodMs = 1150 + (i % 4) * 240;
+        const prog = ((time + i * 290) % periodMs) / periodMs;
+        const rad = 1.6 + prog * 7.8;
+        groundWeather.lineStyle(0.75, 0xe8f6fa, (1 - prog) * 0.34 * rainMix)
+          .strokeEllipse(px, wy, rad * 2, rad * 0.85 * floorScale);
+      }
+      for (const r of seaRainRipples) {
         const prog = ((time + r.offset) % r.period) / r.period;
         const rad = 1.5 + prog * 11;
-        const alpha = (1 - prog) * 0.34;
+        const alpha = (1 - prog) * 0.34 * rainMix;
         waves.lineStyle(0.85, 0xe8f6f8, alpha).strokeEllipse(r.x, r.y * floorScale, rad * 2, rad * 0.85);
       }
     }
 
     drifting.forEach(([x,floorY,scale],i) => {
       const y = floorY * floorScale;
-      const drift = (time*(0.004+i*.001+Number(storm)*.006)+x+190)%1280-190;
+      const drift = (time*(0.004+i*.001+rainMix*.006)+x+190)%1280-190;
+      const cAlpha = WEATHER_VISUAL_PARAMS.sunny.cloudAlpha * sunnyMix
+        + WEATHER_VISUAL_PARAMS.cloudy.cloudAlpha * weatherMix.cloudy
+        + WEATHER_VISUAL_PARAMS.rain.cloudAlpha * rainMix;
+      const cColor = cloudMix >= 0.45 ? WEATHER_VISUAL_PARAMS.cloudy.cloudColor : WEATHER_VISUAL_PARAMS.sunny.cloudColor;
       for (const [dx,dy,w,h] of [[0,0,125,28],[26,-7,62,25],[-27,3,71,18]]) {
-        clouds.fillStyle(cloud ? 0xe1e2dd : 0xfff6df,cloud ? .14 : .083);
+        clouds.fillStyle(cColor, cAlpha);
         clouds.fillEllipse(drift+dx*scale,y+dy*scale,w*scale,h*scale);
       }
     });
 
-    // Daytime gliding seagulls & gentle breeze petals
-    if (isIsland && !storm) {
+    // Daytime gliding seagulls & gentle breeze petals (fade out smoothly when raining)
+    const dryFactor = 1 - rainMix;
+    if (isIsland && dryFactor > 0.05) {
       const chimneys = [[621, 200], [741, 239], [643, 323]];
       for (const [ci, [cx, cy]] of chimneys.entries()) {
         for (let k = 0; k < 4; k++) {
@@ -152,13 +344,13 @@ export function environment(scene, config, state, save, onAdvance) {
           const px = cx + p * 11 + Math.sin(time * 0.0018 + k * 1.9 + ci) * 2.6;
           const py = cy - 3 - p * 26;
           const r = 2.1 + p * 4.2;
-          const a = Math.sin(p * Math.PI) * 0.22;
+          const a = Math.sin(p * Math.PI) * 0.22 * dryFactor;
           clouds.fillStyle(0xfff7e6, a).fillCircle(px, py, r);
         }
       }
     }
-    if (day > 0.32 && !storm) {
-      const dayAlpha = Math.min(1, (day - 0.32) / 0.35);
+    if (day > 0.32 && dryFactor > 0.05) {
+      const dayAlpha = Math.min(1, (day - 0.32) / 0.35) * dryFactor;
       if (isIsland) {
         clouds.lineStyle(1.3, 0xfff9ee, 0.72 * dayAlpha);
         for (const g of gulls) {
@@ -215,9 +407,9 @@ export function environment(scene, config, state, save, onAdvance) {
       lights.fillStyle(0xffdf8c, 0.25 * beamAlpha).fillCircle(lx, ly, 12);
     }
 
-    // Glowing meadow fireflies at dusk & night (when not raining)
-    if (dark > 0.22 && !storm) {
-      const ffAlpha = Math.min(1, (dark - 0.22) / 0.45);
+    // Glowing meadow fireflies at dusk & night (fade out smoothly when raining)
+    if (dark > 0.22 && dryFactor > 0.05) {
+      const ffAlpha = Math.min(1, (dark - 0.22) / 0.45) * dryFactor;
       for (const f of fireflies) {
         const fx = f.x + Math.sin(time * f.speed + f.phase) * f.rx;
         const fy = (f.y + Math.cos(time * f.speed * 1.3 + f.phase) * f.ry) * floorScale;
@@ -263,17 +455,27 @@ export function environment(scene, config, state, save, onAdvance) {
       }
     }
 
-    if (storm) {
+    // Two-tier gentle slanted rain streaks with smooth fade-in/out
+    if (rainMix > 0.02) {
       const camera = scene.cameras.main;
       const width = camera.width/camera.zoom;
       const height = camera.height/camera.zoom;
       const baseX = (camera.width-width)/2;
       const baseY = (camera.height-height)/2;
-      rain.lineStyle(.82/camera.zoom,0xe2edf0,.36);
-      for (const [u,v,speed] of drops) {
-        const py = (v*height+time*.26*speed/camera.zoom)%height;
-        const px = ((u*width-py*.18+width)%width);
-        rain.lineBetween(baseX+px,baseY+py,baseX+px-2/camera.zoom,baseY+py+11/camera.zoom);
+      const backCap = WEATHER_VISUAL_PARAMS.rain.rainBackCap;
+      rainMid.lineStyle(0.74/camera.zoom, 0xdbe9ee, WEATHER_VISUAL_PARAMS.rain.rainBackAlpha * rainMix);
+      for (let i = 0; i < backCap; i++) {
+        const [u, v, speed] = drops[i];
+        const py = (v*height + time*0.24*speed/camera.zoom) % height;
+        const px = ((u*width - py*0.18 + width) % width);
+        rainMid.lineBetween(baseX+px, baseY+py, baseX+px-1.8/camera.zoom, baseY+py+9.5/camera.zoom);
+      }
+      rain.lineStyle(0.88/camera.zoom, 0xeef6f8, WEATHER_VISUAL_PARAMS.rain.rainFrontAlpha * rainMix);
+      for (let i = backCap; i < drops.length; i++) {
+        const [u, v, speed] = drops[i];
+        const py = (v*height + time*0.28*speed/camera.zoom) % height;
+        const px = ((u*width - py*0.18 + width) % width);
+        rain.lineBetween(baseX+px, baseY+py, baseX+px-2.1/camera.zoom, baseY+py+11/camera.zoom);
       }
     }
   };
