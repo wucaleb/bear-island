@@ -1251,4 +1251,5 @@ body[data-overlay=true] #touch-stick{
   background:#ede0c4;border:1px solid #c5b492;color:#4a5a50;white-space:nowrap;
 }
 .gallery-chip-thumb{width:16px;height:16px;object-fit:contain;flex-shrink:0;}
+.resident-whereabouts-box{margin:4px 0 6px;}
 
