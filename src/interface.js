@@ -1,4 +1,4 @@
-import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, getHolidayCalendarStatus, getDreamJournalSummary, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
+import { activeMayorPolicies, activePolicyEffectSummaries, POLICY_EFFECT_LABELS, POLICY_SHORT_LABELS, ongoingCampaignNotice, buildElectionScheduleStatus, buildPolicyRallyJournalSummary, buildElectionCeremonyJournalSummary, buildMayorInaugurationJournalSummary, dailyEventForDay, dailySurpriseForDay, getDailySurprises, buildHallCollectionShowcase, buildRaceLeaderboard, formatWalkChallengeStatus, walkChallengeStats, fishMissingHint, treasureMissingHint, pickMissingCollectionHint, getFishCatalogMemorial, getDailyWishJournalSummary, getDailyShopSpecialsSummary, getNotebookLetters, markEventLetterRead, getTomorrowWeatherForecast, buildWeeklyJournalSummary, buildMayorHistoryRecords, SEASON_LENGTH_DAYS, seasonForDay, getHolidayCalendarStatus, getDreamJournalSummary, BEAR_ROOM_TRACES, MAX_ROOM_TRACES, countRoomTracesSeen, resolveItemImage, resolveGoalImage, resolveClothingImage, getPostcardRecipientOptions, buildPostcardDraft, clothingCategories, clothingItems, clothingItemById, sanitizeWardrobe, sanitizeOutfit, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, equipWardrobeItem, unequipClothingCategory, getClothingShopHighlights, clothingItemsForCatalog } from './activities.js?v=85';
 import { paintClothingAccessory } from './walking-art.js?v=036';
 import { DEFAULT_SETTINGS, TEXT_SPEED_MS, sanitizeSettings } from './save.js?v=85';
 
@@ -756,6 +756,17 @@ export function bindInterface(state, bears, places, actions) {
         }
         return li;
       }));
+    }
+    const roomTraceCount = by('room-trace-count');
+    if (roomTraceCount) {
+      const seenTraces = countRoomTracesSeen(state.roomTraces);
+      const seenSet = new Set(Array.isArray(state.roomTraces) ? state.roomTraces : []);
+      const traceRow = createStatProgressRow('🏠 ' + seenTraces + '／' + MAX_ROOM_TRACES, seenTraces, MAX_ROOM_TRACES);
+      const traceLines = BEAR_ROOM_TRACES.map(t => seenSet.has(t.id)
+        ? `${t.icon} ${t.label}（${t.bearName} · ${t.roomName}）｜${t.text}`
+        : `✧ 尚未發現 · ${t.roomName}（${t.bearName}）`);
+      const traceDrawer = createMoreDrawer('📖 小熊房間生活痕跡', traceLines);
+      roomTraceCount.replaceChildren(...[traceRow, traceDrawer].filter(Boolean));
     }
     const catalog = actions.getTreasures?.() ?? [];
     const foundSet = new Set(state.treasures ?? []);

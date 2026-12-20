@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { freshSave, readSave, writeSave, resolveSaveLocation, sanitizeElectionSave, sanitizeRunRecords, sanitizeElectionHistory, readAlbum, saveAlbumPhoto, trySaveAlbumPhoto, deleteAlbumPhoto, sanitizeAlbumEntry, MAX_ALBUM_PHOTOS, DEFAULT_SETTINGS, sanitizeSettings, sanitizeResidentApproach, sanitizeNicknames, TEXT_SPEED_MS, FONT_SIZE_SCALE } from '../src/save.js';
 import { islandSound } from '../src/audio.js';
-import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase, sanitizeHolidayNotified, consumeHolidayBannerNotice, MAX_DREAM_JOURNAL_DAYS, sanitizeDreamJournal, buildYesterdayRecapSnapshot, recordDreamJournalEntry } from '../src/activities.js';
+import { pickMissingCollectionHint, dailyGoalsForDay, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, TREASURES, FISH_CATALOG, getFishCatalogMemorial, recordFishCatch, completeDailyWishGoal, recordDailyWishCompletion, MAX_WISH_HISTORY_DAYS, triggerEventLetter, recordWeatherAndCheckRainLetter, dailyShopSpecial, getDailyShopSpecialsSummary, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, MAX_WEEKLY_JOURNAL_WEEKS, sanitizeWeeklyJournal, recordWeeklyMilestone, buildWeeklyJournalSummary, POSTCARD_DAILY_LIMIT, MAX_PENDING_POSTCARDS, sanitizePostcards, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, MAX_POLICY_RALLY_SUMMARIES, POLICY_RALLY_MAX_PER_CAMPAIGN, sanitizePolicyRally, sanitizeCandidateSupport, MAX_ELECTION_CEREMONY_SUMMARIES, sanitizeElectionCeremony, MAX_MAYOR_INAUGURATION_SUMMARIES, sanitizeMayorInauguration, clothingItems, sanitizeWardrobe, sanitizeOutfit, sanitizeOutfitCommentedToday, createTryOnSession, previewClothingItem, cancelTryOnSession, confirmTryOnOutfit, confirmTryOnItem, equipWardrobeItem, unequipClothingCategory, islandMilestoneSpots, evaluateIslandMilestone, unlockedIslandDecorations, buildHallCollectionShowcase, sanitizeHolidayNotified, consumeHolidayBannerNotice, MAX_DREAM_JOURNAL_DAYS, sanitizeDreamJournal, buildYesterdayRecapSnapshot, recordDreamJournalEntry, BEAR_ROOM_TRACES, MAX_ROOM_TRACES, sanitizeRoomTracesSeen, recordRoomTraceVisit, countRoomTracesSeen } from '../src/activities.js';
 import { walkable } from '../src/collision.mjs';
 
 const SAVE_KEY = 'bear-island.dev.v02';
@@ -1647,5 +1647,29 @@ const dirtyDream = sanitizeDreamJournal([
 ]);
 assert.equal(dirtyDream.length, 1);
 assert.deepEqual(dirtyDream[0], { d: 5, b: 'bear-01', i: 9, w: 's', g: 3, f: 0, p: 1, a: 24, m: 63 });
+
+// Bear room traces persistence, max-10 cap, legacy compatibility & sanitizer (#174)
+assert.equal(MAX_ROOM_TRACES, 10);
+assert.deepEqual(defaults.roomTraces, []);
+const legacyNoTraces = readSave(memStore({
+  [SAVE_KEY]: JSON.stringify({ version: 1, day: 5, player: 'bear-01' })
+}));
+assert.deepEqual(legacyNoTraces.roomTraces, []);
+
+const rtState = freshSave();
+assert.equal(recordRoomTraceVisit(rtState, BEAR_ROOM_TRACES[0].id), true);
+assert.equal(recordRoomTraceVisit(rtState, BEAR_ROOM_TRACES[0].id), false);
+assert.equal(recordRoomTraceVisit(rtState, 'invalid-trace-id'), false);
+assert.equal(countRoomTracesSeen(rtState.roomTraces), 1);
+
+const dirtyTraces = sanitizeRoomTracesSeen([
+  ...BEAR_ROOM_TRACES.map(t => t.id),
+  BEAR_ROOM_TRACES[0].id,
+  'bad-trace',
+  42,
+  null
+]);
+assert.equal(dirtyTraces.length, 10);
+assert.deepEqual(dirtyTraces, BEAR_ROOM_TRACES.map(t => t.id));
 
 console.log('Save round-trip, corruption recovery, illegal value fallback, safe spawn, album, collection, settings, hidden spot, daily wish record, resident approach, nickname, event letter, daily shop special, tomorrow weather forecast, weekly journal, location postcard, policy rally, candidate support, election ceremony, mayor inauguration, clothing wardrobe/outfit/comment, island milestone derivation, harbor visitor gift, daily surprise, and hall collection showcase tests passed.');

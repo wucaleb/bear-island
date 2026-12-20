@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
-import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement} from '../src/activities.js';
+import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement, BEAR_ROOM_TRACES, MAX_ROOM_TRACES} from '../src/activities.js';
 import {clothingAnchorProfile, paintClothingAccessory} from '../src/walking-art.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
@@ -489,5 +489,19 @@ assert.deepEqual(resolveClothingWearArt(mockClothingItem, 'up'), { path: 'assets
 assert.equal(resolveClothingImage({ id: 'bad', image: 'assets/incoming/sheet.png' }), null, 'incoming/ path must be rejected');
 assert.equal(resolveClothingImage(mockClothingItem, { exists: () => false }), null, 'missing disk file falls back to null');
 assert.equal(clothingAssetTextureKey('assets/clothing/mock-hat.png'), 'clothing-art-assets/clothing/mock-hat.png');
+
+// Bear room traces walkability, reachability, and non-overlap spacing (#174)
+assert.equal(BEAR_ROOM_TRACES.length, 10);
+assert.equal(MAX_ROOM_TRACES, 10);
+for (const trace of BEAR_ROOM_TRACES) {
+  const r = roomById.get(trace.room);
+  assert.ok(r, `${trace.id} references valid room ${trace.room}`);
+  assert.ok(walkable(r, ...trace.point), `${trace.id} must be walkable at ${trace.point}`);
+  const path = findPath(r, r.spawn, trace.point);
+  assert.ok(path.length >= 1, `${trace.id} must be reachable via A* from ${trace.room} spawn`);
+  for (const pt of [r.exit, ...(r.interactions ?? []).map(i => i.point)].filter(Boolean)) {
+    assert.ok(Math.hypot(pt[0] - trace.point[0], pt[1] - trace.point[1]) >= 40, `${trace.id} stays clear of existing room point ${pt}`);
+  }
+}
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');
