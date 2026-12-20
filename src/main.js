@@ -203,6 +203,7 @@ async function start() {
       gsCtx.restore();
       groundShadowTex.refresh();
       createCritterTextures(this);
+      this.weatherShadowFactor = 1;
       this.shadow = this.add.image(0, 0, 'ground-shadow').setOrigin(0.5, 0.55);
       this.player = this.add.sprite(0,0,profiles[0][0]);
       this.accessories = {};
@@ -1366,7 +1367,7 @@ async function start() {
             const strideScale = Math.sqrt(peer.sprite.scaleY * peer.profile.frameHeight / peer.profile.displayHeight);
             const frame = gaitFrame(peer.profile,peer.data.facing || 'down',moving,peer.walkDistance,time,strideScale);
             const footY = peer.y * this.floorScale;
-            peer.shadow.setPosition(peer.x,footY).setDepth(peer.y - 0.1);
+            peer.shadow.setPosition(peer.x,footY).setDepth(peer.y - 0.1).setAlpha(this.weatherShadowFactor ?? 1);
             peer.sprite.setPosition(peer.x,footY).setDepth(peer.y).setFrame(frame);
             this.syncBearAccessories(peer, peer.data.outfit, peer.bearId, peer.profile, {
               visible: true,
@@ -1466,7 +1467,16 @@ async function start() {
         indoors:isIndoors(destination),
         isIsland:destination === map,
         floorScale:this.floorScale,
-        ...(destination === map ? {...effects,windows:decoration.windows} : destination.ambient)
+        ...(destination === map
+          ? {
+              ...effects,
+              windows: decoration.windows,
+              sunSpots: [
+                ...canopies.slice(2, 10).map(([cx, cy, r]) => [cx, Math.round(cy + r * 0.55), Math.round(r * 0.72)]),
+                ...decoration.props.filter(([type]) => type === 'flowers').slice(0, 4).map(([, fx, fy]) => [fx, fy, 15])
+              ]
+            }
+          : destination.ambient)
       };
       if (destination === map) {
         this.world.push(this.add.image(0,0,'island').setOrigin(0).setDisplaySize(width,height));
@@ -1953,7 +1963,7 @@ async function start() {
       const tucked = Phaser.Math.SmoothStep(sleepState.elapsed, 0, 0.55);
       const doneTucking = tucked >= 0.99;
       walker.sprite.setAlpha(1 - tucked).setVisible(!doneTucking);
-      walker.shadow?.setAlpha(1 - tucked).setVisible(!doneTucking);
+      walker.shadow?.setAlpha((1 - tucked) * (this.weatherShadowFactor ?? 1)).setVisible(!doneTucking);
       if (!walker.sleepSprite) {
         walker.sleepSprite = this.add.image(0, 0).setVisible(false);
         this.world.push(walker.sleepSprite);
@@ -1989,7 +1999,7 @@ async function start() {
       } else {
         walker.sleepSprite.setVisible(false);
         walker.sprite.setAlpha(1).setVisible(true);
-        walker.shadow?.setAlpha(1).setVisible(true);
+        walker.shadow?.setAlpha(this.weatherShadowFactor ?? 1).setVisible(true);
       }
       if (sleepState.phase === 'sleeping' && dt > 0) {
         sleepState.zzzTimer = (sleepState.zzzTimer ?? 0) + dt;
@@ -2764,7 +2774,7 @@ async function start() {
       const rPos = sampleTrackLoop(this.trackMetrics, race.rivalDist, 6.5);
       const rFacing = race.rivalFinished ? 'down' : faceAlong(rPos.dx, rPos.dy, 'left');
       const rFrame = gaitFrame(race.rivalProfile, rFacing, !race.rivalFinished, race.rivalDist, time, 0.85);
-      race.rivalShadow.setPosition(rPos.x, rPos.y * fs).setDepth(rPos.y - 0.1);
+      race.rivalShadow.setPosition(rPos.x, rPos.y * fs).setDepth(rPos.y - 0.1).setAlpha(this.weatherShadowFactor ?? 1);
       race.rivalSprite.setPosition(rPos.x, rPos.y * fs).setDepth(rPos.y).setFrame(rFrame);
 
       // Boost / dash dust puffs
@@ -5319,7 +5329,8 @@ async function start() {
         const strideScale = Math.sqrt(c.scaleY * c.profile.frameHeight / c.profile.displayHeight);
         const frame = gaitFrame(c.profile, c.facing, c.phase === 'walk', c.walkDistance, time, strideScale);
         const footY = c.y * this.floorScale;
-        c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha(c.fadeAlpha).setVisible(true);
+        const sf = this.weatherShadowFactor ?? 1;
+        c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha(c.fadeAlpha * sf).setVisible(true);
         c.walkSprite.setPosition(c.x, footY).setDepth(c.y).setFrame(frame).setAlpha(c.fadeAlpha).setVisible(true);
         c.seatedSprite?.setVisible(false);
         c.seatShadow?.setVisible(false);
@@ -5330,7 +5341,7 @@ async function start() {
         c.turnTime -= dt;
         if (c.turnTime < 0.08 && c.facing === 'up') c.facing = c.slot.seatFacing ?? 'right';
         const footY = c.y * this.floorScale;
-        c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha(1).setVisible(true);
+        c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha(this.weatherShadowFactor ?? 1).setVisible(true);
         c.walkSprite.setPosition(c.x, footY).setDepth(c.y).setFrame(c.profile.idle[c.facing]).setAlpha(1).setVisible(true);
         if (c.turnTime <= 0) {
           c.phase = 'lower';
@@ -5354,7 +5365,7 @@ async function start() {
       const depthY = Math.max(c.y, seatY + 12);
 
       c.walkSprite.setVisible(false);
-      c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha(1 - travel).setVisible(1 - travel > 0.02);
+      c.walkShadow.setPosition(c.x, footY).setDepth(c.y - 0.1).setAlpha((1 - travel) * (this.weatherShadowFactor ?? 1)).setVisible(1 - travel > 0.02);
       c.seatShadow.setDisplaySize(visibleHeight * .64, visibleHeight * .19)
         .setPosition(seatX, seatTop).setAngle(c.slot.seatAngle ?? 0)
         .setDepth(depthY - .05).setAlpha(support).setVisible(support > 0);
@@ -5628,7 +5639,7 @@ async function start() {
       if (!sleep || sleep.phase === 'approach') return;
       const tucked = Phaser.Math.SmoothStep(sleep.elapsed,0,.55);
       this.player.setAlpha(1-tucked);
-      this.shadow.setAlpha(1-tucked);
+      this.shadow.setAlpha((1-tucked)*(this.weatherShadowFactor ?? 1));
       for (const sp of Object.values(this.accessories ?? {})) if (sp?.visible) sp.setAlpha(1 - tucked);
       if (sleep.usesOverlay) {
         this.sleepOverlay.setVisible(true).setAlpha(tucked);
@@ -7181,18 +7192,20 @@ async function start() {
         if (moving) walker.facing = faceAlong(pos.x - oldX, (pos.y - oldY) * this.floorScale, walker.facing ?? 'down');
         return moving;
       };
+      const sf = this.weatherShadowFactor ?? 1;
       this.walkers.forEach((walker,i) => {
         const {sprite,shadow,profile,indoorVisit,pos,vel} = walker;
         if (indoorVisit?.seated || !pos || !this.isWalkerVisible(walker)) return;
         if (walker === this.talkingResident && !walker.seatState && !walker.sleepState) {
           const face = faceAlong(this.position.x - pos.x,(this.position.y - pos.y) * this.floorScale,walker.facing ?? 'down');
           walker.facing = face;
+          shadow?.setAlpha(sf);
           sprite.setFrame(profile.idle[face]);
           return;
         }
         if (walker.encounter || walker.approach?.phase === 'think') {
           const footY = pos.y * this.floorScale;
-          shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+          shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1).setAlpha(sf);
           sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(profile.idle[walker.facing ?? 'down']);
           return;
         }
@@ -7205,6 +7218,7 @@ async function start() {
           } else if (walker.sleepState && walker.sleepState.phase !== 'approach') {
             this.renderResidentSleep(walker, 0);
           } else {
+            shadow?.setAlpha(sf);
             sprite.setFrame(profile.idle[walker.facing ?? 'down']);
           }
           return;
@@ -7483,7 +7497,7 @@ async function start() {
         }
         const footY = pos.y * this.floorScale;
         const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
-        shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1);
+        shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1).setAlpha(this.weatherShadowFactor ?? 1);
         sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
         if (this.current === map && sprite.visible && !this.sleep && !this.seat && !this.trackRace) {
           const distToPlayer = Math.hypot(pos.x - this.position.x, pos.y - this.position.y);
@@ -7502,7 +7516,8 @@ async function start() {
       const strideScale = Math.sqrt(this.standingScale[1]*this.profile.frameHeight / this.profile.displayHeight);
       const frame = gaitFrame(this.profile,this.facing,moving,this.walkDistance,time,strideScale);
       const footY = y*this.floorScale;
-      this.shadow.setPosition(x,footY).setDepth(y-.1).setAlpha(1);
+      const sf = this.weatherShadowFactor ?? 1;
+      this.shadow.setPosition(x,footY).setDepth(y-.1).setAlpha(sf);
       const progress = this.seat?.progress ?? 0;
       this.player.setPosition(x,footY).setDepth(y).setFrame(frame).setAlpha(progress ? 0 : 1);
       this.seatedPlayer.setVisible(progress > 0);
@@ -7548,7 +7563,7 @@ async function start() {
       const poseX = Phaser.Math.Linear(x,seatX,travel);
       const poseY = Phaser.Math.Linear(plantHip,cushion ? seatTop : plantHip,travel);
       if (cushion) {
-        this.shadow.setAlpha(1-travel);
+        this.shadow.setAlpha((1-travel)*sf);
         this.seatShadow.setVisible(support > 0).setPosition(seatX,seatTop)
           .setAngle(seatAngle).setDepth(y-.05).setAlpha(support);
       }
@@ -7740,6 +7755,7 @@ async function start() {
           time,
           playerPos: this.position,
           canReact: !paused && !this.sleep && !this.trackRace,
+          shadowFactor: this.weatherShadowFactor ?? 1,
           onReact: c => this.reactToCritter(c, time)
         });
         if (!paused) this.updateMarathon(dt);

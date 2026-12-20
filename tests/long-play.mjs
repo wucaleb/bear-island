@@ -33,7 +33,7 @@ import {
 } from '../src/activities.js';
 import { walkable, findPath, getPathCacheStats, resetPathCacheStats } from '../src/collision.mjs';
 import { freshSave, readSave, writeSave, recordElectionOutcome } from '../src/save.js';
-import { environment } from '../src/environment.js';
+import { environment, WEATHER_VISUAL_PARAMS, initializeWeatherMix, advanceWeatherMix, computeWeatherShadowFactor, computeWeatherVeil } from '../src/environment.js';
 import { createMultiplayer } from '../src/multiplayer.js';
 import { mountElectionUi } from '../src/election-ui.js';
 
@@ -308,6 +308,52 @@ try {
   for (const el of Object.values(stubEls)) {
     assert.equal(el.listeners.size, 0, 'environment loop must not accumulate DOM listeners');
   }
+
+  // 2a-2. Weather visual phase 1 (#182): caps, smooth blending, cloudy shadow softness, indoors rain-free
+  assert.ok(WEATHER_VISUAL_PARAMS.rain.rainBackCap + WEATHER_VISUAL_PARAMS.rain.rainFrontCap <= 110, 'rain drops capped');
+  assert.ok(WEATHER_VISUAL_PARAMS.rain.puddleRippleCap <= 16, 'puddle ripples capped');
+  assert.ok(WEATHER_VISUAL_PARAMS.sunny.sunlightSpotsCap <= 14, 'sunlight spots capped');
+  let mix = initializeWeatherMix('sunny');
+  assert.deepEqual(mix, { sunny: 1, cloudy: 0, rain: 0 });
+  mix = advanceWeatherMix(mix, 'rain', 0.15);
+  assert.ok(mix.sunny > 0 && mix.rain > 0 && mix.rain < 1, 'weather transition fades smoothly rather than snapping');
+  for (let s = 0; s < 30; s++) mix = advanceWeatherMix(mix, 'rain', 0.15);
+  assert.equal(mix.rain, 1, 'weather transition converges to target');
+  assert.equal(computeWeatherShadowFactor(mix, true), 1, 'indoors shadow unaffected by outdoor weather');
+  assert.ok(computeWeatherShadowFactor(initializeWeatherMix('cloudy'), false) < 0.75, 'cloudy softens ground shadow');
+  const cloudyDayVeil = computeWeatherVeil({ day: 1, twilight: 0, dark: 0, mix: initializeWeatherMix('cloudy'), indoors: false, sleepDim: 0 });
+  assert.ok(cloudyDayVeil.alpha > 0 && cloudyDayVeil.alpha < 0.2, 'cloudy veil stays gentle and legible');
+
+  const trackedGraphics = [];
+  const trackScene = {
+    sleep: null,
+    current: { id: 'home' },
+    cameras: { main: { width: 900, height: 600, zoom: 1, scrollX: 0, scrollY: 0 } },
+    add: {
+      graphics: () => {
+        const g = makeGraphicsStub();
+        trackedGraphics.push(g);
+        return g;
+      },
+      rectangle: () => ({ setDepth() { return this; }, setFillStyle() { return this; } })
+    }
+  };
+  const weatherState = { ...freshSave(), minutes: 720, weather: 'rain' };
+  const trackTick = environment(trackScene, { dayMinutesPerSecond: 1 }, weatherState, () => {}, () => {});
+  trackTick(100, 0.01, { indoors: true, floorScale: 1, isIsland: false });
+  const indoorGround = trackedGraphics.find(g => g.depth === 0.28);
+  const indoorRainFront = trackedGraphics.find(g => g.depth === 980);
+  const indoorRainMid = trackedGraphics.find(g => g.depth === 620);
+  assert.equal(indoorGround.calls, 0, 'indoors must not draw outdoor puddles or sunspots');
+  assert.equal(indoorRainFront.calls, 0, 'indoors must not draw rain streaks');
+  assert.equal(indoorRainMid.calls, 0, 'indoors must not draw mid-tier rain streaks');
+  assert.equal(trackScene.weatherShadowFactor, 1, 'indoors keeps shadow factor at 1');
+
+  trackScene.current = map;
+  trackTick(200, 0.01, { indoors: false, floorScale: 1, isIsland: true, waves: [[100, 500]], clouds: [[200, 80, 1]], windows: [], lamps: [] });
+  assert.ok(indoorGround.calls > 0, 'outdoor rain draws ground puddle ripples');
+  assert.ok(indoorRainFront.calls > 0 && indoorRainMid.calls > 0, 'outdoor rain draws layered streaks');
+  assert.ok(trackScene.weatherShadowFactor < 0.75, 'outdoor rain softens ground shadow factor');
 
   // 2b. Multiplayer client rapid island switching & dispose must not leak reconnect timers
   const origLocation = globalThis.location;
