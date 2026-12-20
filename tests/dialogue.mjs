@@ -19,6 +19,12 @@ import {
   buildYesterdayRecapSnapshot,
   formatDreamJournalEntry,
   getDreamJournalSummary,
+  BEAR_ROOM_TRACES,
+  HOME_HOST_GREETINGS,
+  normalizeRoomTrace,
+  isOwnBearHome,
+  roomTracesForVisit,
+  pickHomeHostLine,
   PHOTO_BEAR_REACTIONS,
   PHOTO_SCENE_CAPTIONS,
   buildPhotoMetadata,
@@ -4088,5 +4094,32 @@ assert.doesNotThrow(() => getDreamJournalSummary({ dreamJournal: 'bad' }));
 
 const morningMayorDream = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 3, minutes: 390 }, { room: 'island' });
 assert.match(morningMayorDream[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority untouched by Dream Journal');
+
+// Bear room visits & life traces phase 1 (#174): 2 traces per bear, own-home suppression, host greetings & [0] priority
+assert.equal(BEAR_ROOM_TRACES.length, 10);
+assert.equal(Object.keys(HOME_HOST_GREETINGS).length, 5);
+for (const bear of residents) {
+  const mine = BEAR_ROOM_TRACES.filter(t => t.bearId === bear.id);
+  assert.equal(mine.length, 2, `${bear.id} must have 2 room traces`);
+  assert.equal(isOwnBearHome(bear.home, bear.id), true);
+  assert.deepEqual(roomTracesForVisit(bear.home, bear.id), [], `${bear.id} visiting own home triggers 0 traces`);
+  assert.ok(typeof pickHomeHostLine(bear.id, bear.home, { player: bear.id === 'bear-02' ? 'bear-01' : 'bear-02' }) === 'string');
+  assert.equal(pickHomeHostLine(bear.id, bear.home, { player: bear.id }), null);
+}
+// Shared roommate home-2: both bear-01 and bear-05 see 0 traces at home-2; visiting bears see all 4
+assert.deepEqual(roomTracesForVisit('home-2', 'bear-05'), []);
+assert.equal(roomTracesForVisit('home-2', 'bear-02').length, 4);
+assert.equal(roomTracesForVisit('home', 'bear-01').length, 2);
+assert.equal(roomTracesForVisit('cafe', 'bear-01').length, 0);
+assert.equal(normalizeRoomTrace(null), null);
+assert.equal(normalizeRoomTrace({ id: 'x', bearId: 'bear-99' }), null);
+assert.deepEqual(roomTracesForVisit('home', 'bear-01', [null, 'bad', BEAR_ROOM_TRACES[2]]), [BEAR_ROOM_TRACES[2]]);
+
+// Mayor & Election [0] priorities remain untouched when host is at home
+const mayorAtHome = residentDialogue(pangpang, { ...freshSave(), player: 'bear-01', day: 3, minutes: 720 }, { room: 'home' });
+assert.match(mayorAtHome[0], /第一屆小熊島市長胖胖/, 'Mayor [0] priority preserved in own home');
+assert.ok(mayorAtHome.includes(HOME_HOST_GREETINGS['bear-02']));
+const electionAtHome = residentDialogue(xiaotao, { ...freshSave(), player: 'bear-02', day: 3, minutes: 720, ongoingElectionDay: 1 }, { room: 'home-2' });
+assert.match(electionAtHome[0], /選戰第 1 天/, 'Election [0] priority preserved when visiting host home');
 
 console.log('Weather dialogue variants, invalid-weather safety, location dialogues, priority ordering, resident encounter, fishing, walk challenge, mayor policy feedback, collection hint/wish, personality/catchphrase, weather mood, stargaze, daily wish feedback, morning dream, mayor petition, resident approach, nickname, event-triggered letter, daily shop special, tomorrow weather forecast, seasonal text layer, winter solstice tangyuan lines, shop period menu, watercolor asset mapping/fallback, candidate canvass lines, weekly journal, location postcard, clothing shop daily/seasonal/bear-comment, island milestone decor, two-way conversation, harbor visitor, relationship event, daily surprise, hall collection gallery, player habit memory, invited player stroll, fishing feel, and gathering feedback tests passed!');

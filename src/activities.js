@@ -1150,6 +1150,8 @@ export function residentDialogue(resident, state, options = {}) {
   const roomId = hasExplicitRoom ? options.room : (act?.room ?? residentLocationFor(id, state, options?.schedules));
   const locationLine = pickLocationLine(id, roomId, state, options?.locationDialogues);
   if (locationLine) lines.push(locationLine);
+  const hostLine = pickHomeHostLine(id, roomId, state);
+  if (hostLine && !lines.includes(hostLine)) lines.push(hostLine);
 
   const weatherLine = pickWeatherLine(id, state, period);
   if (weatherLine) lines.push(weatherLine);
@@ -11004,4 +11006,204 @@ export function getDreamJournalSummary(state = {}, options = {}) {
     summaryLine: `${latest.headerLabel} · ${latest.recapLine}`,
     emptyMessage: ''
   };
+}
+
+export const BEAR_ROOM_TRACES = Object.freeze([
+  Object.freeze({
+    id: 'trace-01-tide',
+    bearId: 'bear-01',
+    bearName: '小濤',
+    room: 'home-2',
+    roomName: '海風木屋',
+    icon: '📓',
+    label: '潮汐觀察本',
+    point: [492, 186],
+    text: '桌上攤開摺了角的筆記本，整齊記著退潮時間與貝殼小記號。'
+  }),
+  Object.freeze({
+    id: 'trace-01-glass',
+    bearId: 'bear-01',
+    bearName: '小濤',
+    room: 'home-2',
+    roomName: '海風木屋',
+    icon: '🩵',
+    label: '窗邊海玻璃',
+    point: [204, 186],
+    text: '窗台邊排著幾枚霧面淡藍海玻璃，靜靜收著海風和午後微光。'
+  }),
+  Object.freeze({
+    id: 'trace-02-mount',
+    bearId: 'bear-02',
+    bearName: '胖胖',
+    room: 'home',
+    roomName: '小熊住宅',
+    icon: '⛰️',
+    label: '望山小地圖',
+    point: [368, 174],
+    text: '矮櫃邊貼著手繪山稜線筆記，圈了幾個適合發呆吹風的山坡。'
+  }),
+  Object.freeze({
+    id: 'trace-02-tea',
+    bearId: 'bear-02',
+    bearName: '胖胖',
+    room: 'home',
+    roomName: '小熊住宅',
+    icon: '🍵',
+    label: '備用暖茶壺',
+    point: [686, 174],
+    text: '陶盤上溫著兩隻圓胖茶杯，誰隨時來坐下慢慢喝都剛剛好。'
+  }),
+  Object.freeze({
+    id: 'trace-03-paint',
+    bearId: 'bear-03',
+    bearName: '紅毛熊美美',
+    room: 'home-3',
+    roomName: '花葉木屋',
+    icon: '🎨',
+    label: '水彩寫生盒',
+    point: [522, 184],
+    text: '畫盒裡留著昨晚未乾的蜜桃粉與嫩綠，紙邊寫著「像夕陽的光線」。'
+  }),
+  Object.freeze({
+    id: 'trace-03-press',
+    bearId: 'bear-03',
+    bearName: '紅毛熊美美',
+    room: 'home-3',
+    roomName: '花葉木屋',
+    icon: '🌺',
+    label: '植物壓花夾',
+    point: [794, 186],
+    text: '厚書頁夾著風乾山茶花瓣，旁邊還擺著寫滿筆記的醫學院筆記本。'
+  }),
+  Object.freeze({
+    id: 'trace-04-coffee',
+    bearId: 'bear-04',
+    bearName: '哈瑞寶小熊',
+    room: 'home-4',
+    roomName: '書香木屋',
+    icon: '☕',
+    label: '半杯溫咖啡',
+    point: [578, 184],
+    text: '小木几上留著一隻淺焙咖啡馬克杯，杯墊下壓著幾張讀書便條。'
+  }),
+  Object.freeze({
+    id: 'trace-04-conch',
+    bearId: 'bear-04',
+    bearName: '哈瑞寶小熊',
+    room: 'home-4',
+    roomName: '書香木屋',
+    icon: '📖',
+    label: '安靜書籤角',
+    point: [118, 202],
+    text: '翻開的舊書停在海岸篇章，書脊旁靜靜擺著一枚聽海小螺。'
+  }),
+  Object.freeze({
+    id: 'trace-05-step',
+    bearId: 'bear-05',
+    bearName: 'zion',
+    room: 'home-2',
+    roomName: '海風木屋',
+    icon: '🪜',
+    label: '小矮木踏腳凳',
+    point: [608, 190],
+    text: '日床旁擺著一張迷你木凳，讓人踩上去時視線剛好齊平窗框！'
+  }),
+  Object.freeze({
+    id: 'trace-05-jar',
+    bearId: 'bear-05',
+    bearName: 'zion',
+    room: 'home-2',
+    roomName: '海風木屋',
+    icon: '🚀',
+    label: '貝殼探險罐',
+    point: [828, 190],
+    text: '玻璃罐裡裝滿小貝殼與羽毛，罐口還貼著一張「超級收藏」貼紙。'
+  })
+]);
+
+export const MAX_ROOM_TRACES = BEAR_ROOM_TRACES.length;
+const VALID_ROOM_TRACE_IDS = new Set(BEAR_ROOM_TRACES.map(t => t.id));
+
+export const HOME_HOST_GREETINGS = Object.freeze({
+  'bear-01': '咦，你來海風木屋串門子啦？桌上的筆記和窗邊小物都可以隨便看看。',
+  'bear-02': '歡迎來坐呀……不用拘束，這裡平常也是慢慢來就好。',
+  'bear-03': '你來花葉木屋啦！陽光剛剛好照進來，看看桌上的小花和顏料吧。',
+  'bear-04': '……歡迎。咖啡還有餘溫，想翻書或發呆都可以。',
+  'bear-05': '哇！你來我們房間串門子了！！快看床邊那個超級酷的踏腳凳！'
+});
+
+export function normalizeRoomTrace(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  const bearId = typeof raw.bearId === 'string' && VALID_BEAR_IDS.has(raw.bearId) ? raw.bearId : '';
+  const room = typeof raw.room === 'string' ? raw.room.trim() : '';
+  const label = typeof raw.label === 'string' ? raw.label.trim() : '';
+  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+  if (!id || !bearId || !room || !label || !text) return null;
+  if (!Array.isArray(raw.point) || raw.point.length !== 2 || !raw.point.every(Number.isFinite)) return null;
+  return {
+    id,
+    bearId,
+    bearName: typeof raw.bearName === 'string' && raw.bearName.trim() ? raw.bearName.trim() : (LETTER_BEAR_NAMES[bearId] ?? '小熊'),
+    room,
+    roomName: typeof raw.roomName === 'string' && raw.roomName.trim() ? raw.roomName.trim() : room,
+    icon: typeof raw.icon === 'string' && raw.icon.trim() ? raw.icon.trim() : '✨',
+    label,
+    point: [raw.point[0], raw.point[1]],
+    text
+  };
+}
+
+export function isOwnBearHome(roomId, playerBearId) {
+  if (typeof roomId !== 'string' || !roomId || typeof playerBearId !== 'string' || !VALID_BEAR_IDS.has(playerBearId)) {
+    return false;
+  }
+  return BEAR_HOMES[playerBearId] === roomId;
+}
+
+export function roomTracesForVisit(roomId, playerBearId = null, traces = BEAR_ROOM_TRACES) {
+  if (typeof roomId !== 'string' || !roomId) return [];
+  if (isOwnBearHome(roomId, playerBearId)) return [];
+  if (!Array.isArray(traces)) return [];
+  return traces
+    .map(normalizeRoomTrace)
+    .filter(t => t && t.room === roomId && t.bearId !== playerBearId);
+}
+
+export function sanitizeRoomTracesSeen(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const id of rawList) {
+    if (typeof id !== 'string' || !VALID_ROOM_TRACE_IDS.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= MAX_ROOM_TRACES) break;
+  }
+  return out;
+}
+
+export function recordRoomTraceVisit(state, traceId) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+  if (typeof traceId !== 'string' || !VALID_ROOM_TRACE_IDS.has(traceId)) return false;
+  const clean = sanitizeRoomTracesSeen(state.roomTraces);
+  if (clean.includes(traceId)) {
+    state.roomTraces = clean;
+    return false;
+  }
+  clean.push(traceId);
+  state.roomTraces = clean.slice(0, MAX_ROOM_TRACES);
+  return true;
+}
+
+export function countRoomTracesSeen(rawList) {
+  return sanitizeRoomTracesSeen(rawList).length;
+}
+
+export function pickHomeHostLine(residentOrId, roomId, state = {}) {
+  const bearId = typeof residentOrId === 'string' ? residentOrId : residentOrId?.id;
+  if (typeof bearId !== 'string' || !VALID_BEAR_IDS.has(bearId)) return null;
+  if (typeof roomId !== 'string' || !roomId || BEAR_HOMES[bearId] !== roomId) return null;
+  if (bearId === state?.player) return null;
+  return HOME_HOST_GREETINGS[bearId] ?? null;
 }
