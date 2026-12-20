@@ -3,7 +3,7 @@ import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWal
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
-import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall, groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, renderForegroundShrubs } from './scenery.js';
+import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall, groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, renderForegroundShrubs, createCritterTextures, spawnIslandCritters, updateIslandCritters, hitTestCritter } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, trySaveAlbumPhoto, deleteAlbumPhoto, MAX_ALBUM_PHOTOS, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
@@ -202,6 +202,7 @@ async function start() {
       gsCtx.fillRect(0, 0, 64, 64);
       gsCtx.restore();
       groundShadowTex.refresh();
+      createCritterTextures(this);
       this.shadow = this.add.image(0, 0, 'ground-shadow').setOrigin(0.5, 0.55);
       this.player = this.add.sprite(0,0,profiles[0][0]);
       this.accessories = {};
@@ -1405,6 +1406,7 @@ async function start() {
       this.walkers = [];
       this.canopySprites = [];
       this.foregroundOccluders = [];
+      this.critters = [];
       this.seat = null;
       this.sleep = null;
       this.tryOnOutfit = null;
@@ -1492,6 +1494,7 @@ async function start() {
           return sprite;
         });
         this.world.push(...this.canopySprites);
+        this.critters = spawnIslandCritters(this);
         const syncResult = this.residentSync?.sync(state, 'island', residents, this.residentPoseContext, { force: true });
         this.walkers = residents.map(r => {
           const pose = syncResult?.poses.get(r.id) ?? deriveResidentPose(r, state, this.residentPoseContext);
@@ -5412,6 +5415,19 @@ async function start() {
       this.spawnFloatingGlyph(x, y, fallbackGlyph, opts.color ?? '#e36f7d', opts.stroke ?? '#fff9ec', opts.fontSize ?? 20, life);
     }
 
+    reactToCritter(critter, time = this.time?.now ?? 0) {
+      if (!critter) return;
+      critter.happyUntil = Math.max(critter.happyUntil ?? 0, time + 2600);
+      const kind = critter.spec?.kind;
+      const fx = kind === 'cat'
+        ? { key: 'heart', glyph: '♥', color: '#e36f7d' }
+        : (kind === 'bird'
+          ? { key: 'music', glyph: '♪', color: '#5f8699' }
+          : { key: 'sparkle', glyph: '✿', color: '#df9a57' });
+      const sy = (critter.sprite?.y ?? critter.y) - 14;
+      this.spawnFloatingEffect(critter.x, sy, fx.key, fx.glyph, { targetPx: 18, life: 1.4, color: fx.color });
+    }
+
     spawnCozyHeart(x, y) {
       const isHeart = Math.random() < 0.72;
       this.spawnFloatingEffect(x, y, isHeart ? 'heart' : 'sparkle', isHeart ? '♥' : '✿', {
@@ -5685,7 +5701,16 @@ async function start() {
       }
       if (this.current === map) {
         const nearby = locations.find(p => distance(x,y,p.pin) < 12);
-        const place = nearby ?? locations.find(({hit:[l,t,r,b]}) => x >= l && x <= r && y >= t && y <= b);
+        if (nearby) {
+          this.walkTarget = null;
+          return this.selectPlace(nearby);
+        }
+        const tappedCritter = hitTestCritter(this.critters, x, y, coarse ? 18 : 13);
+        if (tappedCritter) {
+          this.reactToCritter(tappedCritter, this.time?.now ?? 0);
+          return;
+        }
+        const place = locations.find(({hit:[l,t,r,b]}) => x >= l && x <= r && y >= t && y <= b);
         if (place) {
           this.walkTarget = null;
           return this.selectPlace(place);
@@ -7709,6 +7734,14 @@ async function start() {
       }
       if (this.current === map) {
         this.canopySprites.forEach((sprite,i) => { sprite.rotation = Math.sin(time/810+i*1.27)*(state.weather === 'rain' ? .049 : .023); });
+        updateIslandCritters(this.critters, {
+          weather: state.weather,
+          minutes: state.minutes,
+          time,
+          playerPos: this.position,
+          canReact: !paused && !this.sleep && !this.trackRace,
+          onReact: c => this.reactToCritter(c, time)
+        });
         if (!paused) this.updateMarathon(dt);
         if (moved) {
           const found = locations.find(p => !state.discovered.includes(p.id) && distance(x,y,roomById.get(p.room)?.outdoor ?? p.pin) < 24);

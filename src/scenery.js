@@ -411,3 +411,527 @@ export function renderHallCollectionWall(scene, showcase, anchor = [365, 228], f
   objects.push(g);
   return { objects, frameGlowCenter: [wallX, wallY] };
 }
+
+export const ISLAND_CRITTERS = Object.freeze([
+  Object.freeze({
+    id: 'cat-plaza-sun',
+    kind: 'cat',
+    variant: 'apricot',
+    name: '暖陽小橘貓',
+    point: [508, 326],
+    facing: -1,
+    reactRadius: 34,
+    phase: 0.4
+  }),
+  Object.freeze({
+    id: 'cat-plaza-calico',
+    kind: 'cat',
+    variant: 'calico',
+    name: '廣場三花貓',
+    point: [392, 286],
+    facing: 1,
+    reactRadius: 34,
+    phase: 2.1
+  }),
+  Object.freeze({
+    id: 'bird-nw-grove',
+    kind: 'bird',
+    variant: 'sky',
+    name: '林間藍雀',
+    point: [305, 130],
+    facing: 1,
+    reactRadius: 38,
+    phase: 0.9
+  }),
+  Object.freeze({
+    id: 'bird-ne-meadow',
+    kind: 'bird',
+    variant: 'sparrow',
+    name: '松林麻雀',
+    point: [510, 95],
+    facing: -1,
+    reactRadius: 38,
+    phase: 2.7
+  }),
+  Object.freeze({
+    id: 'bird-plaza-edge',
+    kind: 'bird',
+    variant: 'robin',
+    name: '草地文鳥',
+    point: [368, 372],
+    facing: 1,
+    reactRadius: 38,
+    phase: 4.3
+  }),
+  Object.freeze({
+    id: 'butterfly-plaza-w',
+    kind: 'butterfly',
+    variant: 'blossom',
+    name: '粉櫻蝶',
+    point: [340, 335],
+    facing: 1,
+    reactRadius: 40,
+    phase: 0.2
+  }),
+  Object.freeze({
+    id: 'butterfly-park-n',
+    kind: 'butterfly',
+    variant: 'sky',
+    name: '晴空藍蝶',
+    point: [177, 442],
+    facing: -1,
+    reactRadius: 40,
+    phase: 1.7
+  }),
+  Object.freeze({
+    id: 'butterfly-lighthouse-w',
+    kind: 'butterfly',
+    variant: 'butter',
+    name: '奶油黃蝶',
+    point: [650, 120],
+    facing: 1,
+    reactRadius: 40,
+    phase: 3.1
+  }),
+  Object.freeze({
+    id: 'butterfly-orchard',
+    kind: 'butterfly',
+    variant: 'lavender',
+    name: '紫苑小蝶',
+    point: [278, 174],
+    facing: -1,
+    reactRadius: 40,
+    phase: 4.8
+  })
+]);
+
+const CRITTER_PALETTES = Object.freeze({
+  cat: {
+    apricot: { coat: '#e4b07b', patch: '#cf8e57', belly: '#fbf2e0', ear: '#eab4ad' },
+    calico: { coat: '#f6ebd7', patch: '#c9885b', spot2: '#6b5e54', belly: '#fff9ed', ear: '#e8b3ab' }
+  },
+  bird: {
+    sky: { body: '#89a5b6', wing: '#6d8a9c', belly: '#f7f1e3', cheek: '#e8a89f' },
+    sparrow: { body: '#b78b68', wing: '#8f6749', belly: '#f7eedb', cheek: '#e2a395' },
+    robin: { body: '#9b8d83', wing: '#7c6f66', belly: '#eab0a2', cheek: '#df8c7f' }
+  },
+  butterfly: {
+    blossom: { wing: '#f2b5c4', rim: '#c77c8f', glow: '#fde8ee' },
+    sky: { wing: '#9ecbe0', rim: '#5f91ab', glow: '#eaf6fc' },
+    butter: { wing: '#f6db8f', rim: '#c5a24f', glow: '#fff6d6' },
+    lavender: { wing: '#c9b6e2', rim: '#8872a8', glow: '#f1ebfa' }
+  }
+});
+
+export function isCritterActive(spec, weather = 'sunny', minutes = 495) {
+  if (!spec || weather === 'rain') return false;
+  const m = Number.isFinite(minutes) ? ((minutes % 1440) + 1440) % 1440 : 495;
+  if (spec.kind === 'butterfly') return m >= 360 && m < 1110;
+  if (spec.kind === 'bird') return m >= 340 && m < 1170;
+  return m >= 360 && m < 1260;
+}
+
+export function critterPoseAt(spec, timeMs = 0, options = {}) {
+  const [bx, by] = spec?.point ?? [0, 0];
+  const t = Number.isFinite(timeMs) ? timeMs / 1000 : 0;
+  const phase = Number.isFinite(spec?.phase) ? spec.phase : 0;
+  const happy = Boolean(options.happy);
+  const baseFacing = spec?.facing === -1 ? -1 : 1;
+
+  if (spec?.kind === 'cat') {
+    const purrJump = happy ? Math.abs(Math.sin(t * 5.2 + phase)) * 1.4 : 0;
+    const facing = Number.isFinite(options.playerX) && happy && Math.abs(options.playerX - bx) > 4
+      ? (options.playerX >= bx ? 1 : -1)
+      : baseFacing;
+    return {
+      x: bx,
+      y: by,
+      drawY: +(by - purrJump).toFixed(2),
+      depth: by,
+      scaleX: 1,
+      scaleY: +(1 + Math.sin(t * 2.1 + phase) * 0.025).toFixed(3),
+      rotation: happy ? +(Math.sin(t * 6.5) * 0.045).toFixed(3) : 0,
+      flipX: facing < 0,
+      frameVariant: happy ? 'happy' : 'idle',
+      shadowWidth: 16.5,
+      shadowHeight: 5.6,
+      shadowAlpha: 0.72
+    };
+  }
+
+  if (spec?.kind === 'bird') {
+    const stepRate = 0.75;
+    const progress = t * stepRate + phase;
+    const cycleIdx = Math.floor(progress / 3);
+    const local = progress % 3;
+    const prevX = bx + Math.sin(phase + (cycleIdx - 1) * 1.7) * 5.5;
+    const prevY = by + Math.cos(phase + (cycleIdx - 1) * 1.3) * 2.4;
+    const nextX = bx + Math.sin(phase + cycleIdx * 1.7) * 5.5;
+    const nextY = by + Math.cos(phase + cycleIdx * 1.3) * 2.4;
+    const hopT = local > 2 ? (local - 2) : 0;
+    const x = +(prevX + (nextX - prevX) * hopT).toFixed(2);
+    const y = +(prevY + (nextY - prevY) * hopT).toFixed(2);
+    const hopLift = happy
+      ? Math.abs(Math.sin(t * 8.2 + phase)) * 4.4
+      : (hopT > 0 ? Math.sin(hopT * Math.PI) * 4.2 : 0);
+    const facing = Number.isFinite(options.playerX) && happy && Math.abs(options.playerX - x) > 3
+      ? (options.playerX >= x ? 1 : -1)
+      : (nextX >= prevX ? 1 : -1);
+    return {
+      x,
+      y,
+      drawY: +(y - hopLift).toFixed(2),
+      depth: y,
+      scaleX: 1,
+      scaleY: 1,
+      rotation: happy ? +(Math.sin(t * 9) * 0.06).toFixed(3) : 0,
+      flipX: facing < 0,
+      frameVariant: hopLift > 1.1 ? 'hop' : 'idle',
+      shadowWidth: +(9.6 - hopLift * 0.35).toFixed(2),
+      shadowHeight: +(3.5 - hopLift * 0.12).toFixed(2),
+      shadowAlpha: 0.65
+    };
+  }
+
+  const speed = happy ? 1.45 : 0.92;
+  const angle = t * speed + phase;
+  const radiusX = happy ? 6.5 : 10.5;
+  const x = +(bx + Math.cos(angle) * radiusX).toFixed(2);
+  const y = +(by + Math.sin(angle * 2) * 3.8).toFixed(2);
+  const hover = 10 + Math.sin(t * 3.2 + phase) * 2.4;
+  return {
+    x,
+    y,
+    drawY: +(y - hover).toFixed(2),
+    depth: +(y + 1).toFixed(2),
+    scaleX: 1,
+    scaleY: 1,
+    rotation: +(Math.cos(angle) * 0.16).toFixed(3),
+    flipX: Math.sin(angle) < 0,
+    frameVariant: Math.sin(t * (happy ? 18 : 11) + phase) > 0 ? 'open' : 'fold',
+    shadowWidth: 7.2,
+    shadowHeight: 2.6,
+    shadowAlpha: 0.44
+  };
+}
+
+function makeCritterCanvasTexture(scene, key, w, h, drawFn) {
+  if (!scene?.textures || scene.textures.exists(key)) return;
+  const tex = scene.textures.createCanvas(key, w, h);
+  const ctx = tex.context;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  drawFn(ctx, w, h);
+  ctx.restore();
+  tex.refresh();
+}
+
+export function createCritterTextures(scene) {
+  if (!scene?.textures) return;
+  for (const [variant, pal] of Object.entries(CRITTER_PALETTES.cat)) {
+    for (const mood of ['idle', 'happy']) {
+      const key = `critter-cat-${variant}-${mood}`;
+      makeCritterCanvasTexture(scene, key, 30, 26, ctx => {
+        const happy = mood === 'happy';
+        // Tail
+        ctx.strokeStyle = pal.patch;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        if (happy) {
+          ctx.moveTo(8, 19);
+          ctx.quadraticCurveTo(3, 12, 7, 7);
+        } else {
+          ctx.moveTo(9, 20);
+          ctx.quadraticCurveTo(3, 21, 5, 16);
+        }
+        ctx.stroke();
+
+        // Cozy loaf body
+        ctx.fillStyle = pal.coat;
+        ctx.beginPath();
+        ctx.ellipse(14.5, 18.5, 7.2, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.patch;
+        ctx.beginPath();
+        ctx.ellipse(12, 16.8, 3.6, 2.5, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        if (pal.spot2) {
+          ctx.fillStyle = pal.spot2;
+          ctx.beginPath();
+          ctx.ellipse(16.5, 17.5, 2.6, 2.1, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(82, 62, 46, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(14.5, 18.5, 7.2, 5.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Round head & ears
+        const hy = happy ? 11.2 : 12.2;
+        ctx.fillStyle = pal.coat;
+        ctx.beginPath();
+        ctx.arc(20, hy, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Ears
+        for (const [ex, tipX, col] of [[16.5, 15.2, pal.patch], [22.8, 24.2, pal.spot2 ?? pal.patch]]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(ex - 1.5, hy - 3.5);
+          ctx.lineTo(tipX, hy - 8.2);
+          ctx.lineTo(ex + 2.1, hy - 4.2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = pal.ear;
+          ctx.beginPath();
+          ctx.moveTo(ex - 0.5, hy - 4.2);
+          ctx.lineTo(tipX, hy - 6.8);
+          ctx.lineTo(ex + 1.2, hy - 4.6);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(82, 62, 46, 0.55)';
+        ctx.beginPath();
+        ctx.arc(20, hy, 5.2, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Face
+        ctx.fillStyle = pal.belly;
+        ctx.beginPath();
+        ctx.ellipse(20.6, hy + 1.5, 3.2, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#4a382b';
+        ctx.lineWidth = 1;
+        if (happy) {
+          for (const ex of [18.5, 22.3]) {
+            ctx.beginPath();
+            ctx.arc(ex, hy - 0.2, 1.1, Math.PI, 0, false);
+            ctx.stroke();
+          }
+        } else {
+          for (const ex of [18.5, 22.3]) {
+            ctx.beginPath();
+            ctx.arc(ex, hy + 0.2, 1.0, 0, Math.PI, false);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = '#df8d7e';
+        ctx.beginPath();
+        ctx.arc(17.2, hy + 1.5, 0.9, 0, Math.PI * 2);
+        ctx.arc(23.6, hy + 1.5, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d47c71';
+        ctx.beginPath();
+        ctx.arc(20.7, hy + 1.1, 0.75, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  }
+
+  for (const [variant, pal] of Object.entries(CRITTER_PALETTES.bird)) {
+    for (const pose of ['idle', 'hop']) {
+      const key = `critter-bird-${variant}-${pose}`;
+      makeCritterCanvasTexture(scene, key, 22, 22, ctx => {
+        const hopping = pose === 'hop';
+        // Tiny legs
+        ctx.strokeStyle = '#6b5340';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(9.5, 16.5);
+        ctx.lineTo(9, hopping ? 19 : 20);
+        ctx.moveTo(12.5, 16.5);
+        ctx.lineTo(13, hopping ? 19 : 20);
+        ctx.stroke();
+
+        // Tail
+        ctx.fillStyle = pal.wing;
+        ctx.beginPath();
+        ctx.moveTo(7, 13.5);
+        ctx.lineTo(2.2, hopping ? 10 : 12);
+        ctx.lineTo(4.2, hopping ? 13.2 : 15);
+        ctx.closePath();
+        ctx.fill();
+
+        // Plump body & head
+        ctx.fillStyle = pal.body;
+        ctx.beginPath();
+        ctx.ellipse(11, 13.2, 5.2, 4.4, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.belly;
+        ctx.beginPath();
+        ctx.ellipse(12.2, 14.2, 3.6, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wing (flutters up when hopping)
+        ctx.fillStyle = pal.wing;
+        ctx.beginPath();
+        if (hopping) {
+          ctx.ellipse(9.5, 9.8, 4.2, 2.2, -0.55, 0, Math.PI * 2);
+        } else {
+          ctx.ellipse(9.8, 13, 3.8, 2.3, -0.15, 0, Math.PI * 2);
+        }
+        ctx.fill();
+
+        // Soft pencil outline
+        ctx.strokeStyle = 'rgba(72, 58, 46, 0.52)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(11, 13.2, 5.2, 4.4, -0.15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Eye, blush & beak
+        ctx.fillStyle = '#332922';
+        ctx.beginPath();
+        ctx.arc(13.8, 11.4, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pal.cheek;
+        ctx.beginPath();
+        ctx.arc(12.5, 12.6, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e5a24a';
+        ctx.beginPath();
+        ctx.moveTo(15.8, 11.2);
+        ctx.lineTo(18.8, 12.1);
+        ctx.lineTo(15.6, 12.9);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+  }
+
+  for (const [variant, pal] of Object.entries(CRITTER_PALETTES.butterfly)) {
+    for (const flap of ['open', 'fold']) {
+      const key = `critter-butterfly-${variant}-${flap}`;
+      makeCritterCanvasTexture(scene, key, 20, 18, ctx => {
+        const open = flap === 'open';
+        const rx = open ? 4.3 : 2.1;
+        const dx = open ? 4.2 : 2.1;
+        ctx.globalAlpha = 0.9;
+        for (const sign of [-1, 1]) {
+          ctx.fillStyle = pal.wing;
+          ctx.beginPath();
+          ctx.ellipse(10 + sign * dx, 7.6, rx, 3.6, sign * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.glow;
+          ctx.beginPath();
+          ctx.ellipse(10 + sign * dx * 0.85, 7.4, rx * 0.45, 1.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.wing;
+          ctx.beginPath();
+          ctx.ellipse(10 + sign * dx * 0.72, 11.6, rx * 0.72, 2.5, -sign * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = pal.rim;
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.ellipse(10 + sign * dx, 7.6, rx, 3.6, sign * 0.25, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#5a4636';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(10, 5.4);
+        ctx.lineTo(10, 13.5);
+        ctx.stroke();
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(10, 5.6);
+        ctx.quadraticCurveTo(8.3, 3.2, 7.6, 3.0);
+        ctx.moveTo(10, 5.6);
+        ctx.quadraticCurveTo(11.7, 3.2, 12.4, 3.0);
+        ctx.stroke();
+      });
+    }
+  }
+}
+
+export function spawnIslandCritters(scene, defs = ISLAND_CRITTERS) {
+  if (!scene?.add || !Array.isArray(defs)) return [];
+  createCritterTextures(scene);
+  return defs.map(spec => {
+    const [x, y] = spec.point;
+    const initTex = `critter-${spec.kind}-${spec.variant}-${spec.kind === 'butterfly' ? 'open' : 'idle'}`;
+    const shadow = scene.add.image(x, y, 'ground-shadow')
+      .setOrigin(0.5, 0.55)
+      .setDepth(y - 0.12);
+    const originY = spec.kind === 'butterfly' ? 0.5 : 0.88;
+    const sprite = scene.add.image(x, y, initTex)
+      .setOrigin(0.5, originY)
+      .setDepth(y);
+    scene.world?.push(shadow, sprite);
+    return {
+      spec,
+      shadow,
+      sprite,
+      x,
+      y,
+      active: true,
+      happyUntil: 0,
+      lastReactAt: -30000
+    };
+  });
+}
+
+export function updateIslandCritters(critters, opts = {}) {
+  if (!Array.isArray(critters) || !critters.length) return;
+  const weather = opts.weather ?? 'sunny';
+  const minutes = opts.minutes ?? 495;
+  const time = opts.time ?? 0;
+  const playerPos = opts.playerPos;
+  const canReact = Boolean(opts.canReact && playerPos);
+  const onReact = opts.onReact;
+
+  for (const c of critters) {
+    const active = isCritterActive(c.spec, weather, minutes);
+    c.active = active;
+    if (!active) {
+      if (c.sprite.visible) c.sprite.setVisible(false);
+      if (c.shadow.visible) c.shadow.setVisible(false);
+      continue;
+    }
+    const dist = playerPos ? Math.hypot(playerPos.x - c.x, playerPos.y - c.y) : Infinity;
+    if (canReact && dist < (c.spec.reactRadius ?? 36)) {
+      c.happyUntil = Math.max(c.happyUntil, time + 2600);
+      if (time - c.lastReactAt > 12000) {
+        c.lastReactAt = time;
+        onReact?.(c);
+      }
+    }
+    const happy = time < c.happyUntil;
+    const pose = critterPoseAt(c.spec, time, { happy, playerX: happy ? playerPos?.x : undefined });
+    c.x = pose.x;
+    c.y = pose.y;
+    const texKey = `critter-${c.spec.kind}-${c.spec.variant}-${pose.frameVariant}`;
+    if (c.sprite.texture?.key !== texKey) c.sprite.setTexture(texKey);
+    c.sprite
+      .setPosition(pose.x, pose.drawY)
+      .setDepth(pose.depth)
+      .setFlipX(pose.flipX)
+      .setScale(pose.scaleX, pose.scaleY)
+      .setRotation(pose.rotation)
+      .setVisible(true);
+    c.shadow
+      .setPosition(pose.x, pose.y)
+      .setDisplaySize(pose.shadowWidth, pose.shadowHeight)
+      .setDepth(pose.y - 0.12)
+      .setAlpha(pose.shadowAlpha)
+      .setVisible(true);
+  }
+}
+
+export function hitTestCritter(critters, x, y, radius = 14) {
+  if (!Array.isArray(critters)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const c of critters) {
+    if (!c.active || !c.sprite?.visible) continue;
+    const targetY = c.spec.kind === 'butterfly' ? c.sprite.y : c.sprite.y - 7;
+    const d = Math.hypot(x - c.sprite.x, y - targetY);
+    if (d <= radius && d < bestDist) {
+      best = c;
+      bestDist = d;
+    }
+  }
+  return best;
+}
