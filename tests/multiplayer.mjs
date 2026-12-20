@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createServer } from '../server.mjs';
 import { createMultiplayer, applyWorldSync } from '../src/multiplayer.js';
-import { setResidentSchedules, residentActivityFor } from '../src/activities.js';
+import { setResidentSchedules, residentActivityFor, deriveResidentIdleAction } from '../src/activities.js';
 
 const schedules = JSON.parse(fs.readFileSync(new URL('../assets/characters/schedules.json', import.meta.url), 'utf8'));
 setResidentSchedules(schedules);
@@ -296,6 +296,14 @@ try {
     assert.ok(hB.getSyncs() > prevSyncs, `syncResidentVisibility must fire on time advance to ${mins}`);
     const actualOnIsland = allBears.filter(id => residentActivityFor(id, hB.state).room === 'island');
     assert.deepEqual(actualOnIsland, onIsland, `Unexpected island residents at minutes=${mins}`);
+    await waitUntil(() => hC.state.minutes === mins, `C time sync to ${mins}`);
+    for (const id of allBears) {
+      assert.deepEqual(
+        deriveResidentIdleAction(id, hB.state, { room: 'island' }),
+        deriveResidentIdleAction(id, hC.state, { room: 'island' }),
+        `Consistent idle micro-action for ${id} at minutes=${mins}`
+      );
+    }
   }
 
   // Wraparound normalization (> 1440 and < 0)

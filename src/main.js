@@ -7,7 +7,7 @@ import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, rende
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, trySaveAlbumPhoto, deleteAlbumPhoto, MAX_ALBUM_PHOTOS, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
-import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, buildPhotoMetadata, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItems, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, consumeHolidayBannerNotice, pickWakeUpDreamPrompt, buildYesterdayRecapSnapshot, recordDreamJournalEntry, buildIslandDiarySnapshot, recordIslandDiaryEntry, roomTracesForVisit, recordRoomTraceVisit, countRoomTracesSeen, MAX_ROOM_TRACES, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
+import { TREASURES, MARATHON_CHECKPOINT_INDICES, SHOP_TREATS, ARTISAN_TREATS, BEAR_KEEPSAKES, EMOTES, POSTCARD_STAMPS, TRACK_GATES, TRACK_BOOST_SPOTS, TRACK_RIVALS, FISH_CATALOG, BEACH_HUNT_SPOTS, BEACH_SHELLS, EFFECT_ASSETS, INDOOR_BEAR_VISITS, FOUNTAIN_FORTUNES, formatRunTime, dailyFindsForRoom, dailyTreatForShop, dailyShopSpecial, shopMenuForPeriod, treatById, dailyWishForBear, giftReaction, residentDialogue, pickPlayerDialogueChoices, residentSchedule, setResidents, setResidentSchedules, setResidentInteractions, setResidentLocationDialogues, setWeatherMoodDialogues, setStargazeDialogues, setMorningDreamDialogues, markMorningDreamTalked, setWalkChallengeDialogues, setMayorPetitions, setApproachDialogues, setCampaignData, setHiddenSpots, setShopSpecials, setClothingCatalog, setIslandMilestones, setHarborVisitors, harborVisitorForDay, harborVisitorDialogue, setDailySurprises, dailySurpriseForDay, recordDailySurprise, buildHallCollectionShowcase, buildPhotoMetadata, computeMayorSeatPlacement, DEFAULT_PLAYER_STROLL_MAX_SECONDS, canInviteResidentStroll, pickPlayerStrollLandmarks, evaluatePlayerStrollStatus, pickPlayerStrollLine, createFishingSession, advanceFishingSession, evaluateFishingReel, createGatherFeedback, advanceGatherFeedback, createGatherNotifyThrottler, unlockedIslandDecorations, clothingItems, clothingItemById, sanitizeOutfit, effectiveOutfit, getClothingShopHighlights, pickOutfitCommentLine, markOutfitCommented, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, getHiddenSpots, findNearbyHiddenSpot, recordHiddenSpotDiscovery, countDiscoveredHiddenSpots, residentPersonalitySummary, evaluateResidentEncounter, evaluateCompanionStroll, canResidentInteract, isOutdoorRoom, isMayorOfficeHours, evaluateMayorPetition, evaluateMayorInauguration, recordMayorInauguration, policyRallyWindowFor, isNearTownHallPlaza, evaluatePolicyRally, recordPolicyRally, evaluateElectionCeremony, recordElectionCeremony, approachTimingFor, canResidentApproachPlayer, evaluateResidentApproach, recordResidentApproach, residentActivityFor, nextMailboxLetter, triggerEventLetter, recordWeatherAndCheckRainLetter, markEventLetterRead, predictWeatherForDay, resolveTomorrowWeather, getTomorrowWeatherForecast, buildTrackMetrics, sampleTrackLoop, distanceToTrack, pickRandomCatch, pickFishingLine, countCaughtFish, recordFishCatch, countCollectedTreasures, periodFromMinutes, dailyGoalsForDay, ensureDailyGoalsState, completeDailyWishGoal, residentLocationFor, currentMayorId, indoorVisitForBear, hallNoticeLines, buildMayorHistoryRecords, hasMayorPolicy, scenePolicyEffectHints, LIBRARY_EXCERPTS, dailyEventForDay, recordLeaderboardRun, createWalkChallengeSession, advanceWalkChallenge, recordWalkChallengeCompletion, pickWalkChallengeCongrats, deriveResidentPose, createResidentSyncManager, deriveResidentIdleAction, evaluateResidentIdlePose, getAcceptedNickname, recordResidentInteraction, evaluateNicknameProposal, acceptNicknameProposal, declineNicknameProposal, resolveItemImage, resolveEffectImage, recordWeeklyMilestone, seasonForDay, consumeHolidayBannerNotice, pickWakeUpDreamPrompt, buildYesterdayRecapSnapshot, recordDreamJournalEntry, buildIslandDiarySnapshot, recordIslandDiaryEntry, roomTracesForVisit, recordRoomTraceVisit, countRoomTracesSeen, MAX_ROOM_TRACES, sendLocationPostcard, advancePostcardReplies, deliverDuePostcardReplies, resetPostcardDay, POSTCARD_REPLY_DELAY_MINUTES, CANDIDATE_SUPPORT_LABEL, canSupportCandidate, expressCandidateSupport } from './activities.js?v=85';
 import { mountElectionUi } from './election-ui.js?v=85';
 import { createMultiplayer, applyWorldSync } from './multiplayer.js?v=67';
 
@@ -1516,9 +1516,11 @@ async function start() {
           const start = walkable(map, ...rawStart) ? rawStart : patrol[0];
           const profile = characters.get(r.sprite);
           const wScale = profile.sizeScale ?? 1;
+          const baseDisplayWidth = profile.displayWidth * .83 * wScale;
+          const baseDisplayHeight = profile.displayHeight * .83 * wScale;
           const sprite = this.add.sprite(...start, r.sprite, profile.idle[act.facing ?? 'down'] ?? profile.idle.down)
             .setOrigin(...profile.origin)
-            .setDisplaySize(profile.displayWidth * .83 * wScale, profile.displayHeight * .83 * wScale)
+            .setDisplaySize(baseDisplayWidth, baseDisplayHeight)
             .setDepth(start[1]);
           const shadow = this.add.image(...start, 'ground-shadow')
             .setOrigin(0.5, 0.55)
@@ -1529,6 +1531,8 @@ async function start() {
             sprite,
             shadow,
             scale: wScale,
+            baseDisplayWidth,
+            baseDisplayHeight,
             data: r,
             profile,
             pos: { x: start[0], y: start[1] },
@@ -2177,9 +2181,11 @@ async function start() {
       const targetPt = walkable(destination, ...initialTarget) ? initialTarget : destination.spawn;
       const startPt = atDoor && doorPt && walkable(destination, ...doorPt) ? doorPt : targetPt;
       const py = startPt[1] * this.floorScale;
+      const baseDisplayWidth = profile.displayWidth * scale;
+      const baseDisplayHeight = profile.displayHeight * scale;
       const sprite = this.add.sprite(startPt[0], py, r.sprite, profile.idle[visit.facing] ?? profile.idle.down)
         .setOrigin(...profile.origin)
-        .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
+        .setDisplaySize(baseDisplayWidth, baseDisplayHeight)
         .setDepth(startPt[1]);
       const shadow = this.add.image(startPt[0], py, 'ground-shadow')
         .setOrigin(0.5, 0.55)
@@ -2189,6 +2195,8 @@ async function start() {
       const walker = {
         sprite,
         shadow,
+        baseDisplayWidth,
+        baseDisplayHeight,
         data: r,
         profile,
         scale,
@@ -7192,6 +7200,12 @@ async function start() {
         if (moving) walker.facing = faceAlong(pos.x - oldX, (pos.y - oldY) * this.floorScale, walker.facing ?? 'down');
         return moving;
       };
+      const resetIdlePose = w => {
+        if (w.baseDisplayWidth && w.baseDisplayHeight) {
+          w.sprite.setDisplaySize(w.baseDisplayWidth, w.baseDisplayHeight);
+        }
+        w.sprite.setAngle(0);
+      };
       const sf = this.weatherShadowFactor ?? 1;
       this.walkers.forEach((walker,i) => {
         const {sprite,shadow,profile,indoorVisit,pos,vel} = walker;
@@ -7199,12 +7213,14 @@ async function start() {
         if (walker === this.talkingResident && !walker.seatState && !walker.sleepState) {
           const face = faceAlong(this.position.x - pos.x,(this.position.y - pos.y) * this.floorScale,walker.facing ?? 'down');
           walker.facing = face;
+          resetIdlePose(walker);
           shadow?.setAlpha(sf);
           sprite.setFrame(profile.idle[face]);
           return;
         }
         if (walker.encounter || walker.approach?.phase === 'think') {
           const footY = pos.y * this.floorScale;
+          resetIdlePose(walker);
           shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1).setAlpha(sf);
           sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(profile.idle[walker.facing ?? 'down']);
           return;
@@ -7218,6 +7234,7 @@ async function start() {
           } else if (walker.sleepState && walker.sleepState.phase !== 'approach') {
             this.renderResidentSleep(walker, 0);
           } else {
+            resetIdlePose(walker);
             shadow?.setAlpha(sf);
             sprite.setFrame(profile.idle[walker.facing ?? 'down']);
           }
@@ -7496,9 +7513,28 @@ async function start() {
           }
         }
         const footY = pos.y * this.floorScale;
-        const frame = gaitFrame(profile, walker.facing ?? 'down', moving, walker.walkDistance, time, strideScale);
+        const allowIdleMicro = !moving && !walker.seatState && !walker.sleepState && !walker.approach && !walker.stroll && !(this.playerStroll && walker === this.playerStroll.resident);
+        const idleAction = allowIdleMicro
+          ? deriveResidentIdleAction(walker.data.id, state, { room: this.current?.id, isMoving: false })
+          : null;
+        const idlePose = allowIdleMicro ? evaluateResidentIdlePose(idleAction, time, i * 1.4) : null;
+        const displayFacing = (idlePose?.facing && !indoorVisit?.facing) ? idlePose.facing : (walker.facing ?? 'down');
+        const frame = gaitFrame(profile, displayFacing, moving, walker.walkDistance, time, strideScale);
         shadow?.setPosition(pos.x, footY).setDepth(pos.y - 0.1).setAlpha(this.weatherShadowFactor ?? 1);
         sprite.setPosition(pos.x, footY).setDepth(pos.y).setFrame(frame);
+        if (idlePose && walker.baseDisplayWidth && walker.baseDisplayHeight) {
+          sprite.setDisplaySize(walker.baseDisplayWidth * idlePose.scaleX, walker.baseDisplayHeight * idlePose.scaleY);
+          sprite.setAngle(idlePose.angle);
+        } else {
+          resetIdlePose(walker);
+        }
+        if (idleAction && sprite.visible && !this.sleep && !this.seat && !this.trackRace
+          && idleAction.slot !== walker.lastIdleSlot && idleAction.phase >= 0.12 && idleAction.phase <= 0.55
+          && time - (walker.lastIdleGlyphAt ?? -30000) > 9000) {
+          walker.lastIdleSlot = idleAction.slot;
+          walker.lastIdleGlyphAt = time;
+          this.spawnFloatingGlyph(pos.x, footY - 26, idleAction.icon, idleAction.color, '#fffaf0', 13, 1.25);
+        }
         if (this.current === map && sprite.visible && !this.sleep && !this.seat && !this.trackRace) {
           const distToPlayer = Math.hypot(pos.x - this.position.x, pos.y - this.position.y);
           if (distToPlayer < 32 && time - (walker.lastGreetAt ?? -30000) > 22000) {
