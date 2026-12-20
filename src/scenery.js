@@ -1,5 +1,82 @@
+export function groundShadowSize(scale = 1, floorScale = 1, visualMultiplier = 1) {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const fs = Number.isFinite(floorScale) && floorScale > 0 ? floorScale : 1;
+  const vm = Number.isFinite(visualMultiplier) && visualMultiplier > 0 ? visualMultiplier : 1;
+  return {
+    width: +(24 * s * vm).toFixed(2),
+    height: +(8.4 * s * fs * vm).toFixed(2)
+  };
+}
+
+export function canopyAnchorDepth(x, y, r) {
+  const cy = Number.isFinite(y) ? y : 0;
+  const cr = Number.isFinite(r) && r > 0 ? r : 0;
+  return +(cy + cr * 0.72).toFixed(2);
+}
+
+export function computeForegroundAlpha(occluder, actors = []) {
+  if (!occluder || !Array.isArray(actors) || !actors.length) return 1;
+  const minAlpha = Number.isFinite(occluder.minAlpha) ? Math.max(0.2, Math.min(1, occluder.minAlpha)) : 0.65;
+  for (const actor of actors) {
+    if (!actor || !Number.isFinite(actor.x) || !Number.isFinite(actor.y)) continue;
+    if (actor.y < occluder.depth && actor.y >= occluder.topY && Math.abs(actor.x - occluder.x) <= occluder.rx) {
+      return minAlpha;
+    }
+  }
+  return 1;
+}
+
+export const OUTDOOR_FOREGROUND_SHRUBS = Object.freeze({
+  park: Object.freeze([
+    Object.freeze({ x: 135, y: 252, palette: [0xf6c5cc, 0xfaf0d7] }),
+    Object.freeze({ x: 315, y: 252, palette: [0xf8e5a8, 0xd8d0f2] }),
+    Object.freeze({ x: 575, y: 252, palette: [0xd8d0f2, 0xfaf0d7] }),
+    Object.freeze({ x: 755, y: 252, palette: [0xf6c5cc, 0xf8e5a8] })
+  ]),
+  beach: Object.freeze([
+    Object.freeze({ x: 74, y: 142, palette: [0xa9c497, 0xf4dfaa] }),
+    Object.freeze({ x: 805, y: 138, palette: [0x9dc290, 0xf4c8b8] })
+  ])
+});
+
+function paintWatercolorShrub(g, seed = 0, palette = [0xe3b377, 0xd19a83]) {
+  g.fillStyle(0x4c4b35, 0.2).fillEllipse(0, 1.5, 22, 7.5);
+  g.fillStyle(0x5b7f55, 0.84).fillEllipse(-4.5, -2.5, 13, 8.5).fillEllipse(4.5, -2, 12.5, 8);
+  g.fillStyle(0x749b6a, 0.88).fillEllipse(0, -5, 14, 9).fillEllipse(-6, -4.5, 8.5, 6.5).fillEllipse(6, -4, 8.5, 6.5);
+  for (let j = 0; j < 6; j++) {
+    const px = Math.sin(seed * 13 + j * 1.9) * 6.8;
+    const py = -4.5 - Math.abs(Math.cos(seed * 7 + j * 2.3)) * 5.2;
+    g.lineStyle(1, 0x4f6d4a, 0.72).lineBetween(px, py + 3.2, px, py);
+    g.fillStyle(palette[j % palette.length], 0.94).fillCircle(px, py, 2.05);
+    g.fillStyle(0xfff5d8, 0.9).fillCircle(px, py, 0.75);
+  }
+}
+
+export function renderForegroundShrubs(scene, sceneId, floorScale = 1) {
+  const spots = OUTDOOR_FOREGROUND_SHRUBS[sceneId] ?? [];
+  const objects = [];
+  const foregrounds = [];
+  if (!scene || !spots.length) return { objects, foregrounds };
+  spots.forEach((spot, idx) => {
+    const g = scene.add.graphics({ x: spot.x, y: spot.y * floorScale }).setDepth(spot.y);
+    paintWatercolorShrub(g, idx + 3, spot.palette);
+    objects.push(g);
+    foregrounds.push({
+      sprite: g,
+      x: spot.x,
+      y: spot.y,
+      rx: 14,
+      topY: spot.y - 16,
+      depth: spot.y,
+      minAlpha: 0.74
+    });
+  });
+  return { objects, foregrounds };
+}
+
 export function scenery(scene, config) {
   const lamps = [];
+  const foregrounds = [];
   const objects = config.props.map(([type,x,y],i) => {
     const g = scene.add.graphics({x,y}).setDepth(y);
     const shadow = (w,h) => g.fillStyle(0x4c4b35,0.28).fillEllipse(1,1,w,h);
@@ -27,16 +104,20 @@ export function scenery(scene, config) {
       g.fillStyle(0xc4a379).fillRoundedRect(-7,-12,13,5,1);
       g.lineStyle(1,0x765538).lineBetween(-4,-10,3,-10);
     } else {
-      for (let j=0; j<6; j++) {
-        const px = Math.sin(i * 16 + j * 7.3)*8;
-        const py = Math.cos(i * 43 + j * 5.7)*4;
-        g.lineStyle(1,0x526449,0.8).lineBetween(px,py,px+1,py-4);
-        g.fillStyle(j % 2 ? 0xe3b377 : 0xd19a83,0.93).fillCircle(px+1,py-4,1.55);
-      }
+      paintWatercolorShrub(g, i, [0xe3b377, 0xd19a83]);
+      foregrounds.push({
+        sprite: g,
+        x,
+        y,
+        rx: 14,
+        topY: y - 16,
+        depth: y,
+        minAlpha: 0.74
+      });
     }
     return g;
   });
-  return {objects,lamps};
+  return {objects,lamps,foregrounds};
 }
 
 export function floorDetails(scene, roads) {
@@ -71,6 +152,7 @@ const MILESTONE_PALETTES = {
 export function renderMilestoneDecor(scene, spots, floorScale = 1) {
   const objects = [];
   const lamps = [];
+  const foregrounds = [];
   for (const spot of spots ?? []) {
     const [x, y] = spot.point ?? [0, 0];
     const wy = y * floorScale;
@@ -121,8 +203,20 @@ export function renderMilestoneDecor(scene, spots, floorScale = 1) {
       });
     }
     objects.push(g);
+    if (spot.kind === 'bench-trim' || spot.kind === 'flower-bed') {
+      foregrounds.push({
+        sprite: g,
+        x,
+        y,
+        rx: 14,
+        topY: y - 16,
+        depth: y,
+        minAlpha: 0.76,
+        fromMilestone: true
+      });
+    }
   }
-  return { objects, lamps };
+  return { objects, lamps, foregrounds };
 }
 
 function parseHexColor(hex, fallback) {

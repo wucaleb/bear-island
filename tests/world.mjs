@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import {walkable, findPath} from '../src/collision.mjs';
 import {setHiddenSpots, getHiddenSpots, setClothingCatalog, getClothingCatalog, clothingCategories, clothingItems, resolveClothingImage, resolveClothingWearArt, clothingAssetTextureKey, setIslandMilestones, islandMilestoneSpots, setHarborVisitors, getHarborVisitors, harborVisitorForDay, setDailySurprises, getDailySurprises, PLAYER_STROLL_LANDMARKS, MAYOR_SEAT, computeMayorSeatPlacement, BEAR_ROOM_TRACES, MAX_ROOM_TRACES} from '../src/activities.js';
 import {clothingAnchorProfile, paintClothingAccessory} from '../src/walking-art.js';
+import {groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, OUTDOOR_FOREGROUND_SHRUBS} from '../src/scenery.js';
 
 const read = path => JSON.parse(fs.readFileSync(new URL('../assets/' + path,import.meta.url),'utf8'));
 const map = read('maps/island.json');
@@ -503,5 +504,41 @@ for (const trace of BEAR_ROOM_TRACES) {
     assert.ok(Math.hypot(pt[0] - trace.point[0], pt[1] - trace.point[1]) >= 40, `${trace.id} stays clear of existing room point ${pt}`);
   }
 }
+
+// Bear soft ground shadows & foreground canopy/shrub depth layer (#178)
+const baseShadow = groundShadowSize(1, 1, 1);
+const zionShadow = groundShadowSize(0.65, 1, 1);
+const indoorShadow = groundShadowSize(1, 0.72, 1);
+assert.equal(baseShadow.width, 24);
+assert.ok(zionShadow.width < baseShadow.width && zionShadow.height < baseShadow.height, 'zion shadow scales down with sizeScale');
+assert.equal(indoorShadow.width, baseShadow.width, 'horizontal shadow width matches scale');
+assert.ok(indoorShadow.height < baseShadow.height, 'vertical shadow height scales with indoor floorScale');
+
+const canopies = read('plants/canopies.json');
+for (const [cx, cy, r] of canopies) {
+  const depth = canopyAnchorDepth(cx, cy, r);
+  assert.ok(depth > cy && depth < cy + r, `canopy anchor depth ${depth} sits between center ${cy} and rim ${cy + r}`);
+  const testOcc = { x: cx, rx: r * 0.92, topY: cy - r * 0.9, depth, minAlpha: 0.56 };
+  assert.equal(computeForegroundAlpha(testOcc, [{ x: cx, y: cy }]), 0.56, 'actor behind canopy softens foreground alpha');
+  assert.equal(computeForegroundAlpha(testOcc, [{ x: cx, y: depth + 2 }]), 1, 'actor in front of canopy keeps full alpha');
+}
+
+for (const [sceneId, spots] of Object.entries(OUTDOOR_FOREGROUND_SHRUBS)) {
+  const r = roomById.get(sceneId);
+  assert.ok(r, `outdoor foreground shrubs reference valid area ${sceneId}`);
+  for (const spot of spots) {
+    assert.ok(Math.hypot(r.exit[0] - spot.x, r.exit[1] - spot.y) >= 40, `${sceneId} shrub clear of exit`);
+    for (const it of r.interactions ?? []) {
+      assert.ok(Math.hypot(it.point[0] - spot.x, it.point[1] - spot.y) >= 20, `${sceneId} shrub clear of ${it.name}`);
+    }
+  }
+}
+
+assert.match(mainJsSrc, /textures\.createCanvas\('ground-shadow', 64, 32\)/, 'shared soft radial ground-shadow texture created');
+assert.match(mainJsSrc, /setGroundShadowSize\(/, 'ground shadow scaling helper wired');
+assert.match(mainJsSrc, /canopyAnchorDepth\(/, 'canopy foreground anchor depth wired');
+assert.match(mainJsSrc, /computeForegroundAlpha\(/, 'foreground occluder smooth fade wired');
+assert.ok(!/this\.shadow\s*=\s*this\.add\.ellipse\(/.test(mainJsSrc), 'player shadow uses soft ground-shadow image instead of flat ellipse');
+assert.ok(!/const shadow\s*=\s*this\.add\.ellipse\(/.test(mainJsSrc), 'NPC/peer shadows use soft ground-shadow image');
 
 console.log(rooms.length+' connected areas, both outdoor grounds, '+residents.length+' activity paths, '+hiddenSpots.length+' hidden spots, '+clothItems.length+' clothing items, '+milestoneSpots.length+' milestone spots, '+harborCfg.visitors.length+' harbor visitors, '+surpriseSpots.length+' daily surprises, hall collection gallery, mayor seat alignment, building/pier collision and '+(route.length-1)+' marathon sections passed.');

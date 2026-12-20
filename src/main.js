@@ -3,7 +3,7 @@ import { moveOnFoot, faceAlong, gaitFrame, seatMotion, planWalkerRoute, clearWal
 import { composeWalkingSheet, seatJoints, paintSeatPose, blendSeatIllustration, clothingAnchorProfile, paintClothingAccessory } from './walking-art.js?v=036';
 import { controls } from './controls.js?v=100';
 import { environment } from './environment.js?v=85';
-import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall } from './scenery.js';
+import { scenery, floorDetails, renderMilestoneDecor, renderHarborVisitor, renderDailySurprise, renderHallCollectionWall, groundShadowSize, canopyAnchorDepth, computeForegroundAlpha, renderForegroundShrubs } from './scenery.js';
 import { bindInterface } from './interface.js?v=85';
 import { readSave, writeSave, resolveSaveLocation, readAlbum, trySaveAlbumPhoto, deleteAlbumPhoto, MAX_ALBUM_PHOTOS, recordElectionOutcome } from './save.js?v=85';
 import { islandSound, MUSIC_TRACKS } from './audio.js?v=85';
@@ -190,7 +190,19 @@ async function start() {
       this.world = [];
       this.facing = 'down';
       this.position = {x:map.spawn[0],y:map.spawn[1]};
-      this.shadow = this.add.ellipse(0,0,18,6,0x354535,0.37);
+      const groundShadowTex = this.textures.createCanvas('ground-shadow', 64, 32);
+      const gsCtx = groundShadowTex.context;
+      gsCtx.save();
+      gsCtx.scale(1, 0.5);
+      const gsBrush = gsCtx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      gsBrush.addColorStop(0, 'rgba(46, 56, 44, 0.42)');
+      gsBrush.addColorStop(0.54, 'rgba(46, 56, 44, 0.22)');
+      gsBrush.addColorStop(1, 'rgba(46, 56, 44, 0)');
+      gsCtx.fillStyle = gsBrush;
+      gsCtx.fillRect(0, 0, 64, 64);
+      gsCtx.restore();
+      groundShadowTex.refresh();
+      this.shadow = this.add.image(0, 0, 'ground-shadow').setOrigin(0.5, 0.55);
       this.player = this.add.sprite(0,0,profiles[0][0]);
       this.accessories = {};
       this.tryOnOutfit = null;
@@ -691,7 +703,7 @@ async function start() {
       this.seatDrawn = null;
       const visibleHeight = bodyHeight*this.standingScale[1];
       this.seatShadow.setDisplaySize(visibleHeight*.64,visibleHeight*.19);
-      this.shadow.setDisplaySize(18*scale,6*scale*this.floorScale);
+      this.setGroundShadowSize(this.shadow, scale, 1);
       this.walkDistance = 0;
       this.syncResidentVisibility();
     }
@@ -1044,6 +1056,12 @@ async function start() {
       }
     }
 
+    setGroundShadowSize(shadow, scale, visualFactor = 1) {
+      if (!shadow) return;
+      const { width, height } = groundShadowSize(scale, this.floorScale, visualFactor);
+      shadow.setDisplaySize(width, height);
+    }
+
     rescaleRemotePeer(peer) {
       if (!this.current) return;
       const bear = bearById.get(peer.data.bear) ?? bears[0];
@@ -1057,7 +1075,7 @@ async function start() {
       peer.sprite.setTexture(bear.sprite,idle[peer.data.facing] ?? idle.down)
         .setOrigin(...origin)
         .setDisplaySize(displayWidth * scale,displayHeight * scale);
-      peer.shadow.setDisplaySize(18 * scale,6 * scale * this.floorScale);
+      this.setGroundShadowSize(peer.shadow, scale, 1);
     }
 
     upsertRemotePeer(data) {
@@ -1068,7 +1086,7 @@ async function start() {
       const startX = Number.isFinite(data.x) ? data.x : map.spawn[0];
       const startY = Number.isFinite(data.y) ? data.y : map.spawn[1];
       if (!peer) {
-        const shadow = this.add.ellipse(startX,startY,18,6,0x354535,0.34).setVisible(false);
+        const shadow = this.add.image(startX,startY,'ground-shadow').setOrigin(0.5,0.55).setVisible(false);
         const sprite = this.add.sprite(startX,startY,bear.sprite,profile.idle.down).setVisible(false);
         const tag = this.makeNameTag(data.name || bear.name);
         peer = {data:{...data,x:startX,y:startY},x:startX,y:startY,walkDistance:0,shadow,sprite,tag,bubble:null,bubbleUntil:0,profile,scale:1,bearId:bear.id};
@@ -1386,6 +1404,7 @@ async function start() {
       this.milestoneDecor = null;
       this.walkers = [];
       this.canopySprites = [];
+      this.foregroundOccluders = [];
       this.seat = null;
       this.sleep = null;
       this.tryOnOutfit = null;
@@ -1462,11 +1481,16 @@ async function start() {
         }
         const decor = scenery(this,decoration);
         this.world.push(...decor.objects);
+        if (decor.foregrounds?.length) this.foregroundOccluders.push(...decor.foregrounds);
         this._baseSceneLamps = [...decor.lamps];
         this.sceneEffects.lamps = [...decor.lamps];
         this.syncMilestoneDecor(false);
-        this.canopySprites = canopies.map(([x,y,r],i) =>
-          this.add.image(x,y,'canopy-' + i).setDisplaySize(r*2,r*2).setDepth(y+r));
+        this.canopySprites = canopies.map(([x,y,r],i) => {
+          const depth = canopyAnchorDepth(x, y, r);
+          const sprite = this.add.image(x,y,'canopy-' + i).setDisplaySize(r*2,r*2).setDepth(depth);
+          this.foregroundOccluders.push({ sprite, x, y, rx: r * 0.92, topY: y - r * 0.9, depth, minAlpha: 0.56 });
+          return sprite;
+        });
         this.world.push(...this.canopySprites);
         const syncResult = this.residentSync?.sync(state, 'island', residents, this.residentPoseContext, { force: true });
         this.walkers = residents.map(r => {
@@ -1481,12 +1505,17 @@ async function start() {
           const wScale = profile.sizeScale ?? 1;
           const sprite = this.add.sprite(...start, r.sprite, profile.idle[act.facing ?? 'down'] ?? profile.idle.down)
             .setOrigin(...profile.origin)
-            .setDisplaySize(profile.displayWidth * .83 * wScale, profile.displayHeight * .83 * wScale);
-          const shadow = this.add.ellipse(...start, 15 * wScale, 5 * wScale, 0x354535, 0.31);
+            .setDisplaySize(profile.displayWidth * .83 * wScale, profile.displayHeight * .83 * wScale)
+            .setDepth(start[1]);
+          const shadow = this.add.image(...start, 'ground-shadow')
+            .setOrigin(0.5, 0.55)
+            .setDepth(start[1] - 0.1);
+          this.setGroundShadowSize(shadow, wScale, 0.83);
           this.world.push(shadow, sprite);
           return {
             sprite,
             shadow,
+            scale: wScale,
             data: r,
             profile,
             pos: { x: start[0], y: start[1] },
@@ -1560,6 +1589,11 @@ async function start() {
             bg.fillStyle(0xf5ead2, 0.42).fillEllipse(sx - 12, y - 2, 12, 4);
             this.world.push(bg);
           }
+        }
+        if (outdoors) {
+          const fgShrubs = renderForegroundShrubs(this, destination.id, this.floorScale);
+          if (fgShrubs.objects.length) this.world.push(...fgShrubs.objects);
+          if (fgShrubs.foregrounds.length) this.foregroundOccluders?.push(...fgShrubs.foregrounds);
         }
         if (destination.id === 'park' && hasMayorPolicy(state, 'park')) {
           for (const [fx, fy, petal] of [
@@ -2134,8 +2168,10 @@ async function start() {
         .setOrigin(...profile.origin)
         .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale)
         .setDepth(startPt[1]);
-      const shadow = this.add.ellipse(startPt[0], py, 18 * scale, 6 * scale * this.floorScale, 0x354535, 0.31)
+      const shadow = this.add.image(startPt[0], py, 'ground-shadow')
+        .setOrigin(0.5, 0.55)
         .setDepth(startPt[1] - 0.1);
+      this.setGroundShadowSize(shadow, scale, 1);
       this.world.push(shadow, sprite);
       const walker = {
         sprite,
@@ -2497,7 +2533,9 @@ async function start() {
       const roomHeight = this.current.characterHeight;
       const rScale = scaleForProfile(rProfile, roomHeight);
       const startOuter = sampleTrackLoop(this.trackMetrics, 0, 6.5);
-      const rivalShadow = this.add.ellipse(startOuter.x, startOuter.y * this.floorScale, 18 * rScale, 6 * rScale * this.floorScale, 0x354535, 0.34);
+      const rivalShadow = this.add.image(startOuter.x, startOuter.y * this.floorScale, 'ground-shadow')
+        .setOrigin(0.5, 0.55);
+      this.setGroundShadowSize(rivalShadow, rScale, 1);
       const rivalSprite = this.add.sprite(startOuter.x, startOuter.y * this.floorScale, rival.sprite, rProfile.idle.left)
         .setOrigin(...rProfile.origin)
         .setDisplaySize(rProfile.displayWidth * rScale, rProfile.displayHeight * rScale);
@@ -3322,6 +3360,10 @@ async function start() {
       const sceneSpots = allUnlocked.filter(s => s.scene === sceneId);
       const rendered = renderMilestoneDecor(this, sceneSpots, this.floorScale);
       this.milestoneDecor = rendered;
+      if (this.foregroundOccluders) {
+        this.foregroundOccluders = this.foregroundOccluders.filter(o => !o.fromMilestone);
+        if (rendered.foregrounds?.length) this.foregroundOccluders.push(...rendered.foregrounds);
+      }
       if (this.sceneEffects) {
         this.sceneEffects.lamps = [...(this._baseSceneLamps ?? []), ...rendered.lamps];
       }
@@ -5187,7 +5229,9 @@ async function start() {
       const firstTarget = waypoints[0] ?? freeSlot.point;
       this.clearCompanion();
       const startFacing = faceAlong(firstTarget[0] - startPt[0], (firstTarget[1] - startPt[1]) * this.floorScale, 'down');
-      const walkShadow = this.add.ellipse(startPt[0], startPt[1] * this.floorScale, 18 * scale, 6 * scale * this.floorScale, 0x354535, 0.34);
+      const walkShadow = this.add.image(startPt[0], startPt[1] * this.floorScale, 'ground-shadow')
+        .setOrigin(0.5, 0.55);
+      this.setGroundShadowSize(walkShadow, scale, 1);
       const walkSprite = this.add.sprite(startPt[0], startPt[1] * this.floorScale, bear.sprite, profile.idle[startFacing])
         .setOrigin(...profile.origin)
         .setDisplaySize(profile.displayWidth * scale, profile.displayHeight * scale);
@@ -7642,6 +7686,27 @@ async function start() {
       this.updateGatherFeedbacks(dt);
       this.drawDynamicEffects(time);
       this.animateResidents(time, paused ? 0 : dt);
+      if (this.foregroundOccluders?.length) {
+        const fgActors = this._fgActors ?? (this._fgActors = []);
+        fgActors.length = 0;
+        fgActors.push(this.position);
+        for (const w of this.walkers) {
+          if (w.pos && this.isWalkerVisible(w)) fgActors.push(w.pos);
+        }
+        for (const p of this.remotePeers?.values() ?? []) {
+          if (p.data.room === this.current?.id) fgActors.push(p);
+        }
+        if (this.companion && this.companion.phase !== 'gone') fgActors.push(this.companion);
+        const fadeStep = Math.min(1, dt * 8);
+        for (const occ of this.foregroundOccluders) {
+          const targetAlpha = computeForegroundAlpha(occ, fgActors);
+          if (Math.abs(occ.sprite.alpha - targetAlpha) > 0.005) {
+            occ.sprite.setAlpha(Phaser.Math.Linear(occ.sprite.alpha, targetAlpha, fadeStep));
+          } else if (occ.sprite.alpha !== targetAlpha) {
+            occ.sprite.setAlpha(targetAlpha);
+          }
+        }
+      }
       if (this.current === map) {
         this.canopySprites.forEach((sprite,i) => { sprite.rotation = Math.sin(time/810+i*1.27)*(state.weather === 'rain' ? .049 : .023); });
         if (!paused) this.updateMarathon(dt);
